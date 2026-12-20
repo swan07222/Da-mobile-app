@@ -264,13 +264,13 @@ export function SubLine({ r }: { r: RowData }) {
 export const rowAccent = (r: RowData) => (r.state === 'fix' ? c.red : r.state === 'todo' ? (r.phase === 'taken' ? c.work : c.lineStrong) : c.ink);
 
 export const s = StyleSheet.create({
-  name: { fontSize: fs.md - 1, color: c.text, lineHeight: 21, ...type(700) },
+  name: { fontSize: fs.md, color: c.text, lineHeight: 21, ...type(700) },
   code: { color: c.muted, ...type(600, true) },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   due: { fontSize: fs.xs, color: c.muted, ...type(400) },
-  meta: { fontSize: fs.xs, color: c.muted, lineHeight: 17, ...type(400) },
+  meta: { fontSize: 13, color: c.muted, lineHeight: 19, ...type(400) },
   small: { fontSize: fs.xs, color: c.muted, lineHeight: 17, ...type(400) },
-  deadline: { fontSize: fs.sm, color: c.text2, lineHeight: 19, ...type(400) },
+  deadline: { flex: 1, fontSize: fs.sm, color: c.text2, lineHeight: 19, ...type(400) },
   next: { borderLeftWidth: 3, borderLeftColor: c.act, paddingLeft: 10, paddingVertical: 2 },
   nextText: { fontSize: fs.sm, color: c.text, lineHeight: 20, ...type(400) },
   nextLbl: { fontSize: fs.xs, color: c.muted, ...type(700) },

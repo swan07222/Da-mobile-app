@@ -1,0 +1,36 @@
+name: Mobile checks
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx expo export --platform all --max-workers 2
+      - run: npx expo prebuild --platform android --no-install
+      - name: Check voice message permission
+        run: |
+          grep 'android.permission.RECORD_AUDIO' android/app/src/main/AndroidManifest.xml | grep -v 'tools:node="remove"'
+      - run: cmp assets/certs/isrg-root-x1.pem android/app/src/main/res/raw/isrg_root_x1.pem
+      - name: Check Android transfer service and release keep rules
+        run: |
+          grep -F 'cn.model3d.mobile.TransferService' android/app/src/main/AndroidManifest.xml | grep -F 'android:foregroundServiceType="dataSync"' | grep -F 'android:exported="false"'
+          grep -F 'add(TransferPackage())' android/app/src/main/java/cn/model3d/mobile/MainApplication.kt
+          cmp plugins/TransferService.kt android/app/src/main/java/cn/model3d/mobile/TransferService.kt
+          for cls in androidx.work.impl.WorkDatabase androidx.work.impl.WorkDatabase_Impl cn.model3d.mobile.RecoveryWorker cn.model3d.mobile.TransferModule; do
+            grep -Fx -- "-keep class $cls { *; }" android/app/proguard-rules.pro
+          done

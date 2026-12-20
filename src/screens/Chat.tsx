@@ -4,13 +4,14 @@
 // quick replies; reply, forward, reactions and voice messages as on the site and the desktop app (src/chatParts.tsx); and
 // (the app's own) translation on a long press. Attachments are downloaded with the sign-in, then shared
 // to the app that opens them (src/files.ts).
+import { useIsFocused } from '@react-navigation/native';
 import { useHeaderHeight } from '@react-navigation/elements';
 import * as Clipboard from 'expo-clipboard';
 import * as Crypto from 'expo-crypto';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Image, Keyboard, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, AppState, FlatList, Image, Keyboard, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, ApiError, authHeaders, errorText, post } from '../api';
 import { currentSite } from '../config';
@@ -24,6 +25,7 @@ import { Avatar, Button, Empty, KeyboardScreen, menu, MenuItem } from '../ui';
 import { ForwardPicker, Forwarded, ReactBar, Reactions, Recorder, ReplyQuote, replyIcon, replyLine, Voice, type Reaction, type Reply } from '../chatParts';
 import { GroupInfo, type GroupConv } from './GroupInfo';
 import { systemLabel } from './Lists';
+import { catchUp, mergeMessages, parsePage } from '../chatSync';
 import { Icon } from '../icons';
 
 type MsgFile = { name: string; size: number; image: boolean; audio?: string; expired?: boolean };
@@ -88,60 +90,105 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
   const [info, setInfo] = useState(false);
   const list = useRef<FlatList<Row>>(null);
   const [now, setNow] = useState(Date.now());
+  const focused = useIsFocused();
+  const visible = useRef(false);
   const last = useRef(0);
   const older = useRef(false);
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardOpen();
 
-  const merge = useCallback((list: Msg[]) => setMsgs((old) => {
-    const by = new Map(old.map((m) => [m.seq, m]));
-    list.forEach((m) => by.set(m.seq, m));
-    const out = [...by.values()].sort((a, b) => a.seq - b.seq);
-    last.current = out.length ? out[out.length - 1].seq : 0;
-    return out;
-  }), []);
+  const merge = useCallback((list: Msg[]) => {
+    if (list.length) setMsgs(old => mergeMessages(old, list));
+  }, []);
 
-  const load = useCallback(async (q = '') => {
+  const sync = useRef({ busy: false, again: false, reload: false, bounded: false, seen: 0, ack: 0, posting: false });
+  const acknowledge = useCallback(async () => {
+    const s = sync.current;
+    if (s.posting || !s.bounded) return;
+    s.posting = true;
     try {
-      const d = await api<{ messages: Msg[]; hasMore: boolean; conversation?: GroupConv & { peerRead?: number; type?: string } }>(`/chat/api/c/${id}/messages${q}`);
-      merge(d.messages);
-      if (!q || q.startsWith('?before')) setMore(d.hasMore);
-      if (d.conversation) {
-        setPeerRead(Number(d.conversation.peerRead) || 0);
-        setTitle(d.conversation.title || '');
-        setGroup(d.conversation.type === 'group' ? d.conversation : null);
+      while (visible.current && AppState.currentState === 'active' && s.seen > s.ack && s.seen <= last.current) {
+        const through = s.seen;
+        await post('/chat/api/c/' + id + '/read', { readThroughSeq: through });
+        s.ack = through;
       }
-      setState('ready');
-      post(`/chat/api/c/${id}/read`).catch(() => {});
+    } catch { /* retry on the next view or sync */ }
+    finally { s.posting = false; }
+  }, [id]);
+  const viewConfig = useRef({ itemVisiblePercentThreshold: 50, minimumViewTime: 250 });
+  const viewed = useCallback(({ viewableItems }: { viewableItems: { item: Row }[] }) => {
+    sync.current.seen = Math.max(0, ...viewableItems.map(({ item }) => item.kind === 'day' ? 0 : item.m?.seq || 0));
+    void acknowledge();
+  }, [acknowledge]);
+  const load = useCallback(async (q = '') => {
+    const s = sync.current;
+    const history = q.startsWith('?before');
+    const fetchPage = (query: string) => api<unknown>('/chat/api/c/' + id + '/messages' + query);
+    if (!history) {
+      s.reload ||= !q && !!last.current;
+      if (s.busy) { s.again = true; return; }
+      s.busy = true;
+    }
+    try {
+      if (history) {
+        const data = parsePage(await fetchPage(q));
+        merge(data.messages as Msg[]);
+        setMore(data.hasMore);
+        return;
+      }
+      const show = (data: ReturnType<typeof parsePage>) => {
+        const conv = data.conversation as GroupConv & { peerRead?: number; type?: string; boundedReads?: boolean };
+        merge(data.messages as Msg[]);
+        setPeerRead(Number(conv.peerRead) || 0);
+        setTitle(conv.title || '');
+        setGroup(conv.type === 'group' ? conv : null);
+        s.bounded = conv.boundedReads === true;
+        setState('ready');
+      };
+      do {
+        s.again = false;
+        await catchUp(last.current, fetchPage, (data, cursor) => {
+          if (!last.current) setMore(data.hasMore);
+          last.current = cursor;
+          show(data);
+          void acknowledge();
+        });
+        if (s.reload) {
+          s.reload = false;
+          show(parsePage(await fetchPage('')));
+        }
+      } while (s.again && visible.current);
     } catch (e) {
       if (e instanceof ApiError && (e.status === 404 || e.status === 403)) setGone(w('chat.store.thisConversationIsGoneOr'));
-      setState((s) => (s === 'loading' ? 'failed' : s));
-    }
-  }, [id]);
+      setState((state) => state === 'loading' ? 'failed' : state);
+    } finally { if (!history) s.busy = false; }
+  }, [id, acknowledge]);
   const refresh = useCallback(async (seq: number) => {
     try { const d = await api<{ message: Msg }>(`/chat/api/c/${id}/messages/${seq}`); merge([d.message]); } catch { /* the next load shows it */ }
   }, [id]);
-  const loadNew = useCallback(() => load(last.current ? `?after=${last.current}` : ''), [load]);
-  // edits, recalls and read marks change messages already shown: the newest page again
+  const loadNew = useCallback(() => load('new'), [load]);
+  // Reconcile older edits and recalls after a connection gap.
   const reloadAll = useCallback(() => load(''), [load]);
 
   useEffect(() => {
+    if (!focused) return;
+    visible.current = true;
     load();
     api<{ replies: string[] }>('/chat/api/quick-replies').then((d) => setReplies(d.replies || []), () => {});
     let timer: ReturnType<typeof setTimeout> | undefined;
     const offChat = live.on('chat', (d: any) => {
       if (d && d.id && d.id !== id) return;
-      if (d && 'typing' in d && Object.keys(d).length <= 2) return;
       // one message changed (edited, recalled, a reaction): that one again
       if (d && d.change && d.seq) { refresh(Number(d.seq)); return; }
       clearTimeout(timer);
-      timer = setTimeout(() => (d && d.read ? reloadAll() : loadNew()), 200);
+      // The incremental response includes peerRead even when there are no messages.
+      timer = setTimeout(loadNew, 200);
     });
-    const offOpen = live.on('open', loadNew);
+    const offOpen = live.onResync(reloadAll);
     const tick = setInterval(() => setNow(Date.now()), 15000);
-    return () => { offChat(); offOpen(); clearTimeout(timer); clearInterval(tick); };
-  }, [id]);
+    return () => { visible.current = false; offChat(); offOpen(); clearTimeout(timer); clearInterval(tick); };
+  }, [id, focused, load, loadNew, refresh, reloadAll]);
 
   // a group: its name (it can be changed) and a button for its members in the header
   useEffect(() => {
@@ -259,8 +306,8 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
   }
   async function openFile(m: Msg) {
     try {
-      const target = localFile(`chat/${id}`, `${m.seq}-${m.file!.name}`);
-      const f = target.exists ? target : await download(`/chat/files/${id}/${m.seq}`, target);
+      const target = localFile(['chat', id, String(m.seq)], `${m.seq}-${m.file!.name}`);
+      const f = await download(`/chat/files/${id}/${m.seq}`, target);
       await share(f, m.file!.name);
     } catch {
       Alert.alert(t.network);
@@ -327,7 +374,7 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
   const left = MAX - text.length;
   return (
     <KeyboardScreen style={{ backgroundColor: c.bg }} offset={headerHeight}>
-      <FlatList ref={list} inverted data={rows} onScrollToIndexFailed={() => {}} keyExtractor={(x) => x.key} contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 10, flexGrow: 1 }}
+      <FlatList viewabilityConfig={viewConfig.current} onViewableItemsChanged={viewed} ref={list} inverted data={rows} onScrollToIndexFailed={() => {}} keyExtractor={(x) => x.key} contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 10, flexGrow: 1 }}
         onEndReached={() => {
           if (!more || !msgs[0] || older.current) return;
           older.current = true;
@@ -433,20 +480,20 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
       <View style={[st.compose, { paddingBottom: 12 + (keyboard ? 0 : insets.bottom) }]}>
         {recording ? <Recorder onDone={sendVoice} onCancel={() => setRecording(false)} /> : (<>
         {!editing && (
-          <Pressable onPress={attachMenu} style={st.icon} accessibilityLabel={w('chat.Composer.attach')}><Icon name="clip" size={22} color={c.text2} /></Pressable>
+          <Pressable accessibilityRole="button" onPress={attachMenu} style={st.icon} accessibilityLabel={w('chat.Composer.attach')}><Icon name="clip" size={22} color={c.text2} /></Pressable>
         )}
         {!editing && replies.length > 0 && (
-          <Pressable onPress={() => setShowReplies((v) => !v)} style={[st.icon, showReplies && { backgroundColor: c.hover }]} accessibilityLabel={w('chat.Composer.quickReplies')}><Icon name="chat" size={22} color={c.text2} /></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => setShowReplies((v) => !v)} style={[st.icon, showReplies && { backgroundColor: c.hover }]} accessibilityLabel={w('chat.Composer.quickReplies')}><Icon name="chat" size={22} color={c.text2} /></Pressable>
         )}
-        <TextInput style={st.input} value={text} onChangeText={setText} placeholder={w('chat.Composer.writeAMessage')} placeholderTextColor={c.faint} multiline maxLength={MAX} />
+        <TextInput accessibilityLabel={w('chat.Composer.writeAMessage')} style={st.input} value={text} onChangeText={setText} placeholder={w('chat.Composer.writeAMessage')} placeholderTextColor={c.faint} multiline maxLength={MAX} />
         {!editing && !text.trim() ? (
           <Pressable onPress={() => { Keyboard.dismiss(); setShowReplies(false); setRecording(true); }} style={({ pressed }) => [st.send, st.mic, pressed && { backgroundColor: c.hover }]}
-            accessibilityLabel={w('chat.Composer.recordVoice')}>
+            accessibilityRole="button" accessibilityLabel={w('chat.Composer.recordVoice')}>
             <Icon name="mic" size={22} color={c.ink} />
           </Pressable>
         ) : (
-          <Pressable onPress={submit} style={({ pressed }) => [st.send, pressed && { backgroundColor: c.actHover }, !text.trim() && { opacity: 0.45 }]} disabled={!text.trim()}>
-            <Text style={st.sendText}>{editing ? w('chat.Composer.save') : w('chat.Composer.send')}</Text>
+          <Pressable onPress={submit} accessibilityRole="button" accessibilityLabel={editing ? w('chat.Composer.save') : w('chat.Composer.send')} style={({ pressed }) => [st.send, pressed && { backgroundColor: c.actHover }, !text.trim() && { opacity: 0.45 }]} disabled={!text.trim()}>
+            <Icon name={editing ? 'check' : 'send'} size={22} color={c.actInk} />
           </Pressable>
         )}
         </>)}
@@ -505,12 +552,12 @@ function Body({ m, p, mine, conv }: { m?: Msg; p?: Pending; mine: boolean; conv:
 }
 
 const st = StyleSheet.create({
-  day: { alignSelf: 'center', marginVertical: 12, paddingHorizontal: 10, paddingVertical: 2, borderRadius: r, backgroundColor: 'rgba(10,10,10,0.55)' },
-  dayText: { color: '#fff', fontSize: fs.xs, ...type(400) },
+  day: { alignSelf: 'center', marginVertical: 12, padding: 4 },
+  dayText: { color: c.muted, fontSize: fs.xs, ...type(400) },
   head: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, marginBottom: 2 },
-  headName: { color: c.text2, fontSize: fs.xs, ...type(600) },
+  headName: { flexShrink: 1, color: c.text2, fontSize: fs.xs, ...type(600) },
   row: { flexDirection: 'row', marginTop: 3 },
-  bubble: { maxWidth: '78%', paddingHorizontal: 10, paddingTop: 7, paddingBottom: 6, borderWidth: 1, borderColor: c.line, borderRadius: r, backgroundColor: c.surface },
+  bubble: { maxWidth: '78%', paddingHorizontal: 13, paddingTop: 10, paddingBottom: 8, borderWidth: 1, borderColor: c.line, borderRadius: r, backgroundColor: c.surface },
   mine: { backgroundColor: c.ink, borderColor: c.ink },
   photoBubble: { padding: 4 },
   recalled: { borderStyle: 'dashed', borderColor: c.lineStrong, backgroundColor: 'transparent' },
@@ -518,7 +565,7 @@ const st = StyleSheet.create({
   text: { fontSize: fs.md - 1, color: c.text, lineHeight: 22, ...type(400) },
   meta: { fontSize: fs.xs, color: c.faint, ...type(400, true) },
   tick: { fontSize: fs.xs, color: c.work, letterSpacing: -2, ...type(700, true) },
-  image: { width: 220, height: 220, borderRadius: r, backgroundColor: c.hover },
+  image: { width: 220, maxWidth: '100%', aspectRatio: 1, borderRadius: r, backgroundColor: c.hover },
   file: { minWidth: 180, marginBottom: 4, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: c.lineStrong, borderRadius: r, gap: 1 },
   fileExt: { fontSize: fs.xs, color: c.text2, ...type(700, true) },
   fileName: { fontSize: fs.sm, color: c.text, ...type(600) },
@@ -547,9 +594,8 @@ const st = StyleSheet.create({
   replies: { flexGrow: 0, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line },
   left: { paddingHorizontal: 16, paddingVertical: 4, backgroundColor: c.surface, fontSize: fs.xs, color: c.warn, textAlign: 'right', ...type(400) },
   compose: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingHorizontal: 10, paddingTop: 10, paddingBottom: 12, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line },
-  icon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: r },
+  icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: r },
   iconText: { fontSize: 18 },
-  input: { flex: 1, minHeight: 40, maxHeight: 140, paddingHorizontal: 12, paddingTop: 9, paddingBottom: 9, borderWidth: 1, borderColor: c.lineStrong, borderRadius: r, fontSize: fs.md - 1, color: c.text, backgroundColor: c.surface, ...type(400) },
-  send: { height: 40, paddingHorizontal: 16, borderRadius: r, backgroundColor: c.act, alignItems: 'center', justifyContent: 'center' },
-  sendText: { fontSize: fs.sm, color: c.actInk, ...type(600) },
+  input: { flex: 1, minHeight: 44, maxHeight: 140, paddingHorizontal: 12, paddingTop: 9, paddingBottom: 9, borderWidth: 1, borderColor: c.lineStrong, borderRadius: r, fontSize: fs.md, color: c.text, backgroundColor: c.subtle, ...type(400) },
+  send: { height: 44, width: 44, borderRadius: r, backgroundColor: c.act, alignItems: 'center', justifyContent: 'center' },
 });

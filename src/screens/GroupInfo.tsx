@@ -51,7 +51,7 @@ export function GroupInfo({ conv, me, visible, onClose, onChanged, onLeft }: {
           {naming ? (
             <View style={{ alignSelf: 'stretch', gap: 8 }}>
               <Input value={name} onChangeText={setName} maxLength={60} autoFocus placeholder={w('chat.dialogs.groupName')} />
-              <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end' }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
                 <Button kind="ghost" small title={t.cancel} onPress={() => { setNaming(false); setName(conv.title); }} />
                 <Button small title={w('chat.Composer.save')} busy={busy === 'name'} disabled={!name.trim() || name.trim() === conv.title}
                   onPress={() => act('name', `/chat/api/c/${conv.id}/rename`, { name: name.trim() }, () => { setNaming(false); onChanged(); })} />
@@ -92,15 +92,15 @@ export function GroupInfo({ conv, me, visible, onClose, onChanged, onLeft }: {
 }
 
 const st = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 16, paddingRight: 4, height: 56 },
-  title: { fontSize: fs.md, color: c.text, ...type(700) },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 16, paddingRight: 4, minHeight: 56 },
+  title: { flex: 1, fontSize: fs.md, color: c.text, ...type(700) },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   top: { alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingBottom: 14 },
-  name: { fontSize: fs.lg, color: c.text, textAlign: 'center', ...type(700) },
+  name: { flexShrink: 1, fontSize: fs.lg, color: c.text, textAlign: 'center', ...type(700) },
   small: { fontSize: fs.xs, color: c.muted, ...type(400) },
   item: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 8 },
   itemName: { flex: 1, fontSize: fs.base, color: c.text, ...type(400) },
   ownerTag: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: r, backgroundColor: c.act, color: c.actInk, fontSize: fs.xs, overflow: 'hidden', ...type(600) },
-  remove: { paddingHorizontal: 8, paddingVertical: 6 },
+  remove: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 6 },
   foot: { padding: 16, borderTopWidth: 1, borderTopColor: c.line },
 });

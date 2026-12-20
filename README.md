@@ -7,7 +7,7 @@ it never shows the website (no web view). Pages it shows come from the site as d
 - **Sign in and join in the app**: email + password, or a code sent to the email address (`/api/v1/auth/code`,
   `/code/verify`), two-step codes; joining (`/api/v1/auth/join`) checks the address with a code and signs in to an account
   that waits for an admin: the app shows a waiting screen that asks `/api/v1/auth/me` again (every 30 s and when reopened)
-  and goes on once the account is active. Tokens in the phone's secure storage; the access token is renewed before it runs out.
+  and opens password setup when the server requires it. Tokens in the phone's secure storage; the access token is renewed before it runs out.
 - **Chat**: conversations and project channels, text, photos and files (sent, and opened or saved through the share sheet),
   unread counts, live updates while open, failed sends retried with a tap. Long-press a message: reply (a quote of the
   message answered; a tap on it shows that message), react (8 emoji, the same chips as on the website and the desktop app),
@@ -27,10 +27,10 @@ it never shows the website (no web view). Pages it shows come from the site as d
   shows what is new and a button that opens the APK's download address in the phone's browser, which installs it. A required
   update must be installed to continue. The app asks for no install permission.
 - **Phone notifications**: the install registers with the platform; notifications go through JPush (Google's service does
-  not reach phones in mainland China). **Not active yet**: needs a JPush account (below).
+  not reach phones in mainland China). The default build has push disabled until configured with a JPush AppKey (below).
 - Tabs follow the account's roles (`/api/v1/auth/me`): Chats, Notices, Tasks (work group members), Briefs (leads), Me.
 
-Permissions in the APK: INTERNET, VIBRATE, and READ/WRITE_EXTERNAL_STORAGE on Android 12 and older only (the file pickers).
+Android uses internet access, vibration and legacy storage permissions for older file pickers. User-started transfers use a data sync foreground service and a wake lock. On Android 13 and later the app requests notification permission for progress and recovery alerts.
 Camera, biometrics, install-packages and the Play install referrer are removed (`blockedPermissions` in app.json); the microphone is asked for only when a voice message is recorded.
 
 Server side: `website/docs/specs/apps/spec.md` (branch `apps-backend`).
@@ -67,11 +67,43 @@ What is done for each of them (in the code, so later builds keep it):
 
 ```
 npm install
-npx tsc --noEmit                 # type check
+npm run typecheck                # TypeScript
+npm test                         # mocked service tests and certificate check, Node 22+
 npx expo run:android             # needs JDK 17 and the Android SDK; a phone with USB debugging, or an emulator
 ```
 
 Expo Go cannot run it (native modules); use a development build (`npx expo run:android`).
+
+## Internal beta 1.0.1
+
+Android build 7 keeps the public version at 1.0.1. Install `dist/model3d-1.0.1-build7.apk` directly over an earlier signed beta or publish it after deploying the matching backend. Signed builds 1–4 of 1.0.1 omit the build parameter. The new release endpoint treats these as build 4. Build 5 and later report the native versionCode. Always increase it and give each APK a unique filename.
+
+- Deploy the website backend changes first. Chat advertises `boundedReads` and accepts `readThroughSeq`. The app withholds receipts on older servers. The small `/{org}/work/api/v1/deadlines` endpoint falls back to the workbench on HTTP 404.
+- The server owns accounts, permissions, tasks and chat. Startup verifies the current account online. TanStack Query shares concurrent reads in memory. Contacts and quick replies can be reused for up to 60 seconds within a session. Writes and connection changes invalidate those reads. The app never queues business actions for automatic replay.
+- Visible conversations and notices supply their own badge totals. Typing signals do not refresh lists or badges. Covered lists pause live refreshes and recheck when the user returns.
+- SQLite stores pinned conversation IDs, the diagnostic preference and transfer metadata per site and account. The first use imports legacy pins and pending ZIP records. ZIP contents stay in private files. SQLite is not separately encrypted. Refresh credentials remain in SecureStore.
+- Error reporting is off by default. When enabled under Me, a render failure sends a fixed category to the platform's authenticated app error endpoint. The server records the account and app version. A separate opt-in covers ZIP transfer error types. Neither includes exception text, filenames or stack traces. The server stores the Android build with the version. Its local /metrics endpoint counts accepted reports by category only. The optional Prometheus rule in `scripts/mobile-alerts.yml` starts at five reports of one kind in ten minutes. Adjust this sample threshold to the installation's traffic before enabling alerts.
+- Chat retrieves missed messages in batches and acknowledges up to the highest visible message when the conversation is active. Downloads verify exact size and SHA-256 when supplied.
+
+- Me shows pending task ZIPs. Tap an entry to reopen the task and review its current state before resuming an upload, checking a submission, or restarting a download.
+- The app keeps one staged result per task in private documents. It requires free space for a copy of the selected ZIP. Submitting a different ZIP replaces the staged copy. Remove clears only the record and staged copy. It does not release a claim, cancel a submitted result or delete the original file.
+- Submission stays manual. When the server might already have accepted a ZIP the app checks its status before offering to resume. Uploads continue from the server's confirmed offset when available. Interrupted downloads restart from the beginning.
+- While the app is open, Home shows the nearest workgroup deadline within 30 minutes, including fixes, full pay and claim release. Tap it to open that workgroup. These are in-app reminders. Background push requires JPush.
+
+## Android background behavior
+
+- Start a task file transfer while the app is visible. After it starts, switching apps or locking the phone keeps the transfer running subject to Android limits. Allow notifications to see progress and the Stop action. The app waits for you to return before opening the share sheet or checking a submitted result.
+- Only one transfer runs at a time. Leaving the task screen, signing out, removing the app from Recents or hitting the two-hour service limit can interrupt it. Check pending ZIPs under Me. Recovery requires an online account check and user action.
+- WorkManager schedules a network-dependent reminder for the latest recoverable transfer after at least two minutes. It checks an opaque ticket and retries while that transfer is active. Android can delay the reminder. Successful completion, explicit cancellation, viewing pending transfers and signing out clear it. The worker never uploads files.
+- The server checks deadlines and groups alerts by workgroup and deadline type. Remote alerts require a configured server, a push-enabled build and user opt-in. Local transfer notifications work independently of JPush.
+- iOS has no equivalent native transfer service in this build. Keep the app visible during transfers on iOS.
+
+## Session and transfer behavior
+
+- Downloads are separated by platform, account and resource. Previously downloaded files in the old directories are left untouched and are no longer opened by the app.
+- Opening a saved task ZIP requires an online permission check. Chat files and voice messages are fetched again when opened. A failed download leaves the last successful copy in place.
+- Stop cancels the current upload request and prevents submission before finalization. Once the server accepts the finish request, closing the screen cannot withdraw the submission.
+- A required Android update remains blocking across offline restarts of that build. Recheck after reconnecting to get the download link.
 
 ## Build the APK and publish it
 
@@ -85,27 +117,48 @@ Expo Go cannot run it (native modules); use a development build (`npx expo run:a
    no address). Left empty, people type the address at sign-in.
 3. On Windows, build from a short folder (paths over 260 characters break the native build): copy the project to e.g.
    `E:\m3a` (without `.git` and any `android/build`, `.cxx` folders) and build there (afterwards copy only the changed
-   sources: `App.tsx`, `app.json`, `package*.json`, `src/`, `assets/`, `plugins/`; keep its `android/`, and when permissions in
+   sources: `App.tsx`, `app.json`, `app.config.js`, `react-native.config.js`, `package*.json`, `src/`, `assets/`, `plugins/`; keep its `android/`, and when permissions in
    app.json change, mirror them in `android/app/src/main/AndroidManifest.xml` or prebuild again); `plugins/short-native-build-path.js`
-   stages the native part in `C:\b`. Needs `JAVA_HOME` = JDK 17 (here `C:\Users\Administrator\.jdks\jdk-17.0.21.1+2`)
+   stages the native part in `C:\b` by default. Set `MODEL3D_CMAKE_DIR` to a short, separate directory such as `E:/b` for an isolated build. Needs `JAVA_HOME` = JDK 17 (here `C:\Users\Administrator\.jdks\jdk-17.0.21.1+2`)
    and `android/local.properties` with `sdk.dir`.
    `npx expo prebuild -p android` (the signing plugin wires the key in), then
    `cd android && ./gradlew assembleRelease` → `android/app/build/outputs/apk/release/app-release.apk`.
-4. Raise `version` and `android.versionCode` in app.json for every release.
-5. On the server: `node backend/scripts/app-release.js android model3d-1.0.0.apk --version 1.0.0 --zh "…" --en "…"`.
-   The download address for people: `<site>/app/download/android/model3d-1.0.0.apk`.
+4. Keep version 1.0.1. The next Android versionCode is 8. Build 7 is the existing beta without push. On Windows use `MODEL3D_CMAKE_DIR=E:/b`. The packaging plugin compresses the native libraries, which Android extracts at installation, and shrinks unused resources.
+5. After verifying the signing certificate, versionCode and checksum, copy the APK to the server. Publish using `node backend/scripts/app-release.js android model3d-1.0.1-build8.apk --version 1.0.1 --build 8 --percent 10 --en "Optional background notifications" --zh "可选的后台通知"`. Review the first group before increasing the rollout with `node backend/scripts/app-release.js android --set-percent 100`. To correct a published build, publish a higher versionCode.
+
+## Mobile interface checks
+
+The mobile screens use the platform wordmark, yellow for primary actions, and dark ink for titles and selected filters. Keep the bottom labels short in both languages. Preserve the workgroup name on the workbench. Long contact roles and setting values move to a separate line on narrow screens or at larger text sizes.
+
+To inspect the interface with synthetic data, use a separate build directory. Change the test copy's `expo.extra.siteUrl` to `http://127.0.0.1:18574`, generate Android, then change only the application ID to `cn.model3d.mobile.smoke` and use debug signing for the preview. Keep the original namespace and app entry point. Run `node tests/ui-site.cjs`, forward the port with `adb reverse tcp:18574 tcp:18574` and sign in with fictitious values. The fixture returns a sample account and static lists. It does not test authentication or persist writes. Never distribute the preview.
+
+- Check sign-in with the keyboard open, code entry, application and error states. Verify that switching modes clears the password.
+- Check all five tabs with one-digit and two-digit counts, long names and 130% text. Scroll task status tabs and verify the selected tab stays visible.
+- Open a conversation, long-press a message, dismiss the action sheet and return to the list. Confirm chat input remains above the keyboard.
+- Verify the signed package separately, including the original platform address and versionCode.
+
+## Checking a release
+
+- `npm run test:site` runs the mobile service code against the sibling website's temporary test server and PostgreSQL database. Requires the website dependencies and its configured test database. The site creates its own synthetic accounts and drops the test database on exit.
+- `npm run test:load` uses the same disposable setup with 50 synthetic accounts. It exercises 50 simultaneous sockets, concurrent reads, duplicate sends, missed messages, delayed read receipts, cross-account access checks, session renewal and logout. Timings measure local response headers. They do not predict production capacity.
+- For Android transfer testing, use a separate build copy with `tests/transferSmoke.js` as the root `index.ts`. Change only the Android application ID to `cn.model3d.mobile.smoke`, keep the original namespace and use debug signing with release optimization. Run `node tests/transfer-server.cjs` on the host and `adb reverse tcp:18572 tcp:18572` on the test emulator. Allow notifications. Tap Download and press Home during the transfer. After it completes, reopen, tap Upload and press Home again. Expect `Download-background` and `Upload-background` in the server log. The server validates all 16 pieces against the original 8 MiB fixture. Never distribute this test build.
+- In the website workspace, `npm run benchmark` uses a temporary local site. `node --test backend/tests/ops/backup-restore.test.js` tests the restore drill on a disposable database. See the website operations guide for recovery from an actual offsite backup.
+- On a phone, upgrade an older signed beta, sign in, reopen a task, interrupt and resume a ZIP upload, check a lost submission response, and switch accounts. Confirm chat read receipts and that account data stays separate.
+
+## Background notifications with JPush
+
+1. Sign in at [Jiguang](https://www.jiguang.cn/). Check 应用管理 for an existing Model3D app. If needed, choose 创建应用 and enter Model3D. Under 消息推送 select Android. Check the package carefully before saving it. It must be `cn.model3d.mobile`. See the [JPush setup guide](https://docs.jiguang.cn/jpush/quickstart/creat_app).
+2. Copy the AppKey into `.env.local` in the **mobile build directory** as `MODEL3D_JPUSH_APP_KEY=your_app_key`. Alternatively, set that environment variable for both prebuild and Gradle. Use Node 22 or newer. Without a key the app omits JPush. Keep the Master Secret out of the mobile project, build process, source control and chat.
+3. In the **website server's private environment**, set `MODEL3D_JPUSH_APP_KEY` to the same AppKey and `MODEL3D_JPUSH_MASTER_SECRET` to the matching Master Secret. Set `MODEL3D_PUSH_PREVIEW=0` to hide chat text. Deploy the matching website backend and restart it. The device registration response must report `pushConfigured: true` and `device.muted: false` for opt-in. This checks credential presence only.
+4. From a fresh build directory run `npx expo prebuild -p android --no-install`, then `npm run push:check`. Regenerate the native project whenever you change the key or switch between push and non-push builds. Use the signing steps above for version 1.0.1 build 8. Existing build 7 cannot gain push via a server change.
+5. On a physical phone, sign in to a test account, enable **Me → Background notifications (JPush)** and allow notifications. Press Home and lock the phone. From another test account send a test chat message. Verify one notification arrives and tapping opens the conversation. Repeat with the recipient app open, then with notifications disabled and after logout. Expect no remote alert in those cases.
+
+Android may stop the process under battery restrictions. Test each supported phone brand. Delivery after process termination can require separate manufacturer channel credentials and native integrations. For iOS configure APNs signing and credentials. Set `MODEL3D_JPUSH_PRODUCTION=0` on both sides for APNs sandbox builds.
 
 ## Still to do
-- **JPush**: create the app at jiguang.cn (package `cn.model3d.mobile`), add `jpush-react-native` + `jcore-react-native`
-  with the AppKey, return the registration id from `pushId()` in `src/device.ts` (`pushService: 'jpush'`), and set
-  `MODEL3D_JPUSH_APP_KEY` / `MODEL3D_JPUSH_MASTER_SECRET` on the server. On a tapped notification call
-  `openNotification(extras)` from `src/notify.ts`: it already opens the chat, notices tab or page the server names. For notifications while the app is closed, also the
-  Huawei / Xiaomi / OPPO / vivo / Honor vendor channels (each needs a developer account).
-- Uploads and downloads run while the screen is open; a result upload stopped by leaving the app carries on from the last
-  piece when the same ZIP is chosen again. No background transfer service yet.
 - Calls (LiveKit) on the phone: not yet. A call notification opens the chat and says to
   answer on the website or the desktop app.
-- Offline start: today an app started without network shows sign-in; it should open with the kept sign-in and reconnect.
+- Startup requires online account verification. Reconnect to resume a saved sign-in.
 - iPhone: needs a Mac and an Apple Developer account: `npx expo prebuild -p ios`, then build and sign in Xcode
   (or `eas build -p ios`) and send it to TestFlight. Server side, `app-release.js ios` can announce a required version.
 - Huawei HarmonyOS NEXT: a separate native app (ArkTS) if those phones must be supported.

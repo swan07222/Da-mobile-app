@@ -9,13 +9,16 @@ import { File, Paths } from 'expo-file-system';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ApiError, errorText, postForm, request } from '../api';
-import { download, localFile, share } from '../files';
+import { ApiError, errorText, postForm, request, sessionId, checkSession } from '../api';
+import { matches, ExpectedFile, download, localFile, share } from '../files';
+import { beginTransfer, waitForForeground } from '../background';
+import { reportFailure } from '../diagnostics';
 import { fmtBytes, fmtTime } from '../format';
 import { t, w } from '../i18n';
 import { WorkTab } from '../notify';
 import { c, fs, r as radius, type } from '../theme';
 import { Button, Empty, Flash, Input, KeyboardScreen, menu as showMenu, MenuItem, Progress } from '../ui';
+import { discard, lookup, prepare, record, restore, startDownload, Transfer } from '../transfers';
 import { Stopped, uploadResult, uploadState } from '../upload';
 import { abandonText, Deadline, halfWhy, loadWork, memberOf, MetaLine, NextStep, releaseFixText, releaseText, ReviewNote, RowData, SubLine, TAB_ORDER, TitleLine, useNow } from '../work';
 
@@ -45,6 +48,9 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
   const [dl, setDl] = useState<{ name: string; pct: number } | null>(null);
   const [local, setLocal] = useState<File | null>(null);
   const [pick, setPick] = useState<{ uri: string; name: string; size: number; modified: number } | null>(null);
+  const [saved, setSaved] = useState<Transfer | null>(null);
+  const downloading = useRef<AbortController | null>(null);
+  const taskRef = { org, id, tab, title: row?.code || row?.name || id };
   const [up, setUp] = useState<{ pct: number } | null>(null);
   const [upMsg, setUpMsg] = useState<Msg | null>(null);
   const [appeal, setAppeal] = useState('');
@@ -57,8 +63,15 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
   const now = useNow();
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
-  useEffect(() => () => { alive.current = false; stop.current?.abort(); }, []);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; stop.current?.abort(); downloading.current?.abort(); };
+  }, []);
 
+  const taskFile = (item: RowData) => localFile(
+    ['tasks', org, id, item.state, String(item.sub?.version || ''), item.sub?.sha || ''],
+    item.zip || `${item.pkg}.zip`, true,
+  );
   const load = useCallback(async () => {
     try {
       const found = await findRow(org, id, tab);
@@ -68,22 +81,42 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
       setRow(found.row);
       setTab(found.tab);
       setError('');
-      const f = localFile(`tasks/${org}`, found.row.zip || `${found.row.pkg}.zip`, true);
+      const f = taskFile(found.row);
       setLocal(f.exists ? f : null);
     } catch (e) {
       if (alive.current) setError(errorText(e, t.network, t.error));
     }
   }, [org, id, tab]);
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    try {
+      const upload = lookup(taskRef, 'upload');
+      if (upload) {
+        setSaved(upload);
+        setReplaceOpen(true);
+        const copy = restore(upload);
+        if (copy) setPick(copy);
+        if (!copy && !upload.checking) setUpMsg({ kind: 'warn', text: t.missingZip });
+        else if (upload.received && !upload.checking) setUpMsg({ kind: 'warn', text: w('workbench.QuickUpload.resuming', { done: fmtBytes(upload.received), total: fmtBytes(upload.size) }) });
+      }
+      if (lookup(taskRef, 'download')) say({ kind: 'warn', text: t.pendingZip });
+    } catch { say({ kind: 'bad', text: t.storageError }); }
+  }, []);
 
   const base = `/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(id)}`;
   const say = (m: Msg | null) => { if (alive.current) setMsg(m); };
 
+  const acting = useRef(false);
   async function act(name: string, step: () => Promise<void>) {
+    if (acting.current || stop.current || downloading.current) return;
+    acting.current = true;
     setBusy(name);
     say(null);
     try { await step(); } catch (e) { say({ kind: 'bad', text: errorText(e, t.network, t.error) }); }
-    if (alive.current) setBusy('');
+    finally {
+      acting.current = false;
+      if (alive.current) setBusy('');
+    }
   }
   const ask = (text: string, ok: string, danger: boolean, then: () => void) => Alert.alert('', text, [
     { text: t.cancel, style: 'cancel' }, { text: ok, style: danger ? 'destructive' : 'default', onPress: then },
@@ -96,28 +129,68 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
   });
 
   /** A download of the shot (task ZIP, deliverable, comparison…): checked first like the site (can-download), then shared */
-  async function fetchFile(path: string, name: string, task: boolean) {
+  async function fetchFile(path: string, name: string, task: boolean, cached?: File) {
     say(null);
+    const session = sessionId();
+    if (downloading.current || acting.current || stop.current) return;
+    const ctrl = new AbortController();
+    downloading.current = ctrl;
+    const expected: ExpectedFile = {};
+    let lease: Awaited<ReturnType<typeof beginTransfer>> | undefined;
     setDl({ name, pct: 0 });
     try {
       if (task) {
         // the same check the website makes first: may this person download it now (it takes the shot when nobody has it)
-        const can = await request(`${base}/can-download.json`);
+        const can = await request(`${base}/can-download.json`, { signal: ctrl.signal });
         const b = await can.json().catch(() => ({}));
-        if (!can.ok || b.ok === false) {
+        checkSession(session);
+        if (!can.ok || b.ok !== true) {
           if (b.gone) setGone(true);
           throw new Error(typeof b.error === 'string' ? b.error : w('page.org-work.downloadNotPossible'));
         }
+        if (b.exact) expected.size = b.size;
+        if (b.sha256) expected.sha256 = b.sha256;
+        if (cached?.exists && row?.claim === 'mine' && await matches(cached, expected)) {
+          checkSession(session);
+          if (ctrl.signal.aborted) return;
+          if (await waitForForeground(ctrl.signal) && alive.current) {
+            checkSession(session);
+            await share(cached, name);
+          }
+          if (alive.current) setDl(null);
+          return;
+        }
       }
-      const f = await download(`${base}/${path}`, localFile(`tasks/${org}`, name, task), (p) => alive.current && setDl({ name, pct: Math.floor(p * 100) }));
       if (!alive.current) return;
-      if (task) { setLocal(f); load(); }
+      const target = task && row ? taskFile(row) : localFile(['tasks', org, id, path], name);
+      const entry = task ? startDownload(taskRef, name) : null;
+      lease = await beginTransfer(ctrl, false, task);
+      checkSession(session);
+      const f = await download(`${base}/${path}`, target, (p) => {
+        if (!alive.current) return;
+        const pct = Math.floor(p * 100);
+        lease?.progress(pct);
+        setDl({ name, pct });
+      }, ctrl.signal, expected);
+      checkSession(session);
+      if (entry) discard(entry);
+      lease.finish();
+      if (!alive.current) return;
+      if (task) setLocal(f);
       setDl(null);
+      if (!await waitForForeground(ctrl.signal) || !alive.current) return;
+      checkSession(session);
+      if (task) load();
       await share(f, name);
     } catch (e: any) {
+      if (ctrl.signal.aborted) { if (task) say({ kind: 'warn', text: t.pendingZip }); return; }
+      reportFailure('download', e, session);
       say({ kind: 'bad', text: e instanceof Error && e.message && !(e instanceof ApiError) ? e.message : errorText(e, t.network, w('page.org-work.downloadFailedTryAgain')) });
+    } finally {
+      lease?.finish(true);
+      downloading.current = null;
+      if (alive.current) setDl(null);
     }
-    if (alive.current) setDl(null);
   }
 
   async function choose() {
@@ -130,49 +203,113 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
   }
 
   async function send() {
-    if (!pick || up) return;
+    if (!pick || up || stop.current || acting.current || downloading.current || saved?.checking) return;
     const ctrl = new AbortController();
     stop.current = ctrl;
     setUpMsg(null);
     setUp({ pct: 0 });
     let done = 0;
-    let sent = false;
     const total = pick.size || 1;
+    let staged = false;
+    let lease: Awaited<ReturnType<typeof beginTransfer>> | undefined;
+    const session = sessionId();
     try {
-      const end = await uploadResult(org, id, pick, ctrl.signal, (p) => {
+      lease = await beginTransfer(ctrl, true);
+      checkSession(session);
+      const entry = await prepare(taskRef, pick);
+      checkSession(session);
+      const copy = restore(entry);
+      if (!copy) throw new Error('Missing copy');
+      staged = true;
+      if (pick.uri.startsWith(Paths.cache.uri)) {
+        try { new File(pick.uri).delete(); } catch { /* original picker cache */ }
+      }
+      if (!alive.current) return;
+      setSaved(entry);
+      setPick(copy);
+      const end = await uploadResult(org, id, copy, ctrl.signal, (p) => {
         if (!alive.current) return;
         done = p.received;
-        setUp({ pct: p.total ? Math.min(99, Math.floor((p.received / p.total) * 100)) : 0 });
+        if (done !== entry.received) {
+          entry.received = done;
+          record(entry);
+        }
+        const pct = p.total ? Math.min(100, Math.floor((p.received / p.total) * 100)) : 0;
+        lease?.progress(pct);
+        setUp({ pct });
         if (p.retryIn) setUpMsg({ kind: 'warn', text: w('workbench.QuickUpload.droppedWaiting', { s: p.retryIn }) });
         else if (p.resumedFrom) setUpMsg({ kind: 'ok', text: w('workbench.QuickUpload.resuming', { done: fmtBytes(p.resumedFrom), total: fmtBytes(p.total) }) });
         else setUpMsg((m) => (m?.kind === 'warn' ? null : m));
+      }, (uploadId) => {
+        // Persist the receipt before /finish so a lost reply cannot cause a second submission.
+        const receipt = { ...entry, checking: uploadId };
+        record(receipt);
+        setSaved(receipt);
       });
-      // only waiting for or in its check, or done and passed, is good; the check runs on the server: asked again while open
-      let state: { state: string; ok?: boolean; text?: string } = end;
-      sent = true;
-      if (alive.current) { setUp({ pct: 100 }); setUpMsg({ kind: 'ok', text: w('workbench.QuickUpload.receivedChecking') }); setPick(null); }
-      for (let i = 0; i < 120 && alive.current && (state.state === 'queued' || state.state === 'checking'); i++) {
-        await new Promise((res) => setTimeout(res, 5000));
-        try { state = await uploadState(org, id, end.id); } catch { /* asked again */ }
+      lease.finish();
+      if (await waitForForeground(ctrl.signal) && alive.current) {
+        checkSession(session);
+        await checkResult({ ...entry, checking: end.id }, end);
       }
-      const waiting = state.state === 'queued' || state.state === 'checking';
-      const good = waiting || (state.state === 'done' && Boolean(state.ok));
-      const said = waiting ? w('workbench.QuickUpload.receivedChecking') : good ? w('workbench.QuickUpload.uploadPassedPlain') : w('workbench.QuickUpload.uploadRefusedPlain');
-      if (alive.current) setUpMsg({ kind: good ? 'ok' : 'bad', text: said, detail: waiting ? '' : state.text || '' });
-      load();
     } catch (e) {
+      if (!(e instanceof Stopped)) reportFailure('upload', e, session);
       const http = (status: number) => w('workbench.QuickUpload.uploadFailedHttp', { status });
-      const text = e instanceof Stopped ? w('workbench.QuickUpload.cancelledResume')
+      const text = !staged ? t.storageError : e instanceof Stopped ? w('workbench.QuickUpload.cancelledResume')
         : e instanceof ApiError ? ((e.message !== e.code ? e.message : '') || (e.status === 401 ? w('workbench.QuickUpload.signInAgain') : e.status ? http(e.status)
           : w('workbench.QuickUpload.connectionLostResume', { pct: Math.floor((done / total) * 100) })))
           : w('workbench.QuickUpload.theConnectionDroppedTryAgain');
       if (alive.current) setUpMsg({ kind: e instanceof Stopped ? 'warn' : 'bad', text });
     } finally {
+      lease?.finish(staged);
       stop.current = null;
       if (alive.current) setUp(null);
-      // the picker's copy in the app's cache is not needed once it went up; after a stop or a failure it is kept, so
-      // Submit again carries on from the last piece (Android: …/cache/…, iPhone: …/Library/Caches/…)
-      if (sent) { try { const f = new File(pick.uri); if (f.exists && pick.uri.startsWith(Paths.cache.uri)) f.delete(); } catch { /* left for the phone to clear */ } }
+    }
+  }
+
+  const checking = useRef(false);
+  async function checkResult(entry: Transfer, initial?: { state: string; ok?: boolean; text?: string }) {
+    if (!entry.checking || checking.current) return;
+    checking.current = true;
+    const session = sessionId();
+    setUp({ pct: 100 });
+    setUpMsg({ kind: 'ok', text: w('workbench.QuickUpload.receivedChecking') });
+    try {
+      let result = initial || await uploadState(org, id, entry.checking);
+      for (let i = 0; i < 120 && (result.state === 'checking' || result.state === 'queued'); i++) {
+        await new Promise(res => setTimeout(res, 5000));
+        if (!alive.current) return;
+        checkSession(session);
+        result = await uploadState(org, id, entry.checking);
+      }
+      if (!alive.current) return;
+      checkSession(session);
+      if (result.state === 'receiving') {
+        const pending = { ...entry, checking: undefined };
+        record(pending);
+        setSaved(pending);
+        setUpMsg({ kind: 'warn', text: w('workbench.QuickUpload.cancelledResume') });
+        return;
+      }
+      if (result.state === 'queued' || result.state === 'checking') return;
+      if (!['done', 'failed', 'refused'].includes(result.state)) throw new Error('Unknown upload state');
+      const passed = result.state === 'done' && result.ok;
+      setUpMsg({ kind: passed ? 'ok' : 'bad', text: passed ? w('workbench.QuickUpload.uploadPassedPlain') : w('workbench.QuickUpload.uploadRefusedPlain'), detail: result.text });
+      if (result.state === 'failed') {
+        const retry = { ...entry, checking: undefined };
+        record(retry);
+        setSaved(retry);
+      } else {
+        discard(entry);
+        setSaved(null);
+        setPick(null);
+      }
+      load();
+    } catch (e) {
+      reportFailure('receipt', e, session);
+      if (alive.current) setUpMsg({ kind: 'warn', text: errorText(e, t.network, t.error) });
+    } finally {
+      checking.current = false;
+      if (alive.current) setUp(null);
     }
   }
 
@@ -213,12 +350,15 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
 
   const upload = (
     <View style={{ gap: 8 }}>
-      <Pressable onPress={choose} disabled={!!up} style={({ pressed }) => [st.pick, pick && { borderColor: c.ink }, pressed && { backgroundColor: c.hover }]}>
+      {saved?.checking && <Button title={t.checkZip} busy={!!up} onPress={() => checkResult(saved)} />}
+      {!saved?.checking && <>
+      <Pressable accessibilityRole="button" onPress={choose} disabled={!!up} style={({ pressed }) => [st.pick, pick && { borderColor: c.ink }, pressed && { backgroundColor: c.hover }]}>
         <Text style={st.pickBtn}>{w('workbench.QuickUpload.choosePack')}</Text>
         <Text style={st.pickName} numberOfLines={1}>{pick ? `${pick.name} · ${fmtBytes(pick.size)}` : w('workbench.QuickUpload.notChosen')}</Text>
       </Pressable>
-      <Button title={r.state !== 'todo' ? w('workbench.QuickUpload.submitFix') : w('workbench.QuickUpload.submit')} disabled={!pick || !!up} onPress={send} />
+      <Button title={saved && pick && saved.name === pick.name && saved.received > 0 ? t.resumeZip : r.state !== 'todo' ? w('workbench.QuickUpload.submitFix') : w('workbench.QuickUpload.submit')} disabled={!pick || !!up} onPress={send} />
       {!pick && !up && <Text style={st.small}>{w('workbench.QuickUpload.chooseThePackFirst')}</Text>}
+      </>}
       {up && (
         <View style={{ gap: 6 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -258,6 +398,7 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
           <View style={{ gap: 6 }}>
             <Text style={st.small} numberOfLines={1}>{t.downloading} {dl.name}</Text>
             <Progress pct={dl.pct} />
+            <Button kind="ghost" small title={t.stop} onPress={() => downloading.current?.abort()} />
           </View>
         )}
         {open && r.claim === 'other' && (
@@ -268,7 +409,7 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
         )}
         {open && r.claim !== 'other' && !r.trialOf && (
           <>
-            {local && !take && <Button kind="ghost" title={`${t.openZip} · ${zipName}`} onPress={() => share(local, zipName).catch(() => say({ kind: 'bad', text: t.error }))} />}
+            {local && !take && <Button kind="ghost" title={`${t.openZip} · ${zipName}`} disabled={!!dl} onPress={() => fetchFile('download', zipName, true, local)} />}
             <Button kind={take ? 'primary' : 'ghost'} disabled={!!dl}
               title={take ? w('workbench.Row.claimDownload') : r.rejected ? w('workbench.Row.downloadRejectedUpload') : r.state === 'fix' ? w('workbench.Row.starterZip') : w('common.download')}
               onPress={() => fetchFile('download', zipName, true)} />
@@ -309,6 +450,13 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
         )}
       </View>
 
+      {!!upMsg && !saved && (!canUpload || (r.state === 'review' && !replaceOpen) || r.claim === 'other') && <Flash kind={upMsg.kind} text={upMsg.text} detail={upMsg.detail} />}
+      {saved?.checking && (!canUpload || r.claim === 'other') && (
+        <View style={st.card}>
+          <Button title={t.checkZip} busy={!!up} onPress={() => checkResult(saved)} />
+          {!!upMsg && <Flash kind={upMsg.kind} text={upMsg.text} detail={upMsg.detail} />}
+        </View>
+      )}
       {canUpload && (
         <View style={st.card}>
           {r.claim === 'other' ? (
@@ -339,8 +487,8 @@ const st = StyleSheet.create({
   taken: { fontSize: fs.sm, color: c.text2, lineHeight: 20, ...type(400) },
   upnote: { fontSize: fs.sm, color: c.text2, ...type(400) },
   summaryLink: { fontSize: fs.sm, color: c.ink, ...type(600) },
-  pick: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, borderWidth: 1, borderStyle: 'dashed', borderColor: c.lineStrong, borderRadius: radius, paddingHorizontal: 12, backgroundColor: c.subtle },
-  pickBtn: { fontSize: fs.sm, color: c.ink, ...type(600) },
+  pick: { paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, borderWidth: 1, borderStyle: 'dashed', borderColor: c.lineStrong, borderRadius: radius, paddingHorizontal: 12, backgroundColor: c.subtle },
+  pickBtn: { maxWidth: '55%', fontSize: fs.sm, color: c.ink, ...type(600) },
   pickName: { flex: 1, fontSize: fs.sm, color: c.muted, ...type(400) },
   pct: { fontSize: fs.xs, color: c.text2, ...type(600, true) },
   codeText: { color: c.text, ...type(600, true) },

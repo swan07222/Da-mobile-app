@@ -5,7 +5,7 @@ import {
   RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus,
   useAudioRecorder, useAudioRecorderState,
 } from 'expo-audio';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, View, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from './api';
@@ -96,8 +96,8 @@ export function Voice({ conv, seq, ms, mine }: { conv: string; seq: number; ms: 
     if (busy) return;
     setBusy(true);
     try {
-      const target = localFile(`chat/${conv}`, `${seq}-voice.audio`);
-      const f = target.exists && target.size > 0 ? target : await download(`/chat/files/${conv}/${seq}`, target);
+      const target = localFile(['chat', conv, String(seq)], `${seq}-voice.audio`);
+      const f = await download(`/chat/files/${conv}/${seq}`, target);
       setUri(f.uri);
     } catch { Alert.alert(t.network); }
     setBusy(false);
@@ -129,6 +129,7 @@ function VoicePlayer({ uri, ms, mine }: { uri: string; ms: number; mine: boolean
 
 /** Recording a voice message: the bar that takes the composer's place. onDone gets the file and its length (ms). */
 export function Recorder({ onDone, onCancel }: { onDone: (uri: string, ms: number) => void; onCancel: () => void }) {
+  const finishing = useRef(false);
   const rec = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const s = useAudioRecorderState(rec, 200);
   const [ready, setReady] = useState(false);
@@ -136,13 +137,18 @@ export function Recorder({ onDone, onCancel }: { onDone: (uri: string, ms: numbe
     let live = true;
     (async () => {
       const p = await requestRecordingPermissionsAsync();
+      if (!live || finishing.current) return;
       if (!p.granted) { Alert.alert(w('chat.Composer.micDenied')); onCancel(); return; }
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      if (!live || finishing.current) {
+        await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+        return;
+      }
       await rec.prepareToRecordAsync();
-      if (!live) return;
+      if (!live || finishing.current) return;
       rec.record();
       setReady(true);
-    })().catch(() => { Alert.alert(t.network); onCancel(); });
+    })().catch(() => { if (live && !finishing.current) { Alert.alert(t.error); onCancel(); } });
     return () => {
       live = false;
       if (rec.isRecording) rec.stop().catch(() => {});
@@ -150,6 +156,8 @@ export function Recorder({ onDone, onCancel }: { onDone: (uri: string, ms: numbe
     };
   }, []);
   async function finish(send: boolean) {
+    if (finishing.current) return;
+    finishing.current = true;
     const ms = s.durationMillis;
     try { await rec.stop(); } catch { /* already stopped */ }
     await setAudioModeAsync({ allowsRecording: false }).catch(() => {});

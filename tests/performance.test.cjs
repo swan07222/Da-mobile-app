@@ -1,0 +1,104 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const service = require('./service.cjs');
+
+function online() {
+  return service('online', { '@tanstack/react-query': require('@tanstack/react-query') });
+}
+
+test('only contacts and quick replies reuse completed reads, within one session and revision', async t => {
+  const cache = online();
+  t.after(cache.clearQueries);
+  let calls = 0;
+  const read = (path, session = 1, page = false) =>
+    cache.onlineRead(session, path, page, async () => ++calls);
+  for (const path of ['/chat/api/people', '/chat/api/quick-replies']) {
+    const first = await read(path);
+    assert.equal(await read(path), first);
+    assert.notEqual(await read(path, 2), first);
+    assert.notEqual(await read(path, 1, true), first);
+    cache.changed();
+    assert.notEqual(await read(path), first);
+  }
+  for (const path of ['/chat/api/conversations', '/api/v1/auth/me', '/org/work', '/notices/api', '/chat/api/c/1/messages']) {
+    const [a, b] = await Promise.all([read(path), read(path)]);
+    assert.equal(a, b);
+    assert.notEqual(await read(path), a);
+  }
+  const people = '/chat/api/people';
+  const old = await read(people);
+  cache.setConnected(false);
+  assert.notEqual(await read(people), old);
+  cache.setConnected(true);
+  const fresh = await read(people);
+  cache.clearQueries();
+  assert.notEqual(await read(people), fresh);
+});
+
+test('typing causes zero badge/list reads, mixed events still refresh, and inactive badges stay idle', async () => {
+  const timers = new Set(), listeners = new Set(), cleanups = [], calls = [], updates = [];
+  const AppState = {
+    currentState: 'active',
+    addEventListener(_, fn) { listeners.add(fn); return { remove: () => listeners.delete(fn) }; },
+  };
+  const flush = async () => {
+    for (const run of [...timers]) { timers.delete(run); await run(); }
+  };
+  const clock = { setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); } };
+  let socket, expired = 0;
+  const live = service('live', {
+    'react-native': { AppState }, './api': { accessToken: () => 'abc' },
+    './config': { currentSite: () => 'https://example.test' }, './online': { changed: () => expired++ },
+  }, { ...clock, WebSocket: class { constructor() { socket = this; } close() {} } });
+  const { useBadgeSync } = service('badges', {
+    react: { useEffect: fn => { const cleanup = fn(); if (cleanup) cleanups.push(cleanup); } },
+    'react-native': { AppState }, './live': live,
+    './api': { api: async path => { calls.push(path); return { total: 4, unread: 7 }; } },
+  }, clock);
+  const emit = (event, data) => socket.onmessage({ data: JSON.stringify({ event, data }) });
+  live.start();
+  socket.onopen();
+  let listEvents = 0;
+  const offList = live.on('chat', () => listEvents++);
+  useBadgeSync('chat', false, () => assert.fail('visible list supplies the count'));
+  useBadgeSync('notice', true, n => updates.push(n));
+  await flush();
+  assert.deepEqual(calls.splice(0), ['/notices/api?limit=1']);
+  for (let i = 0; i < 10; i++) {
+    emit('chat', { id: 'room', typing: i % 2 === 0 });
+    await flush();
+  }
+  assert.equal(listEvents, 0);
+  emit('chat', { id: 'room', typing: false, change: 'edit', seq: 5 });
+  await flush();
+  assert.equal(listEvents, 1);
+  assert.deepEqual(calls, []);
+  offList();
+  useBadgeSync('chat', true, n => updates.push(n));
+  for (let i = 0; i < 20; i++) emit('chat', { id: 'room' });
+  await flush();
+  assert.deepEqual(calls.splice(0), ['/chat/api/unread']);
+  emit('notice', { read: true });
+  await flush();
+  assert.deepEqual(calls.splice(0), ['/notices/api?limit=1']);
+  assert.deepEqual(updates, [7, 4, 7]);
+  emit('chat', { id: 'room' });
+  for (const fn of listeners) fn('background');
+  await flush();
+  assert.equal(expired, 1);
+  assert.deepEqual(calls, []);
+  for (const cleanup of cleanups) cleanup();
+  live.stop();
+});
+
+test('ordered message merges preserve edits, old history and out-of-order local sends', () => {
+  const { mergeMessages } = service('chatSync', { zod: require('zod') });
+  const old = [3, 5, 8].map(seq => ({ seq, text: 'old' }));
+  assert.equal(mergeMessages(old, []), old);
+  for (const seqs of [[1, 2], [9, 10], [3], [2, 3, 4, 5, 7, 8, 10], [6]]) {
+    const updates = seqs.map(seq => ({ seq, text: 'new' }));
+    const expected = new Map([...old, ...updates].map(m => [m.seq, m]));
+    assert.deepEqual(mergeMessages(old, updates), [...expected.values()].sort((a,b) => a.seq - b.seq));
+  }
+  assert.deepEqual(old.map(m => m.text), ['old', 'old', 'old']);
+});

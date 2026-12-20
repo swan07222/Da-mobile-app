@@ -6,11 +6,14 @@ import * as Device from 'expo-device';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { currentSite } from './config';
+import { changed, clearQueries, connected, onlineRead, setConnected } from './online';
 import { lang } from './i18n';
 
 const REFRESH_KEY = 'm3d.refresh';
-const ACCOUNT_KEY = 'm3d.account'; // who signed in, for opening without network
-export const appVersion = Application.nativeApplicationVersion || '1.0.0';
+const ACCOUNT_KEY = 'm3d.account'; // legacy profile removed on sign-out
+export const appVersion = Application.nativeApplicationVersion || '1.0.1';
+export const appBuild = Platform.OS === 'android' ? Application.nativeBuildVersion || '' : '';
+export const installedVersion = appBuild ? `${appVersion} (${appBuild})` : appVersion;
 const os = Platform.OS === 'android' ? `Android ${Device.osVersion || ''}` : `${Device.osName || 'iOS'} ${Device.osVersion || ''}`;
 export const clientHeaders: Record<string, string> = {
   'X-M3D-Client': `mobile/${appVersion}`,
@@ -23,34 +26,65 @@ export class ApiError extends Error {
   constructor(public status: number, public code: string, message?: string) { super(message || code); }
 }
 
+let generation = 0;
+let owner = '';
+export const sessionId = () => generation;
+export function checkSession(id: number) {
+  if (id !== generation) throw new ApiError(401, 'signed-out');
+}
+export function accountId() {
+  if (!owner) throw new ApiError(401, 'signed-out');
+  return owner;
+}
+
+// Logout must clear even writes already running in native storage.
+let writes = Promise.resolve();
+function persist(job: () => Promise<void>) {
+  const result = writes.then(job);
+  writes = result.catch(() => {});
+  return result;
+}
 let access = '';
 let accessUntil = 0; // ms: the access token is renewed a little before this (the site's pages send a signed-out request to /login)
 let refreshing: Promise<boolean> | null = null;
 let onSignedOut: () => void = () => {};
 /** No answer, or the server's own failure (5xx): not a refused sign-in */
 export const unreachable = (e: unknown) => e instanceof ApiError && (e.status === 0 || e.status >= 500);
+let onPasswordRequired: () => void = () => {};
+export const setPasswordHandler = (fn: () => void) => { onPasswordRequired = fn; };
 export const setSignedOutHandler = (fn: () => void) => { onSignedOut = fn; };
 export const accessToken = () => access;
 
 async function raw(path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<Response> {
+  const session = generation;
   const ctrl = new AbortController();
+  const abort = () => ctrl.abort();
+  if (init.signal?.aborted) throw new ApiError(0, 'cancelled');
+  init.signal?.addEventListener('abort', abort);
   const timer = setTimeout(() => ctrl.abort(), init.timeoutMs ?? 20000);
   try {
-    return await fetch(currentSite() + path, {
+    const response = await fetch(currentSite() + path, {
       ...init, signal: ctrl.signal, credentials: 'omit',
       headers: { ...clientHeaders, Accept: 'application/json', ...(access ? { Authorization: `Bearer ${access}` } : {}), ...(init.headers as Record<string, string>) },
     });
+    if (session === generation && response.status < 500) setConnected(true);
+    return response;
   } catch {
+    if (session === generation && !init.signal?.aborted) setConnected(false);
     throw new ApiError(0, 'network');
   } finally {
     clearTimeout(timer);
+    init.signal?.removeEventListener('abort', abort);
   }
 }
 
-async function json<T>(r: Response): Promise<T> {
-  const body = await r.json().catch(() => ({}));
+async function json<T>(r: Response, uploadStatus = false): Promise<T> {
+  const body = await r.json().catch(() => {
+    if (r.ok && r.status !== 204) throw new ApiError(502, 'invalid-response');
+    return {};
+  });
   // { ok:false, error, message } from the API; the workbench answers { error: '<the reason in words>' }
-  if (!r.ok || body?.ok === false) {
+  if (!r.ok || (body?.ok === false && !(uploadStatus && typeof body.state === 'string'))) {
     const said = typeof body?.message === 'string' ? body.message : typeof body?.error === 'string' && !/^[a-z0-9_.-]+$/i.test(body.error) ? body.error : undefined;
     throw new ApiError(r.status, body?.error || `http-${r.status}`, said);
   }
@@ -68,38 +102,58 @@ export function errorText(e: unknown, network: string, generic = network): strin
 }
 
 type Tokens = { accessToken: string; expiresIn?: number; refreshToken?: string; account: Account };
-async function keep(t: Tokens) {
+async function keep(t: Tokens, id: number, login = false) {
+  checkSession(id);
+  if (!t.accessToken || !t.account?.id || (login && !t.refreshToken)) throw new ApiError(502, 'invalid-session');
+  if (login) { invalidate(); id = generation; }
+  await persist(async () => {
+    checkSession(id);
+    if (t.refreshToken) await SecureStore.setItemAsync(REFRESH_KEY, t.refreshToken);
+    if (login) await SecureStore.deleteItemAsync(ACCOUNT_KEY);
+  });
+  checkSession(id);
+  owner = t.account.id;
   access = t.accessToken;
   accessUntil = Date.now() + Math.max(60, Number(t.expiresIn) || 900) * 1000 - 60000;
-  if (t.refreshToken) await SecureStore.setItemAsync(REFRESH_KEY, t.refreshToken);
-  if (t.account) await SecureStore.setItemAsync(ACCOUNT_KEY, JSON.stringify(t.account));
   return t.account;
 }
 
 /** Swap the kept refresh token for new tokens; false when the sign-in is over */
 export function refresh(): Promise<boolean> {
+  const id = generation;
   refreshing ||= (async () => {
+    await writes;
+    checkSession(id);
     const token = await SecureStore.getItemAsync(REFRESH_KEY);
+    checkSession(id);
     if (!token) return false;
     try {
       const r = await raw('/api/v1/auth/refresh', { method: 'POST', body: JSON.stringify({ refreshToken: token }), headers: { 'Content-Type': 'application/json' } });
-      if (r.status === 401) { await forget(); onSignedOut(); return false; }
-      await keep(await json<Tokens>(r));
+      checkSession(id);
+      if (r.status === 401) {
+        const cleared = forget();
+        onSignedOut();
+        await cleared;
+        return false;
+      }
+      await keep(await json<Tokens>(r), id);
       return true;
     } catch (e) {
       // offline, or the platform answering an error for a moment (a restart, a deploy): still signed in, tried again later
       if (unreachable(e)) throw e;
       return false;
     }
-  })().finally(() => { refreshing = null; });
+  })().finally(() => { if (generation === id) refreshing = null; });
   return refreshing;
 }
 
 /** The access token, renewed first when it is about to run out (for downloads and images that send it themselves) */
 export async function freshToken(): Promise<string> {
+  const id = generation;
   if (!access || Date.now() >= accessUntil) {
-    if (!(await refresh())) { onSignedOut(); throw new ApiError(401, 'signed-out'); }
+    if (!(await refresh())) { checkSession(id); onSignedOut(); throw new ApiError(401, 'signed-out'); }
   }
+  checkSession(id);
   return access;
 }
 export const authHeaders = () => ({ ...clientHeaders, Authorization: `Bearer ${access}` });
@@ -109,12 +163,30 @@ const atSignIn = (r: Response) => /^https?:\/\/[^/]+\/login(?:[/?#]|$)/.test(r.u
 
 /** A signed-in request; refreshes the access token before it runs out and once more on 401 (or the sign-in page) */
 export async function request(path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<Response> {
+  const id = generation;
+  const writing = !!init.method && init.method !== 'GET' && init.method !== 'HEAD';
+  if (writing && !connected()) throw new ApiError(0, 'network');
+  if (init.signal?.aborted) throw new ApiError(0, 'cancelled');
   await freshToken();
+  checkSession(id);
   let r = await raw(path, init);
+  checkSession(id);
   if (r.status === 401 || atSignIn(r)) {
-    if (await refresh()) r = await raw(path, init);
-    else { onSignedOut(); throw new ApiError(401, 'signed-out'); }
+    if (!(await refresh())) {
+      checkSession(id);
+      onSignedOut();
+      throw new ApiError(401, 'signed-out');
+    }
+    checkSession(id);
+    r = await raw(path, init);
+    checkSession(id);
     if (atSignIn(r)) throw new ApiError(401, 'signed-out');
+  }
+  if (writing && r.ok) changed();
+  // Older accounts without a password may have mustSetPassword=false.
+  if (path !== '/account/password' && /^https?:\/\/[^/]+\/account\/password(?:[?#]|$)/.test(r.url || '')) {
+    onPasswordRequired();
+    throw new ApiError(403, 'password-required');
   }
   return r;
 }
@@ -123,7 +195,23 @@ export async function request(path: string, init: RequestInit & { timeoutMs?: nu
 export async function api<T = any>(path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<T> {
   const body = init.body;
   const headers = body && typeof body === 'string' ? { 'Content-Type': 'application/json', ...(init.headers as object) } : init.headers;
-  return json<T>(await request(path, { ...init, headers }));
+  const id = generation;
+  const read = async () => {
+    checkSession(id);
+    const result = await json<T>(await request(path, { ...init, headers }));
+    checkSession(id);
+    return result;
+  };
+  if (init.method || init.signal || init.body || init.timeoutMs) return read();
+  return onlineRead(id, path, !!(headers as Record<string, string>)?.['X-M3D-Page'], read);
+}
+
+// Upload checks use ok:false for completed rejections with displayable reasons.
+export async function uploadResponse<T>(path: string, init?: RequestInit) {
+  const id = generation;
+  const result = await json<T>(await request(path, init), true);
+  checkSession(id);
+  return result;
 }
 
 /** One of the site's pages as data (X-M3D-Page: 1 answers { page, title, props }): the same page the website shows */
@@ -170,16 +258,18 @@ export async function probe(): Promise<boolean> {
 
 export type SignInResult = { account: Account } | { pendingToken: string };
 export async function signIn(email: string, password: string): Promise<SignInResult> {
+  const id = generation;
   const r = await raw('/api/v1/auth/login', { method: 'POST', body: JSON.stringify({ email, password }), headers: { 'Content-Type': 'application/json' } });
   const body = await r.json().catch(() => ({}));
   if (body?.error === 'two-factor-required' && body.pendingToken) return { pendingToken: body.pendingToken };
   if (!r.ok || !body.accessToken) throw new ApiError(r.status, body?.error || 'failed', body?.message);
-  return { account: await keep(body) };
+  return { account: await keep(body, id, true) };
 }
 
 export async function twoFactor(pendingToken: string, code: string): Promise<Account> {
+  const id = generation;
   const r = await raw('/api/v1/auth/two-factor', { method: 'POST', body: JSON.stringify({ pendingToken, code }), headers: { 'Content-Type': 'application/json' } });
-  return keep(await json<Tokens>(r));
+  return keep(await json<Tokens>(r), id, true);
 }
 
 // Sign-in by a code sent to the email address, and joining (a new account waits for an admin). Each step answers with the
@@ -191,44 +281,51 @@ export const codeStart = (email: string, verifyToken?: string) => unsigned<CodeS
 export const joinStart = (name: string, email: string, note: string, verifyToken?: string) => unsigned<CodeStep>('/api/v1/auth/join', { name, email, note, verifyToken });
 export const codeResend = (verifyToken: string) => unsigned<CodeStep>('/api/v1/auth/code/resend', { verifyToken });
 export async function codeVerify(verifyToken: string, code: string): Promise<SignInResult> {
+  const id = generation;
   const r = await raw('/api/v1/auth/code/verify', { method: 'POST', body: JSON.stringify({ verifyToken, code }), headers: { 'Content-Type': 'application/json' } });
   const body = await r.json().catch(() => ({}));
   if (body?.error === 'two-factor-required' && body.pendingToken) return { pendingToken: body.pendingToken };
   if (!r.ok || !body.accessToken) throw new ApiError(r.status, body?.error || 'failed', body?.message);
-  return { account: await keep(body) };
+  return { account: await keep(body, id, true) };
 }
 
 /** Who is signed in now (an account waiting for approval asks this until an admin decides) */
 export async function me(): Promise<Account> {
+  const id = generation;
   const { account } = await api<{ account: Account }>('/api/v1/auth/me');
-  await SecureStore.setItemAsync(ACCOUNT_KEY, JSON.stringify(account));
+  checkSession(id);
+  if (!account || account.id !== owner) throw new ApiError(401, 'account-changed');
   return account;
 }
 
-async function forget() {
+function invalidate() {
+  generation++;
+  clearQueries();
+  refreshing = null;
   access = '';
+  owner = '';
   accessUntil = 0;
-  await SecureStore.deleteItemAsync(REFRESH_KEY);
-  await SecureStore.deleteItemAsync(ACCOUNT_KEY);
 }
 
-/**
- * At start: signed in still? (refresh token kept and accepted). Without network, the kept sign-in opens the app
- * (offline: true); the live connection signs in again when the network is back, and a refused sign-in signs out then.
- */
-export async function resume(): Promise<{ account: Account; offline: boolean } | null> {
-  try {
-    if (!(await refresh())) return null;
-    return { account: await me(), offline: false };
-  } catch (e) {
-    if (!unreachable(e)) return null;
-    const kept = await SecureStore.getItemAsync(ACCOUNT_KEY);
-    if (!kept || !(await SecureStore.getItemAsync(REFRESH_KEY))) return null;
-    try { return { account: JSON.parse(kept) as Account, offline: true }; } catch { return null; }
-  }
+function forget() {
+  invalidate();
+  return persist(async () => {
+    await SecureStore.deleteItemAsync(REFRESH_KEY);
+    await SecureStore.deleteItemAsync(ACCOUNT_KEY);
+  });
+}
+
+/** Opening protected screens always requires a fresh server-confirmed account. */
+export async function resume(): Promise<Account | null> {
+  const id = generation;
+  if (!(await refresh())) return null;
+  checkSession(id);
+  return me();
 }
 
 export async function signOut() {
-  try { await raw('/api/v1/auth/logout', { method: 'POST', timeoutMs: 8000 }); } catch { /* signed out here anyway */ }
+  // Capture the outgoing bearer before invalidating all in-flight work.
+  const logout = raw('/api/v1/auth/logout', { method: 'POST', timeoutMs: 8000 }).catch(() => {});
   await forget();
+  await logout;
 }

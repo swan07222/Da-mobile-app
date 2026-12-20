@@ -1,11 +1,10 @@
-// The website's parts, as native views (website frontend/public/base.css, org.css, notices.css, chat.css): square buttons
-// with a 1px border (the main one yellow), the m3d loader, flash lines, status chips, count badges, filter chips, the
-// underlined section tabs, the dashed "nothing here" box and the people's faces.
+// Shared native controls for account, messaging and work screens.
 import React, { useEffect, useRef, useState } from 'react';
 import type { ScrollViewInstance } from 'react-native';
 import { ActionSheetIOS, ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, TextStyle, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { c, ctlH, fs, r, title as titleType, tone, type } from './theme';
+import { t } from './i18n';
 import { Icon, type IconName } from './icons';
 
 export { c as color };
@@ -38,8 +37,11 @@ export function MenuHost() {
   const close = () => setM(null);
   return (
     <Modal visible={!!m} transparent animationType="fade" onRequestClose={close} statusBarTranslucent navigationBarTranslucent>
-      <Pressable style={s.sheetBack} onPress={close} accessibilityLabel={m?.cancel}>
-        <Pressable style={[s.sheet, { paddingBottom: 8 + insets.bottom }]} onPress={() => {}}>
+      <View style={s.sheetBack}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessible={false} />
+        <View style={[s.sheet, { paddingBottom: 8 + insets.bottom, maxHeight: '85%' }]}>
+          <View style={s.handle} />
+          <ScrollView style={{ flexGrow: 0 }} bounces={false} keyboardShouldPersistTaps="handled">
           {!!m?.title && <Text style={s.sheetTitle} numberOfLines={2}>{m.title}</Text>}
           {!!m?.message && <Text style={s.sheetMsg} numberOfLines={3}>{m.message}</Text>}
           {m?.items.map((x, i) => (
@@ -48,11 +50,12 @@ export function MenuHost() {
               <Text style={[s.sheetText, x.destructive && { color: c.bad }]}>{x.text}</Text>
             </Pressable>
           ))}
+          </ScrollView>
           <Pressable accessibilityRole="button" onPress={close} style={({ pressed }) => [s.sheetItem, s.sheetCancel, pressed && { backgroundColor: c.hover }]}>
             <Text style={[s.sheetText, { color: c.muted }]}>{m?.cancel}</Text>
           </Pressable>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }
@@ -74,12 +77,12 @@ export function Button({ title, onPress, busy, kind = 'primary', small, disabled
   const off = disabled || busy;
   const k = BTN[kind];
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={onPress}
+    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={onPress}
       style={({ pressed }) => [s.btn, small && s.btnSmall, k.box, pressed && k.pressed, off && { opacity: 0.55 }, style]}>
       {busy ? <ActivityIndicator color={kind === 'ink' ? c.onInk : c.ink} size="small" /> : (
         <View style={s.btnRow}>
           {icon && <Icon name={icon} size={small ? 15 : 17} color={(k.text.color as string) || c.ink} />}
-          <Text style={[s.btnText, small && { fontSize: fs.sm }, k.text]} numberOfLines={2}>{title}</Text>
+          <Text style={[s.btnText, small && { fontSize: fs.sm }, k.text]}>{title}</Text>
         </View>
       )}
     </Pressable>
@@ -93,19 +96,38 @@ const BTN: Record<BtnKind, { box: ViewStyle; pressed: ViewStyle; text: TextStyle
   link: { box: { backgroundColor: 'transparent', borderColor: 'transparent', paddingHorizontal: 4 }, pressed: { opacity: 0.6 }, text: { color: c.ink, textDecorationLine: 'underline' } },
 };
 
-/** A labelled field (.dl-form label + input) */
-export function Field({ label, hint, style, ...props }: TextInputProps & { label: string; hint?: string }) {
+type InputProps = TextInputProps & { icon?: IconName };
+export function Field({ label, hint, ...props }: InputProps & { label: string; hint?: string }) {
   return (
-    <View style={{ marginBottom: 16 }}>
+    <View style={{ marginBottom: 18 }}>
       <Text style={s.label}>{label}</Text>
-      <TextInput placeholderTextColor={c.faint} style={[s.input, props.multiline && s.area, style]} {...props} />
+      <Input accessibilityLabel={label} {...props} />
       {!!hint && <Text style={s.hint}>{hint}</Text>}
     </View>
   );
 }
-/** A box on its own (textarea / search) with the site's input look */
-export function Input(props: TextInputProps) {
-  return <TextInput placeholderTextColor={c.faint} {...props} style={[s.input, props.multiline && s.area, props.style]} />;
+
+export function Input({ icon, secureTextEntry, onFocus, onBlur, style, ...props }: InputProps) {
+  const [visible, setVisible] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const field = <TextInput {...props}
+    accessibilityLabel={props.accessibilityLabel || props.placeholder}
+    placeholderTextColor={props.placeholderTextColor || c.faint}
+    secureTextEntry={secureTextEntry && !visible}
+    onFocus={e => { setFocused(true); onFocus?.(e); }}
+    onBlur={e => { setFocused(false); onBlur?.(e); }}
+    style={[s.input, props.multiline && s.area, focused && s.focus, !!(icon || secureTextEntry) && s.inner, style]} />;
+  if (!icon && !secureTextEntry) return field;
+  return (
+    <View style={[s.field, focused && s.focus]}>
+      {icon && <Icon name={icon} size={20} color={focused ? c.ink : c.muted} />}
+      {field}
+      {secureTextEntry && <Pressable accessibilityRole="button" accessibilityLabel={visible ? t.hidePassword : t.showPassword}
+        onPress={() => setVisible(v => !v)} style={s.eye}>
+        <Icon name={visible ? 'hidden' : 'eye'} color={c.muted} />
+      </Pressable>}
+    </View>
+  );
 }
 
 /** The site's loader (.m3d-loader): the logo with an ink arc and a yellow arc going round it */
@@ -160,7 +182,7 @@ export function Badge({ n, kind = 'act' }: { n: number | string; kind?: 'act' | 
   if (!n) return null;
   const bg = kind === 'act' ? c.act : kind === 'hot' ? c.red : kind === 'ink' ? c.ink : c.hover;
   const fg = kind === 'act' ? c.actInk : kind === 'grey' ? c.text : c.onInk;
-  return <View style={[s.badge, { backgroundColor: bg }]}><Text style={[s.badgeText, { color: fg }]}>{typeof n === 'number' && n > 99 ? '99+' : n}</Text></View>;
+  return <View style={[s.badge, { backgroundColor: bg }]}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.15} style={[s.badgeText, { color: fg }]}>{typeof n === 'number' && n > 99 ? '99+' : n}</Text></View>;
 }
 
 export type Tone = 'idle' | 'taken' | 'info' | 'warn' | 'ok' | 'bad' | 'pass' | 'act' | 'mine' | 'other' | 'none' | 'closed';
@@ -178,7 +200,7 @@ const TONE: Record<Tone, { bg: string; line: string; fg: string; bold?: boolean 
   none: { bg: c.surface, line: c.lineStrong, fg: c.muted },
   closed: { bg: c.subtle, line: c.line, fg: c.muted },
 };
-/** A status chip (.wk-status, .wk-owner, .br-pill, .nb pill): 2px corners, a 1px line */
+/** Compact status label */
 export function Pill({ text, tone: k = 'info', style }: { text: string; tone?: Tone; style?: ViewStyle }) {
   const t = TONE[k];
   return (
@@ -198,11 +220,12 @@ export function Tag({ text, sample }: { text: string; sample?: boolean }) {
 
 /** A person: their photo, else their initials on their own colour (chat Face); ink for the signed-in person (.acct-av) */
 export function Avatar({ id, name, initials, photo, size = 40, ink, online }: { id?: string; name: string; initials?: string; photo?: string; size?: number; ink?: boolean; online?: boolean }) {
+  const [brokenPhoto, setBrokenPhoto] = useState<string>();
   const letters = (initials || (name || '?').trim().slice(0, /[㐀-鿿]/.test(name) ? 1 : 2)).toUpperCase();
   return (
     <View style={{ width: size, height: size }}>
       <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: ink ? c.ink : tone(id || name || '?'), alignItems: 'center', justifyContent: 'center' }}>
-        {photo ? <Image source={{ uri: photo }} style={{ width: size, height: size }} /> : <Text style={[{ color: c.onInk, fontSize: Math.round(size * 0.36) }, type(600)]}>{letters}</Text>}
+        {photo && brokenPhoto !== photo ? <Image source={{ uri: photo }} onError={() => setBrokenPhoto(photo)} style={{ width: size, height: size }} /> : <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[{ color: c.onInk, fontSize: Math.round(size * 0.36) }, type(600)]}>{letters}</Text>}
       </View>
       {online && <View style={[s.online, { right: 0, bottom: 0 }]} />}
     </View>
@@ -232,13 +255,17 @@ export function Chips<K extends string>({ items, value, onChange, style }: { ite
  */
 export function Tabs<K extends string>({ items, value, onChange }: { items: { key: K; label: string; n?: number; alert?: boolean }[]; value: K; onChange: (k: K) => void }) {
   const bar = useRef<ScrollViewInstance>(null);
+  const positions = useRef(new Map<K, number>());
+  const reveal = () => bar.current?.scrollTo({ x: Math.max(0, (positions.current.get(value) || 0) - 24), animated: false });
+  useEffect(reveal, [value]);
   return (
     <View style={s.tabsWrap}>
-      <ScrollView ref={bar} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8 }}>
+      <ScrollView ref={bar} onContentSizeChange={reveal} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8 }}>
         {items.map((x) => {
           const on = x.key === value;
           return (
-            <Pressable key={x.key} onPress={() => onChange(x.key)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={[s.tab, on && s.tabOn]}>
+            <Pressable key={x.key} onLayout={e => { positions.current.set(x.key, e.nativeEvent.layout.x); if (on) reveal(); }}
+              onPress={() => onChange(x.key)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={[s.tab, on && s.tabOn]}>
               <Text style={[s.tabText, on && { color: c.ink }, x.alert && !on && { color: c.bad }]}>{x.label}</Text>
               {x.n !== undefined && (
                 <View style={[s.count, on && { backgroundColor: c.ink }, x.alert && { backgroundColor: c.red }]}>
@@ -284,7 +311,7 @@ export function SectionHead({ title, sub }: { title: string; sub?: string }) {
 /** A progress bar (.og-progress / .wk-live-bar) */
 export function Progress({ pct, warn }: { pct: number; warn?: boolean }) {
   return (
-    <View style={s.bar}><View style={{ width: `${Math.max(0, Math.min(100, pct))}%`, height: '100%', backgroundColor: warn ? c.warn : c.ink }} /></View>
+    <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.min(100, Math.max(0, pct))) }} style={s.bar}><View style={{ width: `${Math.max(0, Math.min(100, pct))}%`, height: '100%', backgroundColor: warn ? c.warn : c.ink }} /></View>
   );
 }
 
@@ -296,35 +323,39 @@ export const text = StyleSheet.create({
 });
 
 const s = StyleSheet.create({
-  btn: { minHeight: ctlH, borderWidth: 1, borderRadius: r, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 6 },
-  btnSmall: { minHeight: 36, paddingHorizontal: 12 },
+  btn: { maxWidth: '100%', minHeight: ctlH, borderWidth: 1, borderRadius: r, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 6 },
+  btnSmall: { minHeight: 44, paddingHorizontal: 12 },
   btnRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  btnText: { fontSize: fs.base, textAlign: 'center', ...type(600) },
+  btnText: { flexShrink: 1, fontSize: fs.md, textAlign: 'center', ...type(600) },
   label: { fontSize: fs.sm, color: c.text2, marginBottom: 6, ...type(600) },
   input: { minHeight: 48, borderWidth: 1, borderColor: c.lineStrong, borderRadius: r, paddingHorizontal: 12, fontSize: fs.md, color: c.text, backgroundColor: c.surface, ...type(400) },
+  field: { flexDirection: 'row', alignItems: 'center', backgroundColor: c.surface, borderWidth: 1, borderColor: c.lineStrong, borderRadius: r, paddingLeft: 14 },
+  focus: { borderColor: c.ink, backgroundColor: '#fffdf5' },
+  inner: { flex: 1, minWidth: 0, backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 10, minHeight: 50 },
+  eye: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   area: { minHeight: 96, paddingTop: 10, paddingBottom: 10, textAlignVertical: 'top' },
   hint: { fontSize: fs.xs, color: c.muted, marginTop: 4, ...type(400) },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  empty: { margin: 16, paddingVertical: 40, paddingHorizontal: 24, borderWidth: 1, borderStyle: 'dashed', borderColor: c.lineStrong, borderRadius: r, backgroundColor: c.subtle, alignItems: 'center' },
+  empty: { margin: 16, paddingVertical: 40, paddingHorizontal: 24, borderWidth: 1, borderColor: c.line, borderRadius: r, backgroundColor: c.surface, alignItems: 'center' },
   emptyPlain: { padding: 24, alignItems: 'center' },
   emptyTitle: { fontSize: 17, color: c.text, marginBottom: 8, textAlign: 'center', ...type(600) },
   muted: { fontSize: 13.5, color: c.muted, lineHeight: 20, ...type(400) },
   flash: { borderWidth: 1, borderRadius: r, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 12 },
   flashText: { fontSize: fs.sm, lineHeight: 20, ...type(400) },
   detail: { fontSize: fs.xs, color: c.muted, marginTop: 6, lineHeight: 17, ...type(400) },
-  badge: { minWidth: 20, height: 20, borderRadius: r, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+  badge: { minWidth: 19, minHeight: 19, borderRadius: 12, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontSize: 11, ...type(700, true) },
-  pill: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', borderWidth: 1, borderRadius: r, paddingHorizontal: 8, paddingVertical: 1 },
-  pillText: { fontSize: fs.xs, lineHeight: 18 },
-  online: { position: 'absolute', width: 10, height: 10, borderRadius: 5, backgroundColor: c.act, borderWidth: 2, borderColor: c.surface },
-  chip: { height: 36, paddingHorizontal: 12, borderWidth: 1, borderColor: c.line, borderRadius: r, backgroundColor: c.surface, justifyContent: 'center' },
+  pill: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', maxWidth: '100%', borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 1 },
+  pillText: { flexShrink: 1, fontSize: fs.xs, lineHeight: 18 },
+  online: { position: 'absolute', width: 12, height: 12, borderRadius: 6, backgroundColor: c.online, borderWidth: 2, borderColor: c.surface },
+  chip: { minHeight: 42, paddingHorizontal: 14, borderWidth: 1, borderColor: c.line, borderRadius: r, backgroundColor: c.surface, justifyContent: 'center' },
   chipOn: { backgroundColor: c.ink, borderColor: c.ink },
   chipText: { fontSize: fs.sm, color: c.text2, ...type(600) },
   tabsWrap: { backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.line },
   tab: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 46, borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
   tabOn: { borderBottomColor: c.ink },
   tabText: { fontSize: fs.base, color: c.muted, ...type(600) },
-  count: { minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: r, backgroundColor: c.hover, alignItems: 'center', justifyContent: 'center' },
+  count: { minWidth: 20, minHeight: 20, paddingHorizontal: 6, borderRadius: r, backgroundColor: c.hover, alignItems: 'center', justifyContent: 'center' },
   countText: { fontSize: fs.xs, color: c.text2, ...type(600, true) },
   head: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 12 },
   h1: { flexShrink: 1, fontSize: fs.xl - 2, lineHeight: 32, color: c.text },
@@ -335,7 +366,8 @@ const s = StyleSheet.create({
   secSub: { fontSize: fs.xs, color: c.muted, ...type(400) },
   bar: { height: 6, borderRadius: r, backgroundColor: c.hover, overflow: 'hidden' },
   sheetBack: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(10,10,10,0.45)' },
-  sheet: { backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 8 },
+  handle: { alignSelf: 'center', width: 36, height: 4, backgroundColor: c.line, borderRadius: 2, marginVertical: 6 },
+  sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 8 },
   sheetTitle: { fontSize: fs.base, color: c.text, paddingHorizontal: 20, paddingTop: 8, ...type(700) },
   sheetMsg: { fontSize: fs.sm, color: c.muted, paddingHorizontal: 20, paddingTop: 4, lineHeight: 19, ...type(400) },
   sheetItem: { minHeight: 52, justifyContent: 'center', paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: c.subtle },

@@ -9,11 +9,12 @@ import { errorText } from '../api';
 import { dayOf, fmtDur, fmtTime } from '../format';
 import { t, w } from '../i18n';
 import * as live from '../live';
+import { Icon } from '../icons';
 import { WorkTab } from '../notify';
 import { WorkPlace } from '../shared';
 import { c, fs, r as radius, title as titleType, type } from '../theme';
 import { Button, Chips, Empty, Flash, Input, Tabs } from '../ui';
-import { Deadline, fmtTimeBj, isOverdue, leftText, loadWork, MetaLine, memberOf, NextStep, rowAccent, RowData, tabName, TAB_ORDER, TitleLine, useNow, WorkPage } from '../work';
+import { Deadline, fmtTimeBj, isOverdue, leftText, loadWork, MetaLine, memberOf, rowAccent, RowData, tabName, TAB_ORDER, TitleLine, useNow, WorkPage } from '../work';
 
 type Preset = 'all' | 'mine' | 'none' | 'due';
 
@@ -34,7 +35,7 @@ export default function Tasks({ places, start, startOrg, open }: { places: WorkP
 }
 
 function Workbench({ org, start, open }: { org: string; start?: WorkTab; open: (r: RowData, tab: WorkTab) => void }) {
-  const [tab, setTab] = useState<WorkTab>(start || 'todo');
+  const [tab, changeTab] = useState<WorkTab>(start || 'todo');
   const [data, setData] = useState<WorkPage | null>(null);
   const [rows, setRows] = useState<RowData[]>([]);
   const [busy, setBusy] = useState(false);
@@ -42,46 +43,56 @@ function Workbench({ org, start, open }: { org: string; start?: WorkTab; open: (
   const [query, setQuery] = useState('');
   const [preset, setPreset] = useState<Preset>('all');
   const [asked, setAsked] = useState('');
+  const revision = useRef(0);
   const shown = useRef(tab);
-  const loadedOnce = useRef(false);
   const now = useNow();
-  useEffect(() => { if (start) setTab(start); }, [start]);
+  const setTab = useCallback((next: WorkTab) => {
+    if (next === shown.current) return;
+    shown.current = next;
+    changeTab(next);
+    setRows([]); setData(null); setQuery(''); setAsked(''); setPreset('all');
+  }, []);
+  useEffect(() => { if (start) setTab(start); }, [start, setTab]);
 
   const load = useCallback(async (which: WorkTab, q = '') => {
+    const ticket = ++revision.current;
     setBusy(true);
     setError('');
     try {
       const d = await loadWork(org, which, q ? `?q=${encodeURIComponent(q)}` : '');
-      if (shown.current !== which) return;
-      loadedOnce.current = true;
+      if (ticket !== revision.current || shown.current !== which) return;
       setData(d);
       setRows(d.rows);
     } catch (e) {
-      if (shown.current === which) setError(errorText(e, t.network, t.error));
+      if (ticket === revision.current && shown.current === which) setError(errorText(e, t.network, t.error));
     } finally {
-      setBusy(false);
+      if (ticket === revision.current) setBusy(false);
     }
   }, [org]);
 
-  useEffect(() => { shown.current = tab; setRows([]); setData(null); setQuery(''); setAsked(''); setPreset('all'); load(tab); }, [tab, load]);
-  // back from a shot (taken, uploaded…), or work moved on elsewhere: the list again
-  useFocusEffect(useCallback(() => { if (loadedOnce.current) load(shown.current, asked); }, [load, asked]));
-  useEffect(() => {
+  // A single load on tab/search changes and after returning from a task.
+  useFocusEffect(useCallback(() => {
+    load(tab, asked);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const soon = () => { clearTimeout(timer); timer = setTimeout(() => load(shown.current, asked), 800); };
+    const soon = () => { clearTimeout(timer); timer = setTimeout(() => load(tab, asked), 800); };
     const offs = ['work', 'open'].map((e) => live.on(e, soon));
-    return () => { offs.forEach((f) => f()); clearTimeout(timer); };
-  }, [load, asked]);
+    return () => { revision.current++; offs.forEach((f) => f()); clearTimeout(timer); };
+  }, [load, tab, asked]));
 
   async function more() {
     if (!data || busy || data.paged.page >= data.paged.pages) return;
+    const ticket = ++revision.current;
     setBusy(true);
     try {
       const d = await loadWork(org, tab, `?page=${data.paged.page + 1}${asked ? `&q=${encodeURIComponent(asked)}` : ''}`);
+      if (ticket !== revision.current || shown.current !== tab) return;
       setData(d);
-      setRows((old) => [...old, ...d.rows.filter((r) => !old.some((o) => o.id === r.id))]);
+      setRows((old) => {
+        const ids = new Set(old.map(r => r.id));
+        return [...old, ...d.rows.filter(r => !ids.has(r.id))];
+      });
     } catch { /* tried again on the next scroll */ }
-    setBusy(false);
+    if (ticket === revision.current) setBusy(false);
   }
 
   // Approved is paged: the search goes to the server over every page
@@ -89,7 +100,13 @@ function Workbench({ org, start, open }: { org: string; start?: WorkTab; open: (
   const text = serverSearch ? '' : query.trim().toLowerCase();
   const sections = useMemo(() => {
     const hay = (r: RowData) => [r.file, r.code, r.client, r.production, r.project, r.folder, r.pkg, memberOf(r), r.test ? 'test 测试' : ''].join(' ').toLowerCase();
-    let list = rows.filter((r) => text.split(/\s+/).every((x) => !x || hay(r).includes(x)) && (preset !== 'mine' || r.claim === 'mine') && (preset !== 'none' || r.claim === 'none'));
+    const terms = text.split(/\s+/).filter(Boolean);
+    let list = rows.filter(r => {
+      if ((preset === 'mine' && r.claim !== 'mine') || (preset === 'none' && r.claim !== 'none')) return false;
+      if (!terms.length) return true;
+      const value = hay(r);
+      return terms.every(term => value.includes(term));
+    });
     if (preset === 'due') {
       list = [...list].sort((a, b) => (a.dueMs || Infinity) - (b.dueMs || Infinity) || b.timeMs - a.timeMs);
       return list.length ? [{ key: 'due', title: '', n: list.length, dur: 0, data: list }] : [];
@@ -114,6 +131,13 @@ function Workbench({ org, start, open }: { org: string; start?: WorkTab; open: (
   const overdue = rows.filter((r) => isOverdue(r, now)).length;
   const late = data.summary.nextDue && Date.parse(data.summary.nextDue) < now;
 
+  const showMine = tab === 'todo' && data.member && mine && (mine.open > 0 || mine.fixes > 0);
+  const hasClocks = mine && ((mine.halfPayAt !== null && mine.halfPayAt > now) || mine.releaseAt !== null || mine.fixes > 0);
+  const myCount = showMine && mine ? (
+    <Text style={[hasClocks ? st.mineN : st.sum, mine.max > 0 && mine.open >= mine.max && { color: c.red }]}>
+      {mine.max > 0 ? w('page.org-work.myShotsOpenOf', { n: mine.open, max: mine.max }) : w('page.org-work.myShotsOpen', { n: mine.open })}
+    </Text>
+  ) : null;
   const header = (
     <View>
       <View style={st.titlebar}>
@@ -121,6 +145,7 @@ function Workbench({ org, start, open }: { org: string; start?: WorkTab; open: (
         <View style={st.summary}>
           <Text style={st.sum}><Text style={st.sumB}>{data.summary.approved}</Text> / {data.summary.total} {w('common.approved')}</Text>
           {data.summary.review > 0 && <Text style={st.sum}><Text style={st.sumB}>{data.summary.review}</Text> {w('workbench.parts.inReview')}</Text>}
+          {!hasClocks && myCount}
           {data.summary.totalSec > 0 && <Text style={st.sum}>{fmtDur(data.summary.totalSec)} {w('workbench.parts.inTotal')}</Text>}
           {!!data.summary.nextDue && (late
             ? <Text style={[st.sum, { color: c.red, ...type(600) }]}>{w('workbench.parts.overdueSince', { date: dayOf(data.summary.nextDue) })}</Text>
@@ -130,12 +155,11 @@ function Workbench({ org, start, open }: { org: string; start?: WorkTab; open: (
       <Tabs items={tabs.map((x) => ({ key: x.key, label: tabName(x.key), n: x.n, alert: x.key === 'fix' && x.n > 0 }))} value={tab} onChange={setTab} />
       <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
         <Flash text={data.uploaded ? w(data.uploaded.team ? 'page.org-work.uploadedTeam' : 'page.org-work.uploadedSite', { code: data.uploaded.code }) : data.message} />
+        {!!error && <Flash kind="bad" text={error} />}
         {!!data.errorMsg && <Flash kind="bad" text={data.errorMsg.split(' | ').join('\n')} />}
-        {tab === 'todo' && data.member && mine && (mine.open > 0 || mine.fixes > 0) && (
+        {showMine && mine && hasClocks && (
           <View style={st.mine}>
-            <Text style={[st.mineN, mine.max > 0 && mine.open >= mine.max && { color: c.red }]}>
-              {mine.max > 0 ? w('page.org-work.myShotsOpenOf', { n: mine.open, max: mine.max }) : w('page.org-work.myShotsOpen', { n: mine.open })}
-            </Text>
+            {myCount}
             {mine.halfPayAt !== null && mine.halfPayAt > now && <MineLine late={mine.halfPayAt - now < 30 * 60000} text={w('page.org-work.myShotsFullPayAt', { time: fmtTimeBj(mine.halfPayAt), left: leftText(mine.halfPayAt - now) })} />}
             {mine.releaseAt !== null && <MineLine late={mine.releaseAt - now < 30 * 60000} text={w('page.org-work.myShotsReleaseAt', { time: fmtTimeBj(mine.releaseAt), left: mine.releaseAt > now ? leftText(mine.releaseAt - now) : w('page.org-work.myShotsNow') })} />}
             {mine.fixes > 0 && (
@@ -157,8 +181,8 @@ function Workbench({ org, start, open }: { org: string; start?: WorkTab; open: (
       </View>
       {(rows.length > 0 || !!data.q) && (
         <View style={{ paddingHorizontal: 16, gap: 8 }}>
-          <Input placeholder={serverSearch ? w('page.org-work.searchAllApproved') : w('page.org-work.searchNameTaskCodeOr')} value={query} onChangeText={setQuery}
-            returnKeyType="search" onSubmitEditing={() => { if (serverSearch || tab === 'approved') { const q = query.trim(); setAsked(q); load(tab, q); } }} />
+          <Input icon="search" placeholder={t.searchTasks} accessibilityLabel={serverSearch ? w('page.org-work.searchAllApproved') : w('page.org-work.searchNameTaskCodeOr')} value={query} onChangeText={setQuery}
+            returnKeyType="search" onSubmitEditing={() => { if (serverSearch || tab === 'approved') { const q = query.trim(); if (q === asked) load(tab, q); else setAsked(q); } }} />
           <Chips<Preset> style={{ paddingHorizontal: 0, paddingVertical: 2 }} value={preset} onChange={setPreset} items={[
             { key: 'all', label: w('common.all') },
             ...(data.member ? [{ key: 'mine' as const, label: w('page.org-work.onlyMine') }] : []),
@@ -177,6 +201,7 @@ function Workbench({ org, start, open }: { org: string; start?: WorkTab; open: (
 
   return (
     <SectionList
+      keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
       sections={sections}
       keyExtractor={(r) => r.id}
       stickySectionHeadersEnabled={false}
@@ -193,18 +218,21 @@ function Workbench({ org, start, open }: { org: string; start?: WorkTab; open: (
       ) : <View style={{ height: 12 }} />)}
       ListEmptyComponent={rows.length || data.q ? (
         <Empty title={w('page.org-work.noTasksMatch')} text={w('page.org-work.clearTheSearchOrChoose')} action={w('common.clear')}
-          onAction={() => { setQuery(''); setPreset('all'); if (asked) { setAsked(''); load(tab); } }} />
+          onAction={() => { setQuery(''); setPreset('all'); setAsked(''); }} />
       ) : <TabEmpty tab={tab} data={data} go={setTab} />}
       ListFooterComponent={data.paged.page < data.paged.pages ? <Button kind="ghost" small busy={busy} title={w('ui.Bell.loadMore')} onPress={more} style={{ alignSelf: 'center', marginTop: 12 }} /> : undefined}
       renderItem={({ item: r }) => (
-        <Pressable onPress={() => open(r, tab)} style={({ pressed }) => [st.row, { borderLeftColor: rowAccent(r) }, r.phase === 'taken' && r.state === 'todo' && { backgroundColor: c.workSoft }, pressed && { backgroundColor: c.hover }]}>
+        <Pressable accessibilityRole="button" onPress={() => open(r, tab)} style={({ pressed }) => [st.row, { borderLeftColor: rowAccent(r) }, r.phase === 'taken' && r.state === 'todo' && { backgroundColor: c.workSoft }, pressed && { backgroundColor: c.hover }]}>
           <TitleLine r={r} now={now} />
           <MetaLine r={r} />
           {(r.state === 'todo' || r.state === 'fix') && <Deadline r={r} now={now} />}
           {r.state === 'fix' && !!r.review && (
             <Text style={st.fixNote} numberOfLines={2}>{r.review.reasons || (r.review.note.map((p) => p.text).join('').trim()) || w('workbench.Row.noReasonGivenContactThe')}</Text>
           )}
-          {(r.state === 'todo' || r.state === 'fix') && r.claim !== 'other' && <NextStep r={r} now={now} />}
+          <View style={st.openShot}>
+            <Text style={st.openLabel}>{r.state === 'todo' && r.claim === 'mine' && !r.trialOf ? t.uploadShot : t.openShot}</Text>
+            <Icon name="chevron" color={c.muted} size={16} />
+          </View>
           {!!r.refused && <Text style={st.refused} numberOfLines={2}>{w(r.state === 'review' ? 'workbench.Row.replacementRefusedAt' : 'workbench.Row.uploadRefusedAt', { time: fmtTime(r.refused.at) })}</Text>}
         </Pressable>
       )}
@@ -235,7 +263,7 @@ function TabEmpty({ tab, data, go }: { tab: WorkTab; data: WorkPage; go: (t: Wor
 
 const st = StyleSheet.create({
   titlebar: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12, backgroundColor: c.bg },
-  h1: { fontSize: 24, lineHeight: 30, color: c.text },
+  h1: { fontSize: 19, lineHeight: 25, color: c.text },
   summary: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 2, marginTop: 6 },
   sum: { fontSize: fs.sm, color: c.muted, ...type(400) },
   sumB: { color: c.text, ...type(700, true) },
@@ -246,10 +274,12 @@ const st = StyleSheet.create({
   fixFirstText: { fontSize: fs.sm, color: c.bad, ...type(400) },
   shown: { fontSize: fs.xs, color: c.muted, ...type(400) },
   link: { color: c.ink, textDecorationLine: 'underline', ...type(600) },
-  group: { flexDirection: 'row', alignItems: 'baseline', gap: 8, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6 },
+  group: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'baseline', gap: 8, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6 },
   groupTitle: { fontSize: fs.sm, color: c.text, ...type(700) },
   groupMeta: { fontSize: fs.xs, color: c.muted, ...type(400) },
-  row: { marginHorizontal: 16, marginBottom: 8, padding: 12, gap: 8, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderLeftWidth: 3, borderRadius: radius },
+  row: { marginHorizontal: 16, marginBottom: 12, padding: 16, gap: 10, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderLeftWidth: 3, borderRadius: radius },
+  openShot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderTopColor: c.line, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10 },
+  openLabel: { color: c.ink, fontSize: fs.sm, flexShrink: 1, ...type(600) },
   fixNote: { fontSize: fs.sm, color: c.bad, backgroundColor: c.badSoft, padding: 8, borderRadius: radius, ...type(400) },
   refused: { fontSize: fs.xs, color: c.bad, ...type(400) },
 });

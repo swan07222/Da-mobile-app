@@ -4,7 +4,7 @@
 //   notice {}                      the notices tab
 //   web    { path }                a page of the platform: opened as the app's own screen when the app has one (screenFor)
 //   call   { call, conversation }  the conversation, with a note to answer on the computer (no calls on the phone yet)
-// The JPush SDK (not added yet: needs the AppKey) calls openNotification with the notification's extras.
+// The JPush listener calls openNotification with the notification's extras.
 import { createNavigationContainerRef } from '@react-navigation/native';
 import { Alert } from 'react-native';
 import { t } from './i18n';
@@ -63,7 +63,9 @@ export function routeFor(data: Record<string, string> | null | undefined): Route
     return { name: 'Chat', params: { id: String(data.conversation), title: data.kind === 'call' ? t.callTitle : t.chats }, call: data.kind === 'call' };
   }
   if (data.kind === 'notice') return { name: 'Home', params: { tab: 'notices' } };
-  if (data.kind === 'web') return screenFor(data.path);
+  if (data.kind === 'web') {
+    try { return screenFor(data.path); } catch { return null; }
+  }
   return null;
 }
 

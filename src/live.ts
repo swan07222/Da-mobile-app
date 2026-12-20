@@ -4,12 +4,16 @@
 import { AppState } from 'react-native';
 import { accessToken, clientHeaders, refresh } from './api';
 import { currentSite } from './config';
+import { changed } from './online';
 
 type Handler = (data: any) => void;
 const handlers = new Map<string, Set<Handler>>();
 const stateHandlers = new Set<(online: boolean) => void>();
 let ws: WebSocket | null = null;
 let wanted = false;
+let foreground = AppState.currentState === 'active' || AppState.currentState == null;
+let lifecycle = 0;
+let connecting = false;
 let tries = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let online = false;
@@ -17,41 +21,74 @@ let online = false;
 function setOnline(v: boolean) {
   if (online === v) return;
   online = v;
+  if (!online) changed();
   stateHandlers.forEach((f) => f(v));
 }
 
-async function connect() {
-  if (!wanted || ws) return;
-  if (!accessToken()) {
-    try { if (!(await refresh())) return; } catch { return schedule(); }
+function suspend() {
+  lifecycle++;
+  connecting = false;
+  if (timer) clearTimeout(timer);
+  timer = null;
+  const previous = ws;
+  ws = null;
+  previous?.close();
+  setOnline(false);
+}
+
+async function connect(renew = false) {
+  if (!wanted || !foreground || ws || connecting) return;
+  const run = lifecycle;
+  connecting = true;
+  try {
+    if ((renew || !accessToken()) && !(await refresh())) {
+      if (run === lifecycle) schedule();
+      return;
+    }
+    if (run !== lifecycle) return;
+    const url = currentSite().replace(/^http/, 'ws') + '/live/ws';
+    const sock = new (WebSocket as any)(url, undefined, {
+      headers: { ...clientHeaders, Authorization: `Bearer ${accessToken()}` },
+    }) as WebSocket;
+    ws = sock;
+    sock.onopen = () => {
+      if (ws !== sock) return;
+      tries = 0;
+      setOnline(true);
+      emit('open', {});
+    };
+    sock.onmessage = (e) => {
+      if (ws !== sock) return;
+      try {
+        const m = JSON.parse(String(e.data));
+        if (typeof m?.event !== 'string') return;
+        const data = m.data || {};
+        // Typing signals carry no persistent change. Keep them off the list and badge listeners.
+        const typing = m.event === 'chat' && typeof data.typing === 'boolean'
+          && Object.keys(data).every(k => k === 'id' || k === 'typing');
+        emit(typing ? 'chat.typing' : m.event, data);
+      } catch { /* not ours */ }
+    };
+    sock.onclose = () => {
+      if (ws !== sock) return;
+      ws = null;
+      setOnline(false);
+      schedule();
+    };
+    sock.onerror = () => { /* onclose follows */ };
+  } catch {
+    if (run === lifecycle) schedule();
+  } finally {
+    if (run === lifecycle) connecting = false;
   }
-  const url = currentSite().replace(/^http/, 'ws') + '/live/ws';
-  // React Native's WebSocket takes headers as a third argument
-  const sock = new (WebSocket as any)(url, undefined, { headers: { ...clientHeaders, Authorization: `Bearer ${accessToken()}` } }) as WebSocket;
-  ws = sock;
-  sock.onopen = () => { tries = 0; setOnline(true); emit('open', {}); };
-  sock.onmessage = (e) => {
-    try {
-      const m = JSON.parse(String(e.data));
-      if (m && typeof m.event === 'string') emit(m.event, m.data || {});
-    } catch { /* not ours */ }
-  };
-  sock.onclose = () => {
-    if (ws === sock) ws = null;
-    setOnline(false);
-    schedule();
-  };
-  sock.onerror = () => { /* onclose follows */ };
 }
 
 function schedule() {
-  if (!wanted || timer) return;
+  if (!wanted || !foreground || timer) return;
   const wait = Math.min(30000, 1000 * 2 ** Math.min(tries++, 5));
-  timer = setTimeout(async () => {
+  timer = setTimeout(() => {
     timer = null;
-    // A refused connection is most often an expired access token: get a new one first
-    try { await refresh(); } catch { /* offline: try again later */ }
-    connect();
+    connect(true);
   }, wait);
 }
 
@@ -64,6 +101,17 @@ export function on(event: string, h: Handler) {
   handlers.get(event)!.add(h);
   return () => { handlers.get(event)?.delete(h); };
 }
+
+// Usually foregrounding also opens the socket. Fall back to HTTP if the socket is slow or unavailable.
+export function onResync(refresh: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const sub = AppState.addEventListener('change', state => {
+    clearTimeout(timer);
+    if (state === 'active') timer = setTimeout(refresh, 500);
+  });
+  const off = on('open', () => { clearTimeout(timer); refresh(); });
+  return () => { clearTimeout(timer); sub.remove(); off(); };
+}
 export function onState(f: (online: boolean) => void) { stateHandlers.add(f); return () => { stateHandlers.delete(f); }; }
 export const isOnline = () => online;
 
@@ -73,13 +121,11 @@ export function start() {
 }
 export function stop() {
   wanted = false;
-  if (timer) clearTimeout(timer);
-  timer = null;
-  ws?.close();
-  ws = null;
+  suspend();
 }
 
 AppState.addEventListener('change', (s) => {
-  if (s === 'active' && wanted && !ws) { tries = 0; connect(); }
-  if (s === 'background' && ws) { ws.close(); ws = null; }
+  foreground = s === 'active';
+  if (!foreground) suspend();
+  else if (wanted) { tries = 0; connect(); }
 });

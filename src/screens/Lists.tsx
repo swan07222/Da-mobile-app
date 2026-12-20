@@ -1,16 +1,20 @@
 // The chat list and the notices, as the website shows them (website areas/chat/ChatList.tsx, ui/Bell.tsx, pages/notices.tsx):
 // conversations in sections (pinned, my team, clients, others, direct) with a search over names and messages and a new
 // direct chat; the bell's feed with its filters, grouped by project, read when opened; the group announcements to confirm.
+import { preference, savePreference } from '../database';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
+import { useBadgeSync } from '../badges';
+import { sessionId } from '../api';
 import * as SecureStore from 'expo-secure-store';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, ApiError, errorText, post } from '../api';
 import { fmtAgo, fmtMinute, fmtTimeFull, shortTime } from '../format';
 import { t, w } from '../i18n';
 import * as live from '../live';
 import { c, fs, r, type } from '../theme';
-import { Avatar, Badge, Button, Chips, Empty, Flash, Input, Pill, Tabs } from '../ui';
+import { Avatar, Badge, Button, Chips, Empty, Flash, Input, KeyboardScreen, Pill, Tabs } from '../ui';
 import { Icon } from '../icons';
 
 // ---------- chats
@@ -24,7 +28,7 @@ type Found = { conversation: string; title: string; seq: number; from: string; f
 type Section = 'pinned' | 'team' | 'clients' | 'others' | 'direct';
 const ORDER: Section[] = ['pinned', 'team', 'clients', 'others', 'direct'];
 
-const peerOf = (cv: Conv, me: string) => (cv.members || []).find((m) => m.id !== me)?.id || '';
+const peerOf = (cv: Conv, me: string) => cv.type === 'group' ? '' : (cv.members || []).find((m) => m.id !== me)?.id || '';
 const roleTag = (p: Person | undefined) => (p ? p.roles.split(/, |、/)[0] || '' : '');
 /** Project channels are not on the chat page (website chat store isListed) */
 const isListed = (cv: Conv) => cv.type !== 'project';
@@ -53,37 +57,57 @@ function previewOf(last: Last | null, me: string) {
 function usePins(me: string) {
   const key = `pins_${me.replace(/[^A-Za-z0-9._-]/g, '_')}`;
   const [pins, setPins] = useState<string[]>([]);
-  useEffect(() => { SecureStore.getItemAsync(key).then((v) => { try { setPins(v ? JSON.parse(v) : []); } catch { /* none */ } }); }, [key]);
-  const toggle = (id: string) => setPins((list) => {
-    const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
-    SecureStore.setItemAsync(key, JSON.stringify(next)).catch(() => {});
-    return next;
-  });
+  useEffect(() => {
+    let mounted = true;
+    const session = sessionId();
+    (async () => {
+      const stored = preference('pins');
+      const raw = stored ?? await SecureStore.getItemAsync(key);
+      if (!mounted || session !== sessionId() || preference('pins') !== stored) return;
+      const list = JSON.parse(raw || '[]');
+      if (Array.isArray(list)) setPins(list.filter(x => typeof x === 'string'));
+      if (stored == null && raw) {
+        savePreference('pins', raw);
+        await SecureStore.deleteItemAsync(key);
+      }
+    })().catch(() => {});
+    return () => { mounted = false; };
+  }, [key]);
+  const toggle = (id: string) => {
+    const next = pins.includes(id) ? pins.filter(x => x !== id) : [...pins, id];
+    try { savePreference('pins', JSON.stringify(next)); setPins(next); }
+    catch { Alert.alert(t.storageError); }
+  };
   return { pins, toggle };
 }
 
-function useLoad<T>(load: () => Promise<T>, events: string[]) {
+function useLoad<T>(load: () => Promise<T>, event?: string) {
   const [data, setData] = useState<T | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const refresh = useCallback(async () => {
-    setBusy(true);
-    try { setData(await load()); setFailed(false); } catch { setFailed(true); }
-    setBusy(false);
+  const revision = useRef(0);
+  const refresh = useCallback(async (manual = true) => {
+    const ticket = ++revision.current;
+    if (manual) setBusy(true);
+    try {
+      const next = await load();
+      if (ticket === revision.current) { setData(next); setFailed(false); }
+    } catch { if (ticket === revision.current) setFailed(true); }
+    finally { if (ticket === revision.current) setBusy(false); }
   }, [load]);
-  useEffect(() => {
-    refresh();
-    const soon = () => { if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(refresh, 300); };
-    const offs = [...events, 'open'].map((e) => live.on(e, soon));
-    return () => { offs.forEach((f) => f()); if (timer.current) clearTimeout(timer.current); };
-  }, [refresh]);
+  useFocusEffect(useCallback(() => {
+    refresh(false);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const soon = () => { clearTimeout(timer); timer = setTimeout(() => refresh(false), 300); };
+    const offOpen = live.onResync(soon);
+    const offEvent = event && live.on(event, soon);
+    return () => { revision.current++; offOpen(); if (offEvent) offEvent(); clearTimeout(timer); };
+  }, [refresh, event]));
   return { data, failed, busy, refresh };
 }
 
-const loadConvs = async () => (await api<{ conversations: Conv[] }>('/chat/api/conversations')).conversations;
-let directory: Directory | null = null;
-const loadPeople = async () => (directory = await api<Directory>('/chat/api/people'));
+const loadConvs = () => api<{ conversations: Conv[]; total?: number }>('/chat/api/conversations');
+const loadPeople = () => api<Directory>('/chat/api/people');
 
 /** Message search (at least 2 characters), 300 ms after typing stops, 50 at a time */
 function useSearch(q: string) {
@@ -91,14 +115,14 @@ function useSearch(q: string) {
   useEffect(() => {
     const query = q.trim();
     if (query.length < 2) { setS({ q: '', results: [], more: false, busy: false, failed: false }); return; }
-    let on = true;
-    setS((x) => ({ ...x, busy: true }));
+    const ctrl = new AbortController();
+    setS({ q: query, results: [], more: false, busy: true, failed: false });
     const timer = setTimeout(() => {
-      api<{ results: Found[]; more: boolean }>(`/chat/api/search?q=${encodeURIComponent(query)}`)
-        .then((d) => { if (on) setS({ q: query, results: d.results, more: d.more, busy: false, failed: false }); })
-        .catch((e) => { if (on) setS({ q: query, results: [], more: false, busy: false, failed: true, limited: e instanceof ApiError && e.status === 429 }); });
+      api<{ results: Found[]; more: boolean }>(`/chat/api/search?q=${encodeURIComponent(query)}`, { signal: ctrl.signal })
+        .then((d) => { if (!ctrl.signal.aborted) setS({ q: query, results: d.results, more: d.more, busy: false, failed: false }); })
+        .catch((e) => { if (!ctrl.signal.aborted) setS({ q: query, results: [], more: false, busy: false, failed: true, limited: e instanceof ApiError && e.status === 429 }); });
     }, 300);
-    return () => { on = false; clearTimeout(timer); };
+    return () => { ctrl.abort(); clearTimeout(timer); };
   }, [q]);
   const more = () => {
     const { q: query, results: { length: offset } } = s;
@@ -115,15 +139,22 @@ async function direct(id: string) {
 }
 
 export function Conversations({ me, open, onUnread }: { me: string; open: (cv: { id: string; title: string; seq?: number }) => void; onUnread: (n: number) => void }) {
-  const convs = useLoad(loadConvs, ['chat']);
-  const people = useLoad(loadPeople, []);
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < 345;
+  const convs = useLoad(loadConvs, 'chat');
+  const people = useLoad(loadPeople);
+  const focused = useIsFocused();
+  useBadgeSync('chat', focused && convs.failed, onUnread);
+  const byId = useMemo(() => new Map(people.data?.people.map(p => [p.id, p])), [people.data]);
   const { pins, toggle } = usePins(me);
   const [filter, setFilter] = useState('');
   const [picking, setPicking] = useState(false);
   const found = useSearch(filter);
   const q = filter.trim().toLowerCase();
-  const listed = (convs.data || []).filter(isListed);
-  useEffect(() => { if (convs.data) onUnread(listed.reduce((n, x) => n + (x.unread || 0), 0)); }, [convs.data]);
+  const listed = useMemo(() => (convs.data?.conversations || []).filter(isListed), [convs.data]);
+  useEffect(() => {
+    if (convs.data) onUnread(convs.data.total ?? listed.reduce((n, x) => n + (x.unread || 0), 0));
+  }, [convs.data, listed, onUnread]);
 
   const sections = useMemo(() => {
     const d = people.data;
@@ -133,7 +164,7 @@ export function Conversations({ me, open, onUnread }: { me: string; open: (cv: {
       if (pins.includes(cv.id)) s = 'pinned';
       else if (!d) s = 'direct';
       else {
-        const p = d.people.find((x) => x.id === peerOf(cv, me));
+        const p = byId.get(peerOf(cv, me));
         s = p && d.ownTeam && p.groups.some((g) => g.key === d.ownTeam) ? 'team' : p && p.groups.some((g) => g.kind === 'client') ? 'clients' : 'others';
       }
       if (!map.has(s)) map.set(s, []);
@@ -141,8 +172,8 @@ export function Conversations({ me, open, onUnread }: { me: string; open: (cv: {
     }
     map.get('pinned')?.sort((a, b) => pins.indexOf(a.id) - pins.indexOf(b.id));
     return ORDER.filter((s) => map.get(s)?.length).map((s) => ({ key: s, title: w(`chat.ChatList.section.${s}`), data: map.get(s)! }));
-  }, [convs.data, people.data, pins, q]);
-  const role = (cv: Conv) => roleTag(people.data?.people.find((x) => x.id === peerOf(cv, me)));
+  }, [listed, people.data, byId, me, pins, q]);
+  const role = (cv: Conv) => roleTag(byId.get(peerOf(cv, me)));
 
   const menu = (cv: Conv) => Alert.alert(cv.title, '', [
     { text: pins.includes(cv.id) ? w('chat.ChatList.unpin') : w('chat.ChatList.pin'), onPress: () => toggle(cv.id) },
@@ -152,14 +183,21 @@ export function Conversations({ me, open, onUnread }: { me: string; open: (cv: {
   if (!convs.data) return convs.failed ? <Empty title={t.network} action={t.retry} onAction={convs.refresh} /> : <Empty busy />;
   const label = w('chat.ChatList.searchChats');
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: c.surface }}>
       <View style={st.searchBar}>
-        <TextInput style={st.search} placeholder={label} accessibilityLabel={label} placeholderTextColor={c.faint} value={filter} onChangeText={setFilter} returnKeyType="search" clearButtonMode="while-editing" />
-        <Pressable style={({ pressed }) => [st.newBtn, pressed && { backgroundColor: c.hover }]} onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel={w('chat.ChatList.newMessage')}>
+        <View style={st.searchBox}>
+          <Icon name="search" size={20} color={c.muted} />
+          <TextInput style={st.search} placeholder={label} accessibilityLabel={label} placeholderTextColor={c.faint} value={filter}
+            onChangeText={setFilter} returnKeyType="search" autoCorrect={false} />
+          {!!filter && <Pressable accessibilityRole="button" accessibilityLabel={w('common.clear')} style={st.close}
+            onPress={() => setFilter('')}><Icon name="x" color={c.muted} /></Pressable>}
+        </View>
+        <Pressable style={({ pressed }) => [st.newBtn, pressed && { backgroundColor: c.actHover }]} onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel={w('chat.ChatList.newMessage')}>
           <Icon name="plus" size={22} color={c.ink} />
         </Pressable>
       </View>
       <SectionList
+        keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
         sections={sections}
         keyExtractor={(x) => x.id}
         stickySectionHeadersEnabled={false}
@@ -169,18 +207,19 @@ export function Conversations({ me, open, onUnread }: { me: string; open: (cv: {
           const pre = previewOf(cv.last, me);
           const tag = role(cv);
           return (
-            <Pressable onPress={() => open({ id: cv.id, title: cv.title })} onLongPress={() => menu(cv)} style={({ pressed }) => [st.item, pressed && { backgroundColor: c.hover }]}>
-              <Avatar id={peerOf(cv, me) || cv.id} name={cv.title} initials={cv.initials} photo={cv.photo} size={42} online={Boolean(cv.online)} />
+            <Pressable accessibilityRole="button" onPress={() => open({ id: cv.id, title: cv.title })} onLongPress={() => menu(cv)} style={({ pressed }) => [st.item, pressed && { backgroundColor: c.hover }]}>
+              <Avatar id={peerOf(cv, me) || cv.id} name={cv.title} initials={cv.initials} photo={cv.photo} size={48} online={Boolean(cv.online)} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <View style={st.itemTop}>
-                  <Text style={st.itemTitle} numberOfLines={1}>{cv.title}</Text>
-                  {!!tag && <Text style={st.role} numberOfLines={1}>{tag}</Text>}
+                  <Text style={[st.itemTitle, cv.unread > 0 && type(700)]} numberOfLines={1}>{cv.title}</Text>
+                  {!!tag && !stacked && <Text style={st.role} numberOfLines={1}>{tag}</Text>}
                   {section.key === 'pinned' && <Icon name="pin" size={13} color={c.muted} />}
                   <Text style={st.time}>{cv.last ? shortTime(cv.last.at) : ''}</Text>
                 </View>
+                {!!tag && stacked && <Text style={st.small}>{tag}</Text>}
                 <View style={st.itemTop}>
                   {'icon' in pre && pre.icon && <Icon name={pre.icon} size={14} color={c.muted} />}
-                  <Text style={[st.preview, cv.unread > 0 && { color: c.text }, pre.none && { color: c.faint, fontStyle: 'italic' }]} numberOfLines={1}>{pre.text}</Text>
+                  <Text style={[st.preview, cv.unread > 0 && { color: c.text }, pre.none && { color: c.faint, fontStyle: 'italic' }]} numberOfLines={stacked ? 2 : 1}>{pre.text}</Text>
                   <Badge n={cv.unread} />
                 </View>
               </View>
@@ -221,7 +260,7 @@ export function Conversations({ me, open, onUnread }: { me: string; open: (cv: {
           </View>
         )}
       />
-      <People visible={picking} close={() => setPicking(false)} open={(id, title) => { setPicking(false); open({ id, title }); convs.refresh(); }} />
+      <People visible={picking} close={() => setPicking(false)} open={(id, title) => { setPicking(false); open({ id, title }); }} />
     </View>
   );
 }
@@ -277,7 +316,7 @@ function Suggest({ people, open }: { people: Directory | null; open: (cv: { id: 
 export function People({ visible, close, open, invite, have = [] }: {
   visible: boolean; close: () => void; open: (id: string, title: string) => void; invite?: string; have?: string[];
 }) {
-  const [data, setData] = useState<Directory | null>(directory);
+  const [data, setData] = useState<Directory | null>(null);
   const [grouping, setGrouping] = useState(Boolean(invite));
   const [picked, setPicked] = useState<string[]>([]);
   const [name, setName] = useState('');
@@ -336,6 +375,7 @@ export function People({ visible, close, open, invite, have = [] }: {
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={close}>
       <SafeAreaView style={{ flex: 1, backgroundColor: c.surface }}>
+        <KeyboardScreen>
         <View style={st.modalHead}>
           <Text style={st.modalTitle}>{invite ? w('chat.dialogs.addPeople') : grouping ? w('chat.dialogs.newGroup') : w('chat.ChatList.newMessage')}</Text>
           <Pressable onPress={close} style={st.close} accessibilityLabel={w('common.close')}><Icon name="x" size={22} color={c.text2} /></Pressable>
@@ -372,6 +412,7 @@ export function People({ visible, close, open, invite, have = [] }: {
             <Button small title={invite ? w('chat.dialogs.add') : w('chat.dialogs.createGroup')} busy={busy === 'group'} disabled={!ready} onPress={makeGroup} />
           </View>
         )}
+        </KeyboardScreen>
       </SafeAreaView>
     </Modal>
   );
@@ -392,6 +433,8 @@ type FilterKey = keyof typeof FILTERS;
 /** The bell's list, and (for everyone but clients) the group announcements beside it */
 export function Notices({ openPath, announcements, onUnread }: { openPath: (path: string) => void; announcements: boolean; onUnread: (n: number) => void }) {
   const [sec, setSec] = useState<'feed' | 'board'>('feed');
+  const focused = useIsFocused();
+  useBadgeSync('notice', focused && announcements && sec === 'board', onUnread);
   return (
     <View style={{ flex: 1 }}>
       {announcements && (
@@ -411,9 +454,12 @@ function Feed({ openPath, onUnread }: { openPath: (path: string) => void; onUnre
   const [more, setMore] = useState(false);
   const turn = useRef(0);
   const seen = useRef(false);
+  const loadedFilter = useRef<FilterKey | null>(null);
+  const focused = useIsFocused();
+  useBadgeSync('notice', focused && state === 'failed', onUnread);
 
   const load = useCallback(async (how: 'first' | 'more' | 'refresh', f: FilterKey, list: NoticeItem[]) => {
-    const mine = how === 'first' ? (turn.current += 1) : turn.current;
+    const mine = ++turn.current;
     const kind = FILTERS[f];
     const before = how === 'more' && list.length ? list[list.length - 1].id : '';
     if (how === 'first') setState('loading');
@@ -421,13 +467,15 @@ function Feed({ openPath, onUnread }: { openPath: (path: string) => void; onUnre
     try {
       const d = await api<{ items: NoticeItem[]; unread: number; hasMore: boolean }>(`/notices/api?limit=30${kind ? `&kind=${kind}` : ''}${before ? `&before=${before}` : ''}`);
       if (mine !== turn.current) return;
+      loadedFilter.current = f;
       if (how === 'refresh') {
         const fresh = new Set(d.items.map((n) => n.id));
         const tail = list.filter((n) => !fresh.has(n.id));
         setItems([...d.items, ...tail]);
         if (!tail.length) setHasMore(d.hasMore);
       } else {
-        setItems(how === 'more' ? [...list, ...d.items.filter((n) => !list.some((x) => x.id === n.id))] : d.items);
+        const existing = new Set(list.map(n => n.id));
+        setItems(how === 'more' ? [...list, ...d.items.filter(n => !existing.has(n.id))] : d.items);
         setHasMore(d.hasMore);
       }
       setUnread(d.unread);
@@ -437,23 +485,32 @@ function Feed({ openPath, onUnread }: { openPath: (path: string) => void; onUnre
       if (d.unread && !seen.current) {
         seen.current = true;
         setUnread(0); onUnread(0);
-        post<{ unread: number }>('/notices/api/read', { all: true }).then((x) => { setUnread(x.unread); onUnread(x.unread); }, () => {});
+        post<{ unread: number }>('/notices/api/read', { all: true }).then((x) => {
+          if (mine === turn.current) { setUnread(x.unread); onUnread(x.unread); }
+        }, () => {
+          if (mine === turn.current) { seen.current = false; setUnread(d.unread); onUnread(d.unread); }
+        });
       }
     } catch {
       if (mine === turn.current && how === 'first') setState('failed');
     }
-    setMore(false);
+    if (mine === turn.current) setMore(false);
   }, [onUnread]);
 
   const itemsRef = useRef(items);
   itemsRef.current = items;
-  useEffect(() => { load('first', filter, []); }, [filter]);
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
+    const refresh = () => {
+      seen.current = false;
+      if (loadedFilter.current === filter && itemsRef.current.length) load('refresh', filter, itemsRef.current);
+      else load('first', filter, []);
+    };
+    refresh();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const soon = () => { clearTimeout(timer); timer = setTimeout(() => { seen.current = false; load('refresh', filter, itemsRef.current); }, 300); };
-    const offs = ['notice', 'open'].map((e) => live.on(e, soon));
-    return () => { offs.forEach((f) => f()); clearTimeout(timer); };
-  }, [filter, load]);
+    const soon = () => { clearTimeout(timer); timer = setTimeout(refresh, 300); };
+    const offs = [live.on('notice', soon), live.onResync(soon)];
+    return () => { turn.current++; offs.forEach((f) => f()); clearTimeout(timer); };
+  }, [filter, load]));
 
   const readAll = () => {
     setItems((list) => list.map((n) => ({ ...n, read: true })));
@@ -493,10 +550,10 @@ function Feed({ openPath, onUnread }: { openPath: (path: string) => void; onUnre
           ListEmptyComponent={<Text style={st.ntEmpty}>{filter === 'all' ? w('ui.Bell.nothingYet') : w('ui.Bell.nothingOfThisKind')}</Text>}
           renderSectionHeader={({ section }) => <Text style={st.ntGroup}>{section.title}</Text>}
           renderItem={({ item: n }) => (
-            <Pressable onPress={() => press(n)} style={({ pressed }) => [st.nt, pressed && { backgroundColor: c.subtle }]}>
+            <Pressable onPress={() => press(n)} accessibilityRole="button" style={({ pressed }) => [st.nt, !n.read && { backgroundColor: '#fffbed' }, pressed && { backgroundColor: c.subtle }]}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 {!n.read && <View style={st.dot} accessibilityLabel={w('ui.Bell.unread')} />}
-                <Text style={st.ntWhat} numberOfLines={1}>
+                <Text style={st.ntWhat} numberOfLines={2}>
                   <Text style={!n.read ? type(700) : type(600)}>{n.what || n.text}</Text>{n.code ? ` · ${n.code}` : ''}
                 </Text>
               </View>
@@ -532,7 +589,12 @@ function Board() {
       setFailed(false);
     } catch { setFailed(true); }
   }, [asked]);
-  useEffect(() => { load(); const off = live.on('notice', () => load()); return off; }, [load]);
+  useFocusEffect(useCallback(() => {
+    load();
+    const off = live.on('notice', () => load());
+    const offOpen = live.on('open', () => load());
+    return () => { off(); offOpen(); };
+  }, [load]));
   const ack = async (n: Announcement) => {
     setBusy(n.id);
     setMsg(null);
@@ -543,7 +605,7 @@ function Board() {
     } catch (e) { setMsg({ text: errorText(e, t.network), bad: true }); }
     setBusy('');
   };
-  const search = (query: string) => { setAsked(query); setRows(null); load(query); };
+  const search = (query: string) => { setRows(null); if (query === asked) load(); else setAsked(query); };
   if (!rows) return failed ? <Empty title={t.network} action={t.retry} onAction={() => load()} /> : <Empty busy />;
   return (
     <FlatList data={rows} keyExtractor={(n) => n.id}
@@ -594,18 +656,19 @@ function Board() {
 }
 
 const st = StyleSheet.create({
-  searchBar: { flexDirection: 'row', gap: 8, padding: 12, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.line },
-  search: { flex: 1, height: 44, borderWidth: 1, borderColor: c.lineStrong, borderRadius: r, paddingHorizontal: 12, fontSize: fs.sm, color: c.text, backgroundColor: c.surface, ...type(400) },
-  newBtn: { width: 44, height: 44, borderWidth: 1, borderColor: c.line, borderRadius: r, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface },
+  searchBar: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 6, alignItems: 'center', backgroundColor: c.surface },
+  searchBox: { flexDirection: 'row', alignItems: 'center', flex: 1, paddingLeft: 12, backgroundColor: c.subtle, borderRadius: r, gap: 6 },
+  search: { flex: 1, minHeight: 46, fontSize: fs.base, color: c.text, ...type(400) },
+  newBtn: { width: 46, height: 46, borderRadius: r, alignItems: 'center', justifyContent: 'center', backgroundColor: c.act },
   plus: { fontSize: 20, color: c.ink, ...type(600) },
-  secHead: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4, color: c.muted, fontSize: fs.xs, letterSpacing: 0.2, ...type(650) },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 9, marginHorizontal: 4, borderRadius: r },
+  secHead: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4, color: c.muted, fontSize: 13, letterSpacing: 0.2, ...type(650) },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 13, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
   itemTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  itemTitle: { flex: 1, fontSize: fs.base, color: c.text, ...type(600) },
-  role: { maxWidth: '40%', paddingHorizontal: 5, borderWidth: 1, borderColor: c.line, borderRadius: r, color: c.muted, fontSize: fs.xs, lineHeight: 16, ...type(400) },
+  itemTitle: { flex: 1, fontSize: fs.md, color: c.text, ...type(600) },
+  role: { maxWidth: '30%', paddingHorizontal: 6, backgroundColor: c.subtle, borderRadius: 5, color: c.muted, fontSize: fs.xs, lineHeight: 16, ...type(400) },
   pin: { fontSize: 11 },
   time: { color: c.faint, fontSize: fs.xs, ...type(400, true) },
-  preview: { flex: 1, color: c.muted, fontSize: fs.sm, marginTop: 2, ...type(400) },
+  preview: { flex: 1, color: c.muted, fontSize: fs.sm, marginTop: 5, ...type(400) },
   none: { paddingHorizontal: 16, paddingVertical: 8, color: c.muted, fontSize: fs.sm, ...type(400) },
   small: { color: c.muted, fontSize: fs.xs, ...type(400) },
   found: { paddingHorizontal: 16, paddingVertical: 8, gap: 2 },
@@ -616,18 +679,18 @@ const st = StyleSheet.create({
   tickBox: { width: 24, height: 24, borderRadius: 4, borderWidth: 1, borderColor: c.lineStrong, alignItems: 'center', justifyContent: 'center' },
   tickOn: { backgroundColor: c.ink, borderColor: c.ink },
   tickMark: { color: c.onInk, fontSize: 14, ...type(700) },
-  groupFoot: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderTopColor: c.line },
-  modalHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 16, paddingRight: 4, height: 56 },
-  modalTitle: { fontSize: fs.md, color: c.text, ...type(700) },
+  groupFoot: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderTopColor: c.line },
+  modalHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 16, paddingRight: 4, minHeight: 56 },
+  modalTitle: { flex: 1, fontSize: fs.md, color: c.text, ...type(700) },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   tools: { borderBottomWidth: 1, borderBottomColor: c.line, backgroundColor: c.surface },
-  allBtn: { alignSelf: 'flex-end', paddingHorizontal: 16, paddingBottom: 8, minHeight: 28, justifyContent: 'center' },
+  allBtn: { alignSelf: 'flex-end', paddingHorizontal: 16, minHeight: 44, justifyContent: 'center' },
   all: { color: c.ink, fontSize: fs.xs, ...type(600) },
-  ntGroup: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 4, backgroundColor: c.surface, color: c.muted, fontSize: fs.xs, letterSpacing: 0.2, ...type(650) },
+  ntGroup: { paddingHorizontal: 16, paddingVertical: 9, backgroundColor: c.subtle, color: c.muted, fontSize: fs.xs, letterSpacing: 0.2, ...type(650) },
   ntEmpty: { padding: 16, color: c.muted, fontSize: fs.sm, ...type(400) },
-  nt: { minHeight: 44, paddingVertical: 8, paddingLeft: 24, paddingRight: 14, gap: 2 },
+  nt: { minHeight: 64, paddingVertical: 14, paddingLeft: 28, paddingRight: 16, gap: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
   dot: { position: 'absolute', left: -14, width: 7, height: 7, borderRadius: 4, backgroundColor: c.ink },
-  ntWhat: { flex: 1, fontSize: fs.sm, color: c.text, ...type(400) },
+  ntWhat: { flex: 1, fontSize: fs.base, color: c.text, ...type(400) },
   ntNote: { fontSize: fs.sm, color: c.text2, ...type(400) },
   lead: { fontSize: fs.sm, color: c.muted, lineHeight: 19, ...type(400) },
   nb: { marginHorizontal: 16, marginBottom: 8, borderWidth: 1, borderColor: c.line, borderRadius: r, backgroundColor: c.surface },

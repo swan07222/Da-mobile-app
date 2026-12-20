@@ -1,7 +1,7 @@
 // A joined account waits for an admin (account.status 'pending'): this screen asks the platform again now and then
 // (/api/v1/auth/me) and goes on by itself once the account is active
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, Image, StyleSheet, Text, View } from 'react-native';
+import { AppState, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Account, me } from '../api';
 import { t, w } from '../i18n';
@@ -13,6 +13,7 @@ const EVERY_MS = 30000;
 export default function Waiting({ account, onChange, signOut }: { account: Account; onChange: (a: Account) => void; signOut: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const mounted = useRef(true);
   const latest = useRef(onChange);
   latest.current = onChange;
 
@@ -21,15 +22,16 @@ export default function Waiting({ account, onChange, signOut }: { account: Accou
     setError('');
     try {
       const a = await me();
-      if (a.status !== account.status) latest.current(a);
+      if (mounted.current && a.status !== account.status) latest.current(a);
     } catch { setError(t.network); }
     setBusy(false);
   };
 
   useEffect(() => {
+    mounted.current = true;
     const timer = setInterval(check, EVERY_MS);
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') check(); });
-    return () => { clearInterval(timer); sub.remove(); };
+    return () => { mounted.current = false; clearInterval(timer); sub.remove(); };
   }, [account.status]);
 
   const text = account.status === 'suspended' ? t.suspended : account.status === 'rejected' ? t.rejected : t.waitingText;
@@ -37,7 +39,7 @@ export default function Waiting({ account, onChange, signOut }: { account: Accou
   const steps = [w('page.auth.verifyYourEmailAndSubmit'), w('page.auth.waitForAnAdministratorTo'), w('page.auth.setYourPasswordAndOpen')];
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
-      <View style={st.wrap}>
+      <ScrollView contentContainerStyle={st.wrap}>
         <Image source={require('../../assets/logo-wordmark.png')} style={st.logo} resizeMode="contain" accessibilityLabel={t.appName} />
         <View style={st.card}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
@@ -63,13 +65,13 @@ export default function Waiting({ account, onChange, signOut }: { account: Accou
           <Button title={t.checkAgain} kind="ghost" onPress={check} busy={busy} />
           <Button title={t.signOut} kind="link" onPress={signOut} style={{ marginTop: 8 }} />
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const st = StyleSheet.create({
-  wrap: { flex: 1, justifyContent: 'center', padding: 20 },
+  wrap: { flexGrow: 1, width: '100%', maxWidth: 488, alignSelf: 'center', justifyContent: 'center', padding: 20 },
   logo: { width: 150, height: 44, alignSelf: 'center', marginBottom: 24 },
   card: { backgroundColor: c.surface, borderRadius: radius, padding: 20, borderWidth: 1, borderColor: c.line },
   name: { fontSize: fs.md, color: c.text, ...type(700) },
@@ -77,7 +79,7 @@ const st = StyleSheet.create({
   h1: { fontSize: 24, lineHeight: 30, color: c.text, marginBottom: 12 },
   steps: { gap: 8, marginBottom: 14 },
   step: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  stepN: { width: 24, height: 24, lineHeight: 24, textAlign: 'center', backgroundColor: c.subtle, color: c.text, borderRadius: radius, fontSize: fs.sm, overflow: 'hidden', ...type(800, true) },
+  stepN: { minWidth: 24, minHeight: 24, lineHeight: 24, textAlign: 'center', backgroundColor: c.subtle, color: c.text, borderRadius: radius, fontSize: fs.sm, overflow: 'hidden', ...type(800, true) },
   stepText: { flex: 1, fontSize: fs.sm, color: c.text2, ...type(400) },
   text: { fontSize: fs.base, color: c.text2, lineHeight: 21, marginBottom: 16, ...type(400) },
 });

@@ -3,6 +3,11 @@
 import { getLocales } from 'expo-localization';
 
 const zh = {
+  searchTasks: '搜索镜头', profile: '个人资料', openShot: '查看镜头', uploadShot: '查看镜头并上传 ZIP', briefHelp: '查看需求、提交反馈或上传团队样片。', showPassword: '显示密码', hidePassword: '隐藏密码', requiredFields: '请填写所有必填项。', preferences: '偏好设置', reporting: '错误报告',
+  pushLabel: '后台通知（极光推送）', pushServerMissing: '服务器尚未配置极光推送，请联系管理员。', pushPermission: '请在系统设置中允许通知。', pushFailed: '推送设置同步失败。请检查网络后重试。',
+  screenError: '页面无法显示，请重试。', diagnostics: '复制诊断信息', copiedInfo: '诊断信息已复制',
+  transfers: '待处理的传输', resumeZip: '继续上传', restartZip: '重新下载', checkZip: '查看提交结果', discardZip: '移除记录', discardHint: '移除本机传输记录和暂存的副本。原文件和服务器上的提交不受影响。', storageError: '无法保存传输，请检查可用空间后重试。', missingZip: '本机副本不可用，请重新选择 ZIP 文件。', pendingZip: '上次下载未完成，请重新下载。', dueSoon: '即将到期',
+  setPassword: '设置密码', confirmPassword: '确认密码', mismatch: '两次输入的密码不一致', pushUnavailable: '此版本暂不支持推送',
   appName: 'Model3D', signIn: '登录', email: '邮箱', password: '密码', server: '平台地址', serverHint: '公司提供的平台地址',
   code: '验证码', codeHint: '验证器 App 中的 6 位数字，或一个恢复码', verify: '验证', back: '返回',
   wrong: '邮箱或密码不正确', network: '无法连接到平台，请检查网络', badServer: '此地址没有 Model3D 平台',
@@ -46,6 +51,11 @@ const zh = {
 };
 type Texts = typeof zh;
 const en: Texts = {
+  searchTasks: 'Search shots', profile: 'Profile', openShot: 'View shot', uploadShot: 'View shot and upload ZIP', briefHelp: 'Review briefs, leave feedback or upload a team sample.', showPassword: 'Show password', hidePassword: 'Hide password', requiredFields: 'Complete the required fields to continue.', preferences: 'Preferences', reporting: 'Error reporting',
+  pushLabel: 'Background notifications (JPush)', pushServerMissing: 'JPush is not configured on the server. Contact your administrator.', pushPermission: 'Allow notifications in your phone settings.', pushFailed: 'Could not sync notification settings. Check your connection and retry.',
+  screenError: 'This screen could not load. Try opening it again.', diagnostics: 'Copy diagnostics', copiedInfo: 'Diagnostics copied',
+  transfers: 'Pending transfers', resumeZip: 'Resume upload', restartZip: 'Restart download', checkZip: 'Check submission', discardZip: 'Remove', discardHint: 'Remove this transfer and its staged copy from this phone? The original file and server submission will stay in place.', storageError: 'Could not save the transfer. Check available storage and try again.', missingZip: 'Local copy unavailable. Choose the ZIP again.', pendingZip: 'The previous download was interrupted. Download the ZIP again.', dueSoon: 'Due soon',
+  setPassword: 'Set your password', confirmPassword: 'Confirm password', mismatch: 'Passwords do not match', pushUnavailable: 'Push unavailable in this build',
   appName: 'Model3D', signIn: 'Sign in', email: 'Email', password: 'Password', server: 'Platform address', serverHint: 'The address your company gave you',
   code: 'Code', codeHint: 'The 6 digits from your authenticator app, or a recovery code', verify: 'Verify', back: 'Back',
   wrong: 'Wrong email or password', network: 'Cannot reach the platform. Check your network.', badServer: 'No Model3D platform at this address',

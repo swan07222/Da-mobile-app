@@ -1,0 +1,11 @@
+groups:
+  - name: model3d-mobile
+    rules:
+      - alert: Model3DMobileErrors
+        expr: sum by (kind) (increase(model3d_mobile_errors_total[10m])) >= 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Model3D received at least five {{ $labels.kind }} reports in ten minutes"
+          description: "Inspect /admin/app-errors for affected builds and accounts. Reports are opt-in."

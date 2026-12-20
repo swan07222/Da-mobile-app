@@ -3,6 +3,7 @@
 // with its note, attachments (documents, demo videos, example results), my comments with the comment box, and the team's
 // samples with their states and the upload. Briefs are published by dispatch on the website; leads only comment and send samples.
 import { useHeaderHeight } from '@react-navigation/elements';
+import { useFocusEffect } from '@react-navigation/native';
 import * as DocumentPicker from 'expo-document-picker';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -41,7 +42,7 @@ const myState = (s: Status): [string, Tone] => ({
 const sampleState = (s: string): [string, Tone] => (s === 'selected' ? [w('briefs.parts.selected'), 'pass'] : s === 'rejected' ? [w('briefs.parts.notUsed'), 'bad']
   : s === 'superseded' ? [w('briefs.parts.superseded'), 'closed'] : [w('briefs.parts.received'), 'info']);
 
-export function Briefs({ title, open }: { title?: string; open: (id: string, title: string) => void }) {
+export function Briefs({ open }: { open: (id: string, title: string) => void }) {
   const [rows, setRows] = useState<BriefRow[] | null>(null);
   const [counts, setCounts] = useState({ open: 0, unread: 0 });
   const [busy, setBusy] = useState(false);
@@ -56,19 +57,20 @@ export function Briefs({ title, open }: { title?: string; open: (id: string, tit
     } catch (e) { setError(errorText(e, t.network, t.error)); }
     setBusy(false);
   }, []);
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     load();
-    const offs = ['notice', 'open'].map((e) => live.on(e, () => load()));
-    return () => offs.forEach((f) => f());
-  }, [load]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const soon = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
+    const offs = ['notice', 'open'].map((e) => live.on(e, soon));
+    return () => { clearTimeout(timer); offs.forEach((f) => f()); };
+  }, [load]));
   if (!rows) return error ? <Empty title={error} action={t.retry} onAction={load} /> : <Empty busy />;
   return (
     <FlatList data={rows} keyExtractor={(b) => b.id} refreshControl={<RefreshControl refreshing={busy} onRefresh={load} colors={[c.ink]} />}
       contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 32 }}
       ListHeaderComponent={(
         <View style={{ gap: 10, marginBottom: 4 }}>
-          <Text style={[st.h1, titleType]}>{title || w('page.briefs.receivedBriefs')}</Text>
-          <Text style={st.lead}>{w('page.briefs.clientBriefsFromDispatchRead')}</Text>
+          <Text style={st.lead}>{t.briefHelp}</Text>
           {!!error && <Flash kind="bad" text={error} />}
           <View style={st.tiles}>
             <Tile n={counts.open} text={w('page.briefs.openBriefs')} />
@@ -80,8 +82,8 @@ export function Briefs({ title, open }: { title?: string; open: (id: string, tit
       renderItem={({ item: b }) => {
         const [text, tone] = myState(b.status);
         return (
-          <Pressable onPress={() => open(b.id, b.title)} style={({ pressed }) => [st.card, b.unread && { borderLeftWidth: 3, borderLeftColor: c.act }, pressed && { backgroundColor: c.hover }]}>
-            <Text style={st.title} numberOfLines={2}>{b.title}</Text>
+          <Pressable accessibilityRole="button" onPress={() => open(b.id, b.title)} style={({ pressed }) => [st.card, b.unread && { borderLeftWidth: 3, borderLeftColor: c.act }, pressed && { backgroundColor: c.hover }]}>
+            <Text style={st.title} numberOfLines={3}>{b.title}</Text>
             <View style={st.pills}>
               <Pill tone={b.open ? 'info' : 'closed'} text={b.open ? w('common.open2') : w('page.briefs.closed')} />
               <Pill tone={tone} text={text} />
@@ -96,7 +98,7 @@ export function Briefs({ title, open }: { title?: string; open: (id: string, tit
                 <Text style={[st.meta, { flex: 1 }]} numberOfLines={1}>{[...b.docs, ...b.videos, ...b.results].map((f) => f.name).join(' · ')}</Text>
               </View>
             )}
-            <Text style={st.openLink}>{w('page.briefs.openCommentUploadSample')} →</Text>
+            <Text style={st.openLink}>{b.open ? w('page.briefs.openCommentUploadSample') : t.open} →</Text>
           </Pressable>
         );
       }} />
@@ -141,11 +143,17 @@ export default function Brief({ id }: { id: string }) {
   }, [base]);
   useEffect(() => { load(); }, [load]);
 
+  const acting = useRef(false);
   async function act(name: string, step: () => Promise<string>) {
+    if (acting.current) return;
+    acting.current = true;
     setBusy(name);
     setMsg(null);
     try { const ok = await step(); if (alive.current) setMsg({ ok: true, text: ok }); await load(); } catch (e) { if (alive.current) setMsg({ ok: false, text: errorText(e, t.network, t.error) }); }
-    if (alive.current) setBusy('');
+    finally {
+      acting.current = false;
+      if (alive.current) setBusy('');
+    }
   }
 
   const sendFeedback = () => act('feedback', async () => {
@@ -180,7 +188,7 @@ export default function Brief({ id }: { id: string }) {
     const key = `${kind}-${f.idx}`;
     setGetting({ key, p: 0 });
     try {
-      const file = await download(`${base}/file/${kind}/${f.idx}?dl=1`, localFile(`briefs/${id}`, `${kind}-${f.idx}-${f.name}`), (p) => alive.current && setGetting({ key, p }));
+      const file = await download(`${base}/file/${kind}/${f.idx}?dl=1`, localFile(['briefs', id], `${kind}-${f.idx}-${f.name}`), (p) => alive.current && setGetting({ key, p }));
       await share(file, f.name);
     } catch { if (alive.current) setMsg({ ok: false, text: t.network }); }
     if (alive.current) setGetting(null);
@@ -190,7 +198,7 @@ export default function Brief({ id }: { id: string }) {
   const fileRow = (kind: string, f: Att, label?: string) => {
     const key = `${kind}-${f.idx}`;
     return (
-      <Pressable key={key} style={({ pressed }) => [st.file, pressed && { backgroundColor: c.hover }]} onPress={() => !getting && getFile(kind, f)}>
+      <Pressable accessibilityRole="button" key={key} style={({ pressed }) => [st.file, pressed && { backgroundColor: c.hover }]} onPress={() => !getting && getFile(kind, f)}>
         {kind === 'demoVideos' && (
           <View style={st.thumb}>
             <Image source={{ uri: `${currentSite()}${base}/thumb/demoVideos/${f.idx}`, headers: authHeaders() }} style={StyleSheet.absoluteFill} />
@@ -296,7 +304,7 @@ const st = StyleSheet.create({
   tile: { flex: 1, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: radius, padding: 12 },
   tileN: { fontSize: fs.xl, color: c.text, ...type(800, true) },
   tileText: { fontSize: fs.xs, color: c.muted, ...type(400) },
-  card: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius, padding: 14, gap: 6 },
+  card: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius, padding: 16, gap: 9 },
   title: { fontSize: fs.md, color: c.text, lineHeight: 22, ...type(700) },
   pills: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   time: { fontSize: fs.xs, color: c.faint, ...type(400, true) },
@@ -304,7 +312,7 @@ const st = StyleSheet.create({
   b: { color: c.text, ...type(700, true) },
   openLink: { fontSize: fs.sm, color: c.ink, marginTop: 4, ...type(600) },
   empty: { fontSize: fs.sm, color: c.muted, ...type(400) },
-  section: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius },
+  section: { overflow: 'hidden', backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius },
   sectionHead: { paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.line, backgroundColor: c.subtle },
   sectionTitle: { fontSize: fs.base, color: c.text, ...type(700) },
   sectionSub: { fontSize: fs.xs, color: c.muted, ...type(400) },
@@ -313,13 +321,13 @@ const st = StyleSheet.create({
   file: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: c.subtle },
   fileName: { fontSize: fs.sm, color: c.ink, ...type(600) },
   kind: { color: c.muted, ...type(400) },
-  dl: { fontSize: fs.xs, color: c.ink, borderWidth: 1, borderColor: c.lineStrong, borderRadius: radius, paddingHorizontal: 8, paddingVertical: 4, ...type(600) },
+  dl: { maxWidth: '38%', fontSize: fs.xs, color: c.ink, borderWidth: 1, borderColor: c.lineStrong, borderRadius: radius, paddingHorizontal: 8, paddingVertical: 4, ...type(600) },
   thumb: { width: 72, height: 44, backgroundColor: '#000', borderRadius: radius, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   playDot: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,.55)' },
   item: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: c.subtle, gap: 4 },
   who: { fontSize: fs.sm, color: c.text, flexShrink: 1, ...type(700) },
   link: { color: c.ink, textDecorationLine: 'underline', ...type(600) },
-  pick: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, borderWidth: 1, borderStyle: 'dashed', borderColor: c.lineStrong, borderRadius: radius, paddingHorizontal: 12, backgroundColor: c.subtle },
-  pickBtn: { fontSize: fs.sm, color: c.ink, ...type(600) },
+  pick: { paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, borderWidth: 1, borderStyle: 'dashed', borderColor: c.lineStrong, borderRadius: radius, paddingHorizontal: 12, backgroundColor: c.subtle },
+  pickBtn: { maxWidth: '55%', fontSize: fs.sm, color: c.ink, ...type(600) },
   pickName: { flex: 1, fontSize: fs.sm, color: c.muted, ...type(400) },
 });

@@ -29,6 +29,7 @@ yarn-error.*
 # macOS
 .DS_Store
 *.pem
+!assets/certs/isrg-root-x1.pem
 
 # local env files
 .env*.local
