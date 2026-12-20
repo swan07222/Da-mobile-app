@@ -24,7 +24,8 @@ it never shows the website (no web view). Pages it shows come from the site as d
 - **Briefs** (team leads; the tab shows when the site lets the account open `/briefs`): read briefs and their attachments,
   leave feedback, upload the team's sample. Publishing briefs stays on the website (dispatch only).
 - **Updates without a store** (Android): at start and in Me the app asks `/api/v1/app/release`; when a newer APK is out it
-  shows what is new and a button that opens the APK's download address in the phone's browser, which installs it. A required
+  shows what's new and opens the APK in the phone's browser. The user confirms installation. Automatic checks follow the rollout percentage.
+  **Me → Preferences → Check for updates** also offers newer public staged APKs for early installation. A required
   update must be installed to continue. The app asks for no install permission.
 - **Phone notifications**: the install registers with the platform; notifications go through JPush (Google's service does
   not reach phones in mainland China). The default build has push disabled until configured with a JPush AppKey (below).
@@ -124,15 +125,16 @@ tests/                   Node tests, local fixtures and synthetic benchmark
 - Edit mobile translations in `src/i18n.ts`. Regenerate `src/site-words.ts` with `node scripts/site-words.mjs` when the sibling website's dictionaries change. Change generated native code through `plugins/` and prebuild in a fresh directory.
 - Run `npm run benchmark` to time grouping and suggestions for 5,000 synthetic contacts and 1,000 pins. It also measures client overhead for 1,100 uncached reads across 50 simulated sessions without network traffic. It reports Node medians after warm-up. See **Checking a release** for the separate database and device tests.
 
-## Internal beta 1.0.1
+## Android release 1.0.2
 
-The current source targets Android build 8 of version 1.0.1. Build 7 is the previous non-push beta. Signed builds 1–4 of 1.0.1 omit the build parameter. The new release endpoint treats these as build 4. Build 5 and later report the native versionCode. Always increase it and give each APK a unique filename.
+The current source targets version 1.0.2 (build 9). Version 1.0.1 build 8 was released to a 10% cohort. Older servers omit the build number, so increase the public version for every rollout on those servers. Build 7 is the previous non-push beta. Signed builds 1–4 of 1.0.1 omit the build parameter. The new release endpoint treats these as build 4. Build 5 and later report the native versionCode. Always increase it and give each APK a unique filename.
 
 - Deploy the website backend changes first. Chat advertises `boundedReads` and accepts `readThroughSeq`. The app withholds receipts on older servers. The small `/{org}/work/api/v1/deadlines` endpoint falls back to the workbench on HTTP 404.
 - The server owns accounts, permissions, tasks and chat. Startup verifies the current account online. TanStack Query reuses contacts and quick replies for up to 60 seconds within a session. Other concurrent reads share an in-flight promise that is removed on success or failure. Writes and connection changes invalidate those reads. The app never queues business actions for automatic replay.
 - Visible conversations and notices supply their own badge totals. Typing signals do not refresh lists or badges. Covered lists pause live refreshes and recheck when the user returns.
 - SQLite stores pinned conversation IDs, the diagnostic preference and transfer metadata per site and account. The first use imports legacy pins and pending ZIP records. ZIP contents stay in private files. SQLite is not separately encrypted. Refresh credentials remain in SecureStore.
 - Error reporting is off by default. When enabled under Me, a render failure sends a fixed category to the platform's authenticated app error endpoint. The server records the account and app version. A separate opt-in covers ZIP transfer error types. Neither includes exception text, filenames or stack traces. The server stores the Android build with the version. Its local /metrics endpoint counts accepted reports by category only. The optional Prometheus rule in `scripts/mobile-alerts.yml` starts at five reports of one kind in ten minutes. Adjust this sample threshold to the installation's traffic before enabling alerts.
+- File uploads use the React Native XHR transport through `whatwg-fetch` so local URI parts stream from the device. The default Expo 58 fetch serializer rejects these parts before sending a request. Other requests still use Expo fetch.
 - Chat retrieves missed messages in batches and acknowledges up to the highest visible message when the conversation is active. Downloads verify exact size and SHA-256 when supplied.
 
 - Me shows pending task ZIPs. Tap an entry to reopen the task and review its current state before resuming an upload, checking a submission, or restarting a download.
@@ -173,8 +175,8 @@ The current source targets Android build 8 of version 1.0.1. Build 7 is the prev
    and `android/local.properties` with `sdk.dir`.
    `npx expo prebuild -p android` (the signing plugin wires the key in), then
    `cd android && ./gradlew assembleRelease` → `android/app/build/outputs/apk/release/app-release.apk`.
-4. Keep version 1.0.1. The next Android versionCode is 8. Build 7 is the existing beta without push. On Windows use `MODEL3D_CMAKE_DIR=E:/b`. The packaging plugin compresses the native libraries, which Android extracts at installation, and shrinks unused resources.
-5. After verifying the signing certificate, versionCode and checksum, copy the APK to the server. Publish using `node backend/scripts/app-release.js android model3d-1.0.1-build8.apk --version 1.0.1 --build 8 --percent 10 --en "Optional background notifications" --zh "可选的后台通知"`. Review the first group before increasing the rollout with `node backend/scripts/app-release.js android --set-percent 100`. To correct a published build, publish a higher versionCode.
+4. Build version 1.0.2 with Android versionCode 9. On Windows use `MODEL3D_CMAKE_DIR=E:/b`. The packaging plugin compresses the native libraries, which Android extracts at installation, and shrinks unused resources.
+5. After verifying the signing certificate, versionCode and checksum, copy the APK to the server. Publish using `node backend/scripts/app-release.js android model3d-1.0.2-build9.apk --version 1.0.2 --build 9 --percent 100 --en "Fix voice messages, attachment uploads and manual update checks" --zh "修复语音消息、附件上传和手动检查更新"`. Verify that 1.0.0 and 1.0.1 receive an optional offer, and 1.0.2 receives none.
 
 ## Mobile interface checks
 
@@ -201,7 +203,7 @@ To inspect the interface with synthetic data, use a separate build directory. Ch
 1. Sign in at [Jiguang](https://www.jiguang.cn/). Check 应用管理 for an existing Model3D app. If needed, choose 创建应用 and enter Model3D. Under 消息推送 select Android. Check the package carefully before saving it. It must be `cn.model3d.mobile`. See the [JPush setup guide](https://docs.jiguang.cn/jpush/quickstart/creat_app).
 2. Copy the AppKey into `.env.local` in the **mobile build directory** as `MODEL3D_JPUSH_APP_KEY=your_app_key`. Alternatively, set that environment variable for both prebuild and Gradle. Use Node 22 or newer. Without a key the app omits JPush. Keep the Master Secret out of the mobile project, build process, source control and chat.
 3. In the **website server's private environment**, set `MODEL3D_JPUSH_APP_KEY` to the same AppKey and `MODEL3D_JPUSH_MASTER_SECRET` to the matching Master Secret. Set `MODEL3D_PUSH_PREVIEW=0` to hide chat text. Deploy the matching website backend and restart it. The device registration response must report `pushConfigured: true` and `device.muted: false` for opt-in. This checks credential presence only.
-4. From a fresh build directory run `npx expo prebuild -p android --no-install`, then `npm run push:check`. Regenerate the native project whenever you change the key or switch between push and non-push builds. Use the signing steps above for version 1.0.1 build 8. Existing build 7 cannot gain push via a server change.
+4. From a fresh build directory run `npx expo prebuild -p android --no-install`, then `npm run push:check`. Regenerate the native project whenever you change the key or switch between push and non-push builds. Use the signing steps above for version 1.0.2 build 9. Existing build 7 cannot gain push via a server change.
 5. On a physical phone, sign in to a test account, enable **Me → Background notifications (JPush)** and allow notifications. Press Home and lock the phone. From another test account send a test chat message. Verify one notification arrives and tapping opens the conversation. Repeat with the recipient app open, then with notifications disabled and after logout. Expect no remote alert in those cases.
 
 Android may stop the process under battery restrictions. Test each supported phone brand. Delivery after process termination can require separate manufacturer channel credentials and native integrations. For iOS configure APNs signing and credentials. Set `MODEL3D_JPUSH_PRODUCTION=0` on both sides for APNs sandbox builds.

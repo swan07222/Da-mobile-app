@@ -2,7 +2,7 @@
   "expo": {
     "name": "Model3D",
     "slug": "model3d-mobile",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -24,7 +24,7 @@
       "predictiveBackGestureEnabled": false,
       "package": "cn.model3d.mobile",
       "allowBackup": false,
-      "versionCode": 8,
+      "versionCode": 9,
       "permissions": [
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_DATA_SYNC",

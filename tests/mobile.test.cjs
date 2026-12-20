@@ -5,9 +5,10 @@ const service = require('./service.cjs');
 const response = (body, status = 200, url = '') => ({ status, ok: status < 400, url, json: async () => body });
 const tokens = id => ({ accessToken: 'access-' + id, refreshToken: 'refresh-' + id, account: { id } });
 const site = { currentSite: () => 'https://example.test' };
-function client(fetch, storage = {}, config = site) {
+function client(fetch, storage = {}, config = site, multipartFetch) {
   const store = new Map([['m3d.refresh', 'old']]);
   const api = service('api', {
+    'whatwg-fetch': { fetch: multipartFetch },
     './online': service('online', { '@tanstack/react-query': require('@tanstack/react-query') }),
     'expo-secure-store': {
       getItemAsync: k => store.get(k), setItemAsync: (k,v) => store.set(k,v),
@@ -18,6 +19,62 @@ function client(fetch, storage = {}, config = site) {
   }, { fetch });
   return { api, store };
 }
+
+test('voice upload uses native multipart with the same recording after a token refresh', async t => {
+  // RN keeps local file descriptors intact. Node's FormData would stringify them.
+  class NativeForm extends FormData {
+    append(key, value) {
+      if (key === 'file') this.recording = value;
+      else super.append(key, value);
+    }
+  }
+  const form = new NativeForm();
+  const { appendFile } = service('files', {
+    'expo-file-system': {}, 'expo-sharing': {}, 'expo-crypto': {}, './api': {}, './config': site,
+  });
+  const recording = { uri: 'file:///cache/voice.m4a', name: 'voice.m4a', type: 'audio/mp4' };
+  appendFile(form, 'file', recording);
+  form.append('voice', '2100');
+  form.append('cid', 'voice-retry-1');
+  const uploads = [];
+  const original = global.XMLHttpRequest;
+  t.after(() => {
+    if (original === undefined) delete global.XMLHttpRequest;
+    else global.XMLHttpRequest = original;
+  });
+  global.XMLHttpRequest = class {
+    headers = {};
+    open(method, url) { this.method = method; this.url = url; }
+    setRequestHeader(name, value) { this.headers[name.toLowerCase()] = value; }
+    getAllResponseHeaders() { return 'Content-Type: application/json'; }
+    send(body) {
+      this.body = body;
+      uploads.push(this);
+      this.status = uploads.length === 1 ? 401 : 201;
+      this.responseText = JSON.stringify({ message: { seq: 9 } });
+      this.onload();
+    }
+  };
+  const { api } = client(async url => {
+    if (url.endsWith('/login')) return response(tokens('first'));
+    if (url.endsWith('/refresh')) return response({ ...tokens('first'), accessToken: 'access-next' });
+    throw Error('Expo fetch cannot send URI parts');
+  }, {}, site, require('whatwg-fetch').fetch);
+  await api.signIn('test', 'test');
+  const path = '/chat/api/c/example/messages';
+  const sent = await api.api(path, { method: 'POST', body: form });
+  assert.equal(sent.message.seq, 9);
+  assert.deepEqual(uploads.map(r => r.headers.authorization), ['Bearer access-first', 'Bearer access-next']);
+  for (const xhr of uploads) {
+    assert.equal(xhr.url, site.currentSite() + path);
+    assert.equal(xhr.method, 'POST');
+    assert.equal(xhr.body.recording, recording);
+    assert.equal(xhr.body.get('voice'), '2100');
+    assert.equal(xhr.body.get('cid'), 'voice-retry-1');
+    assert.equal(xhr.headers['content-type'], undefined);
+    assert.equal(xhr.withCredentials, false);
+  }
+});
 
 test('logout wins when refresh finishes late', async () => {
   const started = Promise.withResolvers(), late = Promise.withResolvers();
@@ -207,6 +264,38 @@ test('bundled public root matches the trusted ISRG Root X1', () => {
   const cert = new X509Certificate(fs.readFileSync('assets/certs/isrg-root-x1.pem'));
   assert.match(cert.subject, /CN=ISRG Root X1/);
   assert.ok(require('node:tls').rootCertificates.some(pem => new X509Certificate(pem).fingerprint256 === cert.fingerprint256));
+});
+
+test('manual update can opt into a public staged APK without changing concurrent automatic checks', async () => {
+  const latest = { version: '1.0.1', percent: 10, url: '/app/download/android/model3d-1.0.1-build8.apk' };
+  let calls = 0;
+  const updates = service('update', {
+    './config': site, './api': { appVersion: '1.0.0', appBuild: '1' }, './device': { installId: async () => 'abc' },
+    'react-native': { Platform: { OS: 'android' } },
+    'expo-secure-store': { getItemAsync: async () => null },
+  }, { fetch: async () => {
+    calls++;
+    return response({ ok: true, update: 'none', latest: { ...latest } });
+  } });
+  const [auto, manual] = await Promise.all([updates.checkUpdate(), updates.checkUpdate('manual')]);
+  assert.equal(calls, 1);
+  assert.equal(auto.update, 'none');
+  assert.equal(manual.update, 'offer');
+  latest.percent = 100;
+  assert.equal((await updates.checkUpdate('manual')).update, 'none');
+  latest.percent = 10;
+  latest.version = '1.0.0';
+  assert.equal((await updates.checkUpdate('manual')).update, 'none');
+  latest.build = 2;
+  assert.equal((await updates.checkUpdate('manual')).update, 'offer');
+  latest.build = 1;
+  assert.equal((await updates.checkUpdate('manual')).update, 'none');
+  latest.version = '0.9.9';
+  latest.build = 3;
+  assert.equal((await updates.checkUpdate('manual')).update, 'none');
+  latest.version = '1.0.2';
+  latest.url = 'https://other.test/file.apk';
+  await assert.rejects(updates.checkUpdate('manual'), /invalid update/);
 });
 
 test('required update survives offline restart, clears on rollback and is specific to this build', async () => {

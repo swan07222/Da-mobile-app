@@ -12,7 +12,7 @@ import { lang } from './i18n';
 const REFRESH_KEY = 'm3d.refresh';
 const REFRESH_SITE_KEY = 'm3d.refreshSite';
 const ACCOUNT_KEY = 'm3d.account'; // legacy profile removed on sign-out
-export const appVersion = Application.nativeApplicationVersion || '1.0.1';
+export const appVersion = Application.nativeApplicationVersion || '1.0.2';
 export const appBuild = Platform.OS === 'android' ? Application.nativeBuildVersion || '' : '';
 export const installedVersion = appBuild ? `${appVersion} (${appBuild})` : appVersion;
 const os = Platform.OS === 'android' ? `Android ${Device.osVersion || ''}` : `${Device.osName || 'iOS'} ${Device.osVersion || ''}`;
@@ -65,7 +65,10 @@ async function raw(path: string, init: Options = {}, site = currentSite(), beare
   init.signal?.addEventListener('abort', abort);
   const timer = setTimeout(() => ctrl.abort(), init.timeoutMs ?? 20000);
   try {
-    const response = await fetch(site + path, {
+    // Expo 58 fetch rejects RN's { uri, name, type } parts. Use RN's XHR-backed
+    // fetch for forms so native networking streams local files, including retries.
+    const send: typeof fetch = init.body instanceof FormData ? require('whatwg-fetch').fetch : fetch;
+    const response = await send(site + path, {
       ...init, signal: ctrl.signal, credentials: 'omit',
       headers: { ...clientHeaders, Accept: 'application/json', ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}), ...(init.headers as Record<string, string>) },
     });

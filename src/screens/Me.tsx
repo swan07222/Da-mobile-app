@@ -119,10 +119,13 @@ export default function Me({ account, me, signOut, onRequired }: {
     if (Platform.OS !== 'android') return;
     setChecking(true);
     try {
-      const u = await checkUpdate();
+      const u = await checkUpdate(say ? 'manual' : 'automatic');
       if (u.update === 'required') { onRequired(u); return; }
       setCheck(u);
-      if (say && (u.update === 'none' || !u.latest)) Alert.alert(t.upToDate);
+      if (say) {
+        if (u.update === 'offer' && u.latest) offerUpdate(u.latest);
+        else Alert.alert(t.upToDate);
+      }
     } catch { if (say) Alert.alert(t.network); }
     finally { setChecking(false); }
   }, [onRequired]);
@@ -184,7 +187,7 @@ export default function Me({ account, me, signOut, onRequired }: {
           : <Text style={[st.value, stacked && st.full]}>{t.pushUnavailable}</Text>)}
         {/* iPhone: updates come from the App Store / TestFlight, not from the platform */}
         {Platform.OS === 'android'
-          ? row(t.checkUpdate, () => look(true), <View style={st.version}>
+          ? row(t.checkUpdate, checking ? undefined : () => look(true), <View style={st.version}>
               <Text style={[st.value, { maxWidth: '100%' }]}>{checking ? '…' : installedVersion}</Text>
               <Icon name="chevron" color={c.muted} size={16} />
             </View>)
