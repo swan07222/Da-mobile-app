@@ -1,0 +1,170 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const service = require('./service.cjs');
+
+function fixture(overrides = {}) {
+  let tick;
+  const calls = [];
+  const sent = [];
+  const state = [];
+  const { voiceHold } = service(
+    'chat/voiceHold',
+    {},
+    {
+      setInterval: fn => {
+        tick = fn;
+        return 1;
+      },
+      clearInterval: () => {
+        tick = undefined;
+      },
+    },
+  );
+  const rec = {
+    uri: 'file:///voice.m4a',
+    duration: 1400,
+    prepareToRecordAsync: async () => calls.push('prepare'),
+    record: () => calls.push('start'),
+    getStatus: () => ({ isRecording: true, durationMillis: rec.duration }),
+    stop: async () => calls.push('stop'),
+    ...overrides.rec,
+  };
+  const hold = voiceHold(rec, {
+    permission: async () => true,
+    audioMode: async on => calls.push(on ? 'enable' : 'disable'),
+    display: s => state.push(s),
+    error: reason => calls.push(reason),
+    discard: () => calls.push('discard'),
+    ...overrides.ui,
+  });
+  const press = () => hold.press(200, (uri, ms) => sent.push({ uri, ms }));
+  return { hold, press, rec, calls, sent, state, tick: () => tick?.() };
+}
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+test('holding starts recording and release sends the native duration exactly once', async () => {
+  const x = fixture();
+  const finished = x.press();
+  await flush();
+  assert.deepEqual(x.calls, ['enable', 'prepare', 'start']);
+  assert.equal(x.sent.length, 0);
+  x.tick();
+  x.rec.duration = 1582;
+  x.hold.release(205);
+  x.hold.release();
+  await finished;
+  assert.deepEqual(x.sent, [{ uri: x.rec.uri, ms: 1582 }]);
+  assert.deepEqual(x.calls.slice(-2), ['stop', 'disable']);
+  assert.equal(x.state.at(-1), null);
+});
+
+test('slide up cancels, moving back restores send, and a fresh hold works', async () => {
+  const x = fixture();
+  let done = x.press();
+  await flush();
+  x.hold.move(125);
+  assert.equal(x.state.at(-1).cancelling, true);
+  x.hold.release(120);
+  await done;
+  assert.equal(x.sent.length, 0);
+  assert.equal(x.calls.at(-1), 'discard');
+  done = x.press();
+  await flush();
+  x.hold.move(90);
+  x.hold.move(195);
+  assert.equal(x.state.at(-1).cancelling, false);
+  x.hold.release();
+  await done;
+  assert.equal(x.sent.length, 1);
+});
+
+for (const stage of ['permission', 'audio mode', 'preparation']) {
+  test('lifting during ' + stage + ' prevents late microphone activation', async () => {
+    const wait = Promise.withResolvers();
+    const x = fixture({
+      ui:
+        stage === 'permission'
+          ? { permission: () => wait.promise }
+          : stage === 'audio mode'
+            ? { audioMode: on => (on ? wait.promise : Promise.resolve()) }
+            : {},
+      rec: stage === 'preparation' ? { prepareToRecordAsync: () => wait.promise } : {},
+    });
+    const done = x.press();
+    await flush();
+    x.hold.release();
+    wait.resolve(true);
+    await done;
+    assert.equal(x.calls.includes('start'), false);
+    assert.equal(x.calls.includes('stop'), stage === 'preparation');
+    assert.equal(x.sent.length, 0);
+    assert.equal(x.state.at(-1), null);
+  });
+}
+
+test('a system interruption during stop suppresses delivery and overlapping holds', async () => {
+  const wait = Promise.withResolvers();
+  const x = fixture({ rec: { stop: () => wait.promise } });
+  const done = x.press();
+  await flush();
+  x.hold.release();
+  await flush();
+  await x.press();
+  x.hold.cancel();
+  wait.resolve();
+  await done;
+  assert.equal(x.calls.filter(c => c === 'start').length, 1);
+  assert.equal(x.sent.length, 0);
+  assert.equal(x.calls.at(-1), 'discard');
+});
+
+test('denied permission and failed stop never send a file', async () => {
+  const denied = fixture({ ui: { permission: async () => false } });
+  await denied.press();
+  assert.deepEqual(denied.calls, ['denied']);
+  const x = fixture({
+    rec: {
+      stop: async () => {
+        throw Error('stop');
+      },
+    },
+  });
+  const done = x.press();
+  await flush();
+  x.hold.release();
+  await done;
+  assert.equal(x.sent.length, 0);
+  assert.deepEqual(x.calls.slice(-3), ['disable', 'discard', 'failed']);
+});
+
+test('short, interrupted and cancelled recordings are discarded even at the limit', async () => {
+  for (const action of ['short', 'interrupt', 'cancel at limit']) {
+    const x = fixture();
+    const done = x.press();
+    await flush();
+    if (action === 'interrupt') x.hold.cancel();
+    else if (action === 'short') x.rec.duration = 799;
+    else {
+      x.hold.move(60);
+      x.rec.duration = 300010;
+      x.tick();
+    }
+    x.hold.release();
+    await done;
+    assert.equal(x.sent.length, 0);
+    assert.ok(x.calls.includes('discard'));
+    assert.equal(x.calls.includes('short'), action === 'short');
+  }
+});
+
+test('five-minute cutoff sends a single capped message before the final lift', async () => {
+  const x = fixture();
+  const done = x.press();
+  await flush();
+  x.rec.duration = 300050;
+  x.tick();
+  await done;
+  x.hold.release();
+  assert.deepEqual(x.sent, [{ uri: x.rec.uri, ms: 300000 }]);
+  assert.equal(x.calls.filter(c => c === 'stop').length, 1);
+});

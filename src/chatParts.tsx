@@ -3,10 +3,12 @@
 // phone's own recorder bar, reaction bar and forward picker.
 import {
   RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus,
-  useAudioRecorder, useAudioRecorderState,
+  useAudioRecorder,
 } from 'expo-audio';
-import { useEffectEvent, useEffect, useRef, useState } from 'react';
-import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, View, ActivityIndicator } from 'react-native';
+import { File } from 'expo-file-system';
+import { type HoldState, voiceHold } from './chat/voiceHold';
+import { useMemo, useEffect, useRef, useState } from 'react';
+import { Alert, AppState, FlatList, Modal, Pressable, StyleSheet, Text, View, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from './api';
 import { currentSite } from './config';
@@ -133,59 +135,66 @@ function VoicePlayer({ uri, ms, mine }: { uri: string; ms: number; mine: boolean
   );
 }
 
-/** Recording a voice message: the bar that takes the composer's place. onDone gets the file and its length (ms). */
-export function Recorder({ onDone, onCancel }: { onDone: (uri: string, ms: number) => void; onCancel: () => void }) {
-  const finishing = useRef(false);
-  const cancelRecording = useEffectEvent(onCancel);
+/** Keep the microphone mounted for the entire gesture, including audio setup. */
+export function Recorder({ focused, onDone, onRecording, onStart }: {
+  focused: boolean; onDone: (uri: string, ms: number) => void; onRecording: (active: boolean) => void; onStart: () => void;
+}) {
   const rec = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const s = useAudioRecorderState(rec, 200);
-  const [ready, setReady] = useState(false);
+  const [state, setState] = useState<HoldState | null>(null);
+  const hold = useMemo(() => voiceHold(rec, {
+    permission: async () => (await requestRecordingPermissionsAsync()).granted,
+    audioMode: enabled => setAudioModeAsync({ allowsRecording: enabled, playsInSilentMode: true }),
+    display: next => {
+      setState(next);
+      onRecording(!!next);
+    },
+    error: reason => Alert.alert(reason === 'denied' ? w('chat.Composer.micDenied') :
+      reason === 'short' ? w('chat.Composer.voiceTooShort') : t.error),
+    discard: uri => {
+      try { new File(uri).delete(); } catch { /* Temporary recording already removed. */ }
+    },
+  }), [rec, onRecording]);
+
   useEffect(() => {
-    let live = true;
-    (async () => {
-      const p = await requestRecordingPermissionsAsync();
-      if (!live || finishing.current) return;
-      if (!p.granted) { Alert.alert(w('chat.Composer.micDenied')); cancelRecording(); return; }
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-      if (!live || finishing.current) {
-        await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
-        return;
-      }
-      await rec.prepareToRecordAsync();
-      if (!live || finishing.current) return;
-      rec.record();
-      setReady(true);
-    })().catch(() => { if (live && !finishing.current) { Alert.alert(t.error); cancelRecording(); } });
-    return () => {
-      live = false;
-      if (rec.isRecording) rec.stop().catch(() => {});
-      setAudioModeAsync({ allowsRecording: false }).catch(() => {});
-    };
-  }, [rec]);
-  async function finish(send: boolean) {
-    if (finishing.current) return;
-    finishing.current = true;
-    const ms = s.durationMillis;
-    try { await rec.stop(); } catch { /* already stopped */ }
-    await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
-    if (!send) { onCancel(); return; }
-    if (ms < 800 || !rec.uri) { Alert.alert(w('chat.Composer.voiceTooShort')); onCancel(); return; }
-    onDone(rec.uri, Math.min(ms, 5 * 60000));
+    if (!focused) { hold.cancel(); return; }
+    const sub = AppState.addEventListener('change', s => { if (s !== 'active') hold.cancel(); });
+    return () => { sub.remove(); hold.cancel(); };
+  }, [focused, hold]);
+
+  function start(y: number) {
+    if (!focused || AppState.currentState !== 'active') return;
+    onStart();
+    void hold.press(y, onDone);
   }
-  // five minutes is all the server takes
-  const finishAtLimit = useEffectEvent(() => finish(true));
-  useEffect(() => { if (ready && s.durationMillis >= 5 * 60000) void finishAtLimit(); }, [s.durationMillis, ready]);
+  const cancelling = state?.cancelling;
   return (
-    <View style={st.recBar}>
-      <Pressable onPress={() => finish(false)} style={st.recCancel} accessibilityLabel={w('chat.Composer.cancelVoice')}><Icon name="x" size={20} color={c.muted} /></Pressable>
-      <View style={st.recDot} />
-      <Text style={st.recTime}>{fmtClock(s.durationMillis / 1000)}</Text>
-      <Text style={st.recHint} numberOfLines={1}>{w('chat.Composer.recording')}</Text>
-      <Pressable onPress={() => finish(true)} disabled={!ready} style={({ pressed }) => [st.recSend, pressed && { backgroundColor: c.actHover }, !ready && { opacity: 0.45 }]}
-        accessibilityLabel={w('chat.Composer.sendVoice')}>
-        <Text style={st.recSendText}>{w('chat.Composer.send')}</Text>
-      </Pressable>
-    </View>
+    <>
+      {state && <View style={[st.recBar, cancelling && { backgroundColor: c.badSoft }]} pointerEvents="none">
+        {state.ready && <>
+          <View style={st.recDot} />
+          <Text style={st.recTime}>{fmtClock(state.ms / 1000)}</Text>
+        </>}
+        <Text style={[st.recHint, cancelling && { color: c.bad }]} accessibilityLiveRegion="polite">
+          {cancelling ? t.releaseCancel : state.ready ? t.releaseVoice : t.voiceStarting}
+        </Text>
+      </View>}
+      <View accessible accessibilityRole="button" accessibilityLabel={state ? w('chat.Composer.sendVoice') : t.holdVoice}
+        accessibilityActions={state ? [{ name: 'activate' }, { name: 'cancel', label: w('chat.Composer.cancelVoice') }] : [{ name: 'activate' }]}
+        onAccessibilityAction={({ nativeEvent }) => {
+          if (nativeEvent.actionName === 'cancel') hold.cancel();
+          else if (nativeEvent.actionName === 'activate') { if (state) hold.release(); else start(0); }
+        }}
+        onAccessibilityEscape={hold.cancel}
+        onStartShouldSetResponder={() => focused}
+        onResponderGrant={e => start(e.nativeEvent.pageY)}
+        onResponderStart={e => { if (e.nativeEvent.touches.length > 1) hold.cancel(); }}
+        onResponderMove={e => hold.move(e.nativeEvent.pageY)}
+        onResponderRelease={e => hold.release(e.nativeEvent.pageY)}
+        onResponderTerminate={hold.cancel}
+        style={[st.mic, state && { backgroundColor: c.act, borderColor: c.act }, cancelling && { backgroundColor: c.bad, borderColor: c.bad }]}>
+        <Icon name={cancelling ? 'x' : 'mic'} size={22} color={cancelling ? c.onInk : c.ink} />
+      </View>
+    </>
   );
 }
 type Conv = { id: string; type: string; title: string; initials: string; photo: string };
@@ -256,14 +265,11 @@ const st = StyleSheet.create({
   wave: { flex: 1, height: 4, borderRadius: 2, backgroundColor: c.line, overflow: 'hidden' },
   waveDone: { height: 4, backgroundColor: c.ink },
   voiceTime: { fontSize: fs.xs, color: c.muted, minWidth: 38, textAlign: 'right', ...type(400, true) },
-  recBar: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40 },
-  recCancel: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: r },
-  recCancelText: { fontSize: 18, color: c.muted },
+  mic: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: r, borderWidth: 1, borderColor: c.lineStrong },
+  recBar: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderRadius: r, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: c.subtle },
   recDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: c.bad },
   recTime: { fontSize: fs.md - 1, color: c.text, ...type(600, true) },
   recHint: { flex: 1, fontSize: fs.sm, color: c.muted, ...type(400) },
-  recSend: { height: 40, paddingHorizontal: 16, borderRadius: r, backgroundColor: c.act, alignItems: 'center', justifyContent: 'center' },
-  recSendText: { fontSize: fs.sm, color: c.actInk, ...type(600) },
   sheet: { backgroundColor: c.surface, borderTopLeftRadius: 10, borderTopRightRadius: 10, paddingTop: 14 },
   sheetTitle: { paddingHorizontal: 16, fontSize: fs.md, color: c.text, ...type(700) },
   sheetHint: { paddingHorizontal: 16, marginTop: 2, marginBottom: 6, fontSize: fs.xs, color: c.muted, ...type(400) },
