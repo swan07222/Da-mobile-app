@@ -19,12 +19,14 @@ const WORK_HREF = /^\/([A-Za-z0-9_-]+)\/work(?:\?|$)/;
 /** The places of the site's menu the app has screens for */
 export function placesOf(shared: Shared): Places {
   const work: WorkPlace[] = [];
+  const orgs = new Set<string>();
   let briefs: NavItem | null = null;
   let announcements: NavItem | null = null;
   for (const g of shared.nav || []) {
     for (const it of g.items || []) {
       const m = WORK_HREF.exec(it.href || '');
-      if (m && (it.key === `o-${m[1]}` || it.key === 'work') && !work.some((x) => x.org === m[1])) {
+      if (m && (it.key === `o-${m[1]}` || it.key === 'work') && !orgs.has(m[1])) {
+        orgs.add(m[1]);
         work.push({ org: m[1], group: g.name, name: it.name, badge: Number(it.badge) || 0 });
       }
       if (it.key === 'briefs' && it.href === '/briefs') briefs = it;

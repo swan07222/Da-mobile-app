@@ -1,19 +1,20 @@
 // My page in the site's look (the Shell's account menu: photo, name, email, roles, sign out), phone notifications, app version and updates (from the platform: src/update.ts), sign out
 import { useFocusEffect } from '@react-navigation/native';
-import { discard, pending, Transfer } from '../transfers';
+import { discard, pending, type Transfer } from '../transfers';
 import { go } from '../notify';
-import React, { useCallback, useEffect, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { preference, savePreference } from '../database';
 import { useWindowDimensions, ActivityIndicator, Switch, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Account, installedVersion } from '../api';
+import { type Account, installedVersion } from '../api';
 import { clearRecoveryNotice } from '../background';
 import { pushAvailable, pushEnabled, PushNotConfigured, setPushEnabled } from '../device';
 import { currentSite } from '../config';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { fill, lang, t, w } from '../i18n';
-import { checkUpdate, Check, openDownload, releaseLabel, Release } from '../update';
+import { checkUpdate, type Check, openDownload, releaseLabel, type Release } from '../update';
 import { fmtBytes } from '../format';
-import { Places } from '../shared';
+import type { Places } from '../shared';
 import { c, fs, r as radius, title as titleType, type } from '../theme';
 import { Icon } from '../icons';
 import { Avatar, Button, Flash } from '../ui';
@@ -114,7 +115,7 @@ export default function Me({ account, me, signOut, onRequired }: {
   const [check, setCheck] = useState<Check | null>(null);
   const [checking, setChecking] = useState(false);
 
-  const look = async (say: boolean) => {
+  const look = useCallback(async (say: boolean) => {
     if (Platform.OS !== 'android') return;
     setChecking(true);
     try {
@@ -124,8 +125,8 @@ export default function Me({ account, me, signOut, onRequired }: {
       if (say && (u.update === 'none' || !u.latest)) Alert.alert(t.upToDate);
     } catch { if (say) Alert.alert(t.network); }
     finally { setChecking(false); }
-  };
-  useEffect(() => { look(false); }, []);
+  }, [onRequired]);
+  useEffect(() => { look(false); }, [look]);
 
   const { width, fontScale } = useWindowDimensions();
   const stacked = width / fontScale < 350;
@@ -167,7 +168,7 @@ export default function Me({ account, me, signOut, onRequired }: {
       </View>
       {!!rel && (
         <View style={[st.card, { borderLeftWidth: 3, borderLeftColor: c.act, gap: 6 }]}>
-          <Text style={st.updateTitle}>{check!.update === 'required' ? t.updateRequired : t.updateAvailable} · {fill(t.newVersion, { v: releaseLabel(rel) })}</Text>
+          <Text style={st.updateTitle}>{check?.update === 'required' ? t.updateRequired : t.updateAvailable} · {fill(t.newVersion, { v: releaseLabel(rel) })}</Text>
           {!!notesOf(rel) && <Text style={st.updateNotes}>{notesOf(rel)}</Text>}
           <Text style={st.hint}>{t.apkHint}</Text>
           <Button title={`${t.downloadApk}${rel.size ? ` (${fmtBytes(rel.size)})` : ''}`} onPress={() => openDownload(rel).catch(() => Alert.alert(t.updateFailed, t.network))} style={{ marginTop: 6 }} />

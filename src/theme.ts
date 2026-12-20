@@ -1,5 +1,5 @@
 // Mobile palette. Keep the platform’s yellow accent for primary actions and active states.
-import { TextStyle } from 'react-native';
+import type { TextStyle } from 'react-native';
 import { lang } from './i18n';
 
 export const c = {
@@ -22,7 +22,6 @@ export const c = {
 
 export const r = 12;
 export const fs = { xs: 12, sm: 14, base: 15, md: 16, lg: 20, xl: 28 };
-export const barH = 56;
 export const ctlH = 50;
 
 /** Archivo (SIL OFL, assets/fonts/OFL.txt), cut from the website's variable font at the weights the site uses */
@@ -31,7 +30,6 @@ export const FONTS = {
   'Archivo-Medium': require('../assets/fonts/Archivo-Medium.ttf'),
   'Archivo-SemiBold': require('../assets/fonts/Archivo-SemiBold.ttf'),
   'Archivo-Bold': require('../assets/fonts/Archivo-Bold.ttf'),
-  'Archivo-NarrowExtraBold': require('../assets/fonts/Archivo-NarrowExtraBold.ttf'),
 };
 const FAMILY: Record<number, string> = { 400: 'Archivo-Regular', 500: 'Archivo-Medium', 600: 'Archivo-SemiBold', 650: 'Archivo-SemiBold', 700: 'Archivo-Bold', 800: 'Archivo-Bold', 900: 'Archivo-Bold' };
 

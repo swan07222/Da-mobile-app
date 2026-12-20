@@ -6,7 +6,8 @@ import { accessToken, clientHeaders, refresh } from './api';
 import { currentSite } from './config';
 import { changed } from './online';
 
-type Handler = (data: any) => void;
+type LiveData = Record<string, unknown>;
+type Handler = (data: LiveData) => void;
 const handlers = new Map<string, Set<Handler>>();
 const stateHandlers = new Set<(online: boolean) => void>();
 let ws: WebSocket | null = null;
@@ -22,7 +23,7 @@ function setOnline(v: boolean) {
   if (online === v) return;
   online = v;
   if (!online) changed();
-  stateHandlers.forEach((f) => f(v));
+  stateHandlers.forEach((f) => { f(v); });
 }
 
 function suspend() {
@@ -47,9 +48,13 @@ async function connect(renew = false) {
     }
     if (run !== lifecycle) return;
     const url = currentSite().replace(/^http/, 'ws') + '/live/ws';
-    const sock = new (WebSocket as any)(url, undefined, {
+    // React Native adds a third options argument to the browser constructor.
+    const NativeSocket = WebSocket as unknown as new (
+      url: string, protocols: undefined, options: { headers: Record<string, string> }
+    ) => WebSocket;
+    const sock = new NativeSocket(url, undefined, {
       headers: { ...clientHeaders, Authorization: `Bearer ${accessToken()}` },
-    }) as WebSocket;
+    });
     ws = sock;
     sock.onopen = () => {
       if (ws !== sock) return;
@@ -92,14 +97,18 @@ function schedule() {
   }, wait);
 }
 
-function emit(event: string, data: any) {
+function emit(event: string, data: LiveData) {
   handlers.get(event)?.forEach((h) => { try { h(data); } catch { /* one screen's error is not the socket's */ } });
 }
 
 export function on(event: string, h: Handler) {
-  if (!handlers.has(event)) handlers.set(event, new Set());
-  handlers.get(event)!.add(h);
-  return () => { handlers.get(event)?.delete(h); };
+  const listeners = handlers.get(event) ?? new Set<Handler>();
+  handlers.set(event, listeners);
+  listeners.add(h);
+  return () => {
+    listeners.delete(h);
+    if (!listeners.size && handlers.get(event) === listeners) handlers.delete(event);
+  };
 }
 
 // Usually foregrounding also opens the socket. Fall back to HTTP if the socket is slow or unavailable.

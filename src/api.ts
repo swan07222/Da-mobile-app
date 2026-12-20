@@ -10,6 +10,7 @@ import { changed, clearQueries, connected, onlineRead, setConnected } from './on
 import { lang } from './i18n';
 
 const REFRESH_KEY = 'm3d.refresh';
+const REFRESH_SITE_KEY = 'm3d.refreshSite';
 const ACCOUNT_KEY = 'm3d.account'; // legacy profile removed on sign-out
 export const appVersion = Application.nativeApplicationVersion || '1.0.1';
 export const appBuild = Platform.OS === 'android' ? Application.nativeBuildVersion || '' : '';
@@ -55,7 +56,8 @@ export const setPasswordHandler = (fn: () => void) => { onPasswordRequired = fn;
 export const setSignedOutHandler = (fn: () => void) => { onSignedOut = fn; };
 export const accessToken = () => access;
 
-async function raw(path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<Response> {
+type Options = RequestInit & { timeoutMs?: number };
+async function raw(path: string, init: Options = {}, site = currentSite(), bearer = ''): Promise<Response> {
   const session = generation;
   const ctrl = new AbortController();
   const abort = () => ctrl.abort();
@@ -63,14 +65,15 @@ async function raw(path: string, init: RequestInit & { timeoutMs?: number } = {}
   init.signal?.addEventListener('abort', abort);
   const timer = setTimeout(() => ctrl.abort(), init.timeoutMs ?? 20000);
   try {
-    const response = await fetch(currentSite() + path, {
+    const response = await fetch(site + path, {
       ...init, signal: ctrl.signal, credentials: 'omit',
-      headers: { ...clientHeaders, Accept: 'application/json', ...(access ? { Authorization: `Bearer ${access}` } : {}), ...(init.headers as Record<string, string>) },
+      headers: { ...clientHeaders, Accept: 'application/json', ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}), ...(init.headers as Record<string, string>) },
     });
-    if (session === generation && response.status < 500) setConnected(true);
+    if (session === generation && site === currentSite() && response.status < 500) setConnected(true);
     return response;
   } catch {
-    if (session === generation && !init.signal?.aborted) setConnected(false);
+    if (init.signal?.aborted) throw new ApiError(0, 'cancelled');
+    if (session === generation && site === currentSite()) setConnected(false);
     throw new ApiError(0, 'network');
   } finally {
     clearTimeout(timer);
@@ -104,12 +107,22 @@ export function errorText(e: unknown, network: string, generic = network): strin
 type Tokens = { accessToken: string; expiresIn?: number; refreshToken?: string; account: Account };
 async function keep(t: Tokens, id: number, login = false) {
   checkSession(id);
-  if (!t.accessToken || !t.account?.id || (login && !t.refreshToken)) throw new ApiError(502, 'invalid-session');
+  if (typeof t?.accessToken !== 'string' || !t.accessToken || typeof t.account?.id !== 'string' || !t.account.id ||
+      (login && !t.refreshToken) || (t.refreshToken && typeof t.refreshToken !== 'string')) {
+    throw new ApiError(502, 'invalid-session');
+  }
+  if (!login && owner && owner !== t.account.id) throw new ApiError(502, 'account-changed');
+  const site = currentSite();
   if (login) { invalidate(); id = generation; }
   await persist(async () => {
     checkSession(id);
+    if (login) {
+      // Never pair the previous server's token with a new origin if a write is interrupted.
+      await SecureStore.deleteItemAsync(REFRESH_KEY);
+      await SecureStore.deleteItemAsync(ACCOUNT_KEY);
+    }
+    await SecureStore.setItemAsync(REFRESH_SITE_KEY, site);
     if (t.refreshToken) await SecureStore.setItemAsync(REFRESH_KEY, t.refreshToken);
-    if (login) await SecureStore.deleteItemAsync(ACCOUNT_KEY);
   });
   checkSession(id);
   owner = t.account.id;
@@ -124,11 +137,14 @@ export function refresh(): Promise<boolean> {
   refreshing ||= (async () => {
     await writes;
     checkSession(id);
-    const token = await SecureStore.getItemAsync(REFRESH_KEY);
+    const [token, site] = await Promise.all([
+      SecureStore.getItemAsync(REFRESH_KEY), SecureStore.getItemAsync(REFRESH_SITE_KEY),
+    ]);
     checkSession(id);
-    if (!token) return false;
+    // Older installs have no origin marker. Bind them on successful renewal.
+    if (!token || (site != null && site !== currentSite())) return false;
     try {
-      const r = await raw('/api/v1/auth/refresh', { method: 'POST', body: JSON.stringify({ refreshToken: token }), headers: { 'Content-Type': 'application/json' } });
+      const r = await authRequest('refresh', { refreshToken: token });
       checkSession(id);
       if (r.status === 401) {
         const cleared = forget();
@@ -140,8 +156,9 @@ export function refresh(): Promise<boolean> {
       return true;
     } catch (e) {
       // offline, or the platform answering an error for a moment (a restart, a deploy): still signed in, tried again later
-      if (unreachable(e)) throw e;
-      return false;
+      if (id !== generation) return false;
+      if (e instanceof ApiError && !unreachable(e)) return false;
+      throw e;
     }
   })().finally(() => { if (generation === id) refreshing = null; });
   return refreshing;
@@ -162,23 +179,26 @@ export const authHeaders = () => ({ ...clientHeaders, Authorization: `Bearer ${a
 const atSignIn = (r: Response) => /^https?:\/\/[^/]+\/login(?:[/?#]|$)/.test(r.url || '');
 
 /** A signed-in request; refreshes the access token before it runs out and once more on 401 (or the sign-in page) */
-export async function request(path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<Response> {
+export async function request(path: string, init: Options = {}): Promise<Response> {
   const id = generation;
   const writing = !!init.method && init.method !== 'GET' && init.method !== 'HEAD';
   if (writing && !connected()) throw new ApiError(0, 'network');
   if (init.signal?.aborted) throw new ApiError(0, 'cancelled');
   await freshToken();
   checkSession(id);
-  let r = await raw(path, init);
+  const sent = access;
+  let r = await raw(path, init, currentSite(), sent);
   checkSession(id);
   if (r.status === 401 || atSignIn(r)) {
-    if (!(await refresh())) {
+    if (init.signal?.aborted) throw new ApiError(0, 'cancelled');
+    // A sibling request may already have rotated the rejected bearer.
+    if (sent === access && !(await refresh())) {
       checkSession(id);
       onSignedOut();
       throw new ApiError(401, 'signed-out');
     }
     checkSession(id);
-    r = await raw(path, init);
+    r = await raw(path, init, currentSite(), access);
     checkSession(id);
     if (atSignIn(r)) throw new ApiError(401, 'signed-out');
   }
@@ -192,7 +212,7 @@ export async function request(path: string, init: RequestInit & { timeoutMs?: nu
 }
 
 /** A signed-in request: JSON in and out (or FormData) */
-export async function api<T = any>(path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<T> {
+export async function api<T = unknown>(path: string, init: Options = {}): Promise<T> {
   const body = init.body;
   const headers = body && typeof body === 'string' ? { 'Content-Type': 'application/json', ...(init.headers as object) } : init.headers;
   const id = generation;
@@ -215,7 +235,7 @@ export async function uploadResponse<T>(path: string, init?: RequestInit) {
 }
 
 /** One of the site's pages as data (X-M3D-Page: 1 answers { page, title, props }): the same page the website shows */
-export async function page<P = any>(path: string): Promise<{ page: string; title: string; props: P; shared?: unknown }> {
+export async function page<P = unknown>(path: string): Promise<{ page: string; title: string; props: P; shared?: unknown }> {
   const out = await api<{ page: string; title: string; props: P; shared?: unknown }>(path, { headers: { 'X-M3D-Page': '1' } });
   if (out.page === 'auth') throw new ApiError(401, 'signed-out');
   if (out.page === 'no-access') throw new ApiError(403, 'no-access');
@@ -244,12 +264,12 @@ export async function postForm(path: string, fields: Record<string, string> | Fo
   return { ok: params.ok || params.msg || '' };
 }
 
-export const post = <T = any>(path: string, data?: unknown) => api<T>(path, { method: 'POST', body: JSON.stringify(data ?? {}) });
+export const post = <T = unknown>(path: string, data?: unknown) => api<T>(path, { method: 'POST', body: JSON.stringify(data ?? {}) });
 
 /** Is there a Model3D platform at the current address? */
-export async function probe(): Promise<boolean> {
+export async function probe(site = currentSite()): Promise<boolean> {
   try {
-    const r = await raw(`/api/v1/app/release?platform=${Platform.OS}`, { timeoutMs: 10000 });
+    const r = await raw(`/api/v1/app/release?platform=${Platform.OS}`, { timeoutMs: 10000 }, site);
     return r.ok && (await r.json()).ok === true;
   } catch {
     return false;
@@ -257,37 +277,43 @@ export async function probe(): Promise<boolean> {
 }
 
 export type SignInResult = { account: Account } | { pendingToken: string };
-export async function signIn(email: string, password: string): Promise<SignInResult> {
+function authRequest(step: string, data: unknown) {
+  return raw('/api/v1/auth/' + step, {
+    method: 'POST', body: JSON.stringify(data), headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+async function authenticate(step: 'login' | 'code/verify', data: unknown): Promise<SignInResult> {
   const id = generation;
-  const r = await raw('/api/v1/auth/login', { method: 'POST', body: JSON.stringify({ email, password }), headers: { 'Content-Type': 'application/json' } });
-  const body = await r.json().catch(() => ({}));
-  if (body?.error === 'two-factor-required' && body.pendingToken) return { pendingToken: body.pendingToken };
-  if (!r.ok || !body.accessToken) throw new ApiError(r.status, body?.error || 'failed', body?.message);
+  const r = await authRequest(step, data);
+  const body = await r.json().catch(() => null);
+  checkSession(id);
+  if (body?.error === 'two-factor-required' && typeof body.pendingToken === 'string' && body.pendingToken) {
+    return { pendingToken: body.pendingToken };
+  }
+  if (!r.ok || !body?.accessToken) throw new ApiError(r.status, body?.error || 'failed', body?.message);
   return { account: await keep(body, id, true) };
 }
 
+export const signIn = (email: string, password: string) => authenticate('login', { email, password });
+export const codeVerify = (verifyToken: string, code: string) => authenticate('code/verify', { verifyToken, code });
+
 export async function twoFactor(pendingToken: string, code: string): Promise<Account> {
   const id = generation;
-  const r = await raw('/api/v1/auth/two-factor', { method: 'POST', body: JSON.stringify({ pendingToken, code }), headers: { 'Content-Type': 'application/json' } });
-  return keep(await json<Tokens>(r), id, true);
+  return keep(await json<Tokens>(await authRequest('two-factor', { pendingToken, code })), id, true);
 }
 
 // Sign-in by a code sent to the email address, and joining (a new account waits for an admin). Each step answers with the
 // verifyToken the next one sends back; the code itself is checked by /code/verify, which signs in as /login does.
 export type CodeStep = { verifyToken: string; sentTo: string };
-const unsigned = async <T>(path: string, data: unknown) =>
-  json<T>(await raw(path, { method: 'POST', body: JSON.stringify(data), headers: { 'Content-Type': 'application/json' } }));
-export const codeStart = (email: string, verifyToken?: string) => unsigned<CodeStep>('/api/v1/auth/code', { email, verifyToken });
-export const joinStart = (name: string, email: string, note: string, verifyToken?: string) => unsigned<CodeStep>('/api/v1/auth/join', { name, email, note, verifyToken });
-export const codeResend = (verifyToken: string) => unsigned<CodeStep>('/api/v1/auth/code/resend', { verifyToken });
-export async function codeVerify(verifyToken: string, code: string): Promise<SignInResult> {
-  const id = generation;
-  const r = await raw('/api/v1/auth/code/verify', { method: 'POST', body: JSON.stringify({ verifyToken, code }), headers: { 'Content-Type': 'application/json' } });
-  const body = await r.json().catch(() => ({}));
-  if (body?.error === 'two-factor-required' && body.pendingToken) return { pendingToken: body.pendingToken };
-  if (!r.ok || !body.accessToken) throw new ApiError(r.status, body?.error || 'failed', body?.message);
-  return { account: await keep(body, id, true) };
+async function codeStep(step: string, data: unknown) {
+  const result = await json<CodeStep>(await authRequest(step, data));
+  if (typeof result?.verifyToken !== 'string' || !result.verifyToken) throw new ApiError(502, 'invalid-response');
+  return result;
 }
+export const codeStart = (email: string, verifyToken?: string) => codeStep('code', { email, verifyToken });
+export const joinStart = (name: string, email: string, note: string, verifyToken?: string) => codeStep('join', { name, email, note, verifyToken });
+export const codeResend = (verifyToken: string) => codeStep('code/resend', { verifyToken });
 
 /** Who is signed in now (an account waiting for approval asks this until an admin decides) */
 export async function me(): Promise<Account> {
@@ -311,6 +337,7 @@ function forget() {
   invalidate();
   return persist(async () => {
     await SecureStore.deleteItemAsync(REFRESH_KEY);
+    await SecureStore.deleteItemAsync(REFRESH_SITE_KEY);
     await SecureStore.deleteItemAsync(ACCOUNT_KEY);
   });
 }
@@ -325,7 +352,7 @@ export async function resume(): Promise<Account | null> {
 
 export async function signOut() {
   // Capture the outgoing bearer before invalidating all in-flight work.
-  const logout = raw('/api/v1/auth/logout', { method: 'POST', timeoutMs: 8000 }).catch(() => {});
+  const logout = raw('/api/v1/auth/logout', { method: 'POST', timeoutMs: 8000 }, currentSite(), access).catch(() => {});
   await forget();
   await logout;
 }

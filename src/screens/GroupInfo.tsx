@@ -1,6 +1,6 @@
 // A group's members, as the desktop app's GroupInfoDialog shows them: the owner can take people out; anyone can add
 // people, rename the group or leave it.
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { errorText, post } from '../api';
@@ -8,7 +8,7 @@ import { currentSite } from '../config';
 import { t, w } from '../i18n';
 import { c, fs, r, type } from '../theme';
 import { Avatar, Button, Flash, Input } from '../ui';
-import { People } from './Lists';
+import { People } from './Conversations';
 import { Icon } from '../icons';
 
 export type GroupConv = { id: string; title: string; owner?: string; members: { id: string; name: string; photo: string; online?: boolean }[] };

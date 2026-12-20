@@ -6,35 +6,22 @@
 import { useHeaderHeight } from '@react-navigation/elements';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, errorText, postForm, request, sessionId, checkSession } from '../api';
-import { matches, ExpectedFile, download, localFile, share } from '../files';
+import { matches, type ExpectedFile, download, localFile, share } from '../files';
 import { beginTransfer, waitForForeground } from '../background';
 import { reportFailure } from '../diagnostics';
 import { fmtBytes, fmtTime } from '../format';
 import { t, w } from '../i18n';
-import { WorkTab } from '../notify';
+import type { WorkTab } from '../notify';
 import { c, fs, r as radius, type } from '../theme';
-import { Button, Empty, Flash, Input, KeyboardScreen, menu as showMenu, MenuItem, Progress } from '../ui';
-import { discard, lookup, prepare, record, restore, startDownload, Transfer } from '../transfers';
-import { Stopped, uploadResult, uploadState } from '../upload';
-import { abandonText, Deadline, halfWhy, loadWork, memberOf, MetaLine, NextStep, releaseFixText, releaseText, ReviewNote, RowData, SubLine, TAB_ORDER, TitleLine, useNow } from '../work';
-
-/** The shot's row as the workbench shows it now: in the tab it was in, else in another (it may have moved on) */
-async function findRow(org: string, id: string, tab: WorkTab): Promise<{ row: RowData; tab: WorkTab } | null> {
-  for (const which of [tab, ...TAB_ORDER.filter((x) => x !== tab)]) {
-    try {
-      const d = await loadWork(org, which, `?find=${encodeURIComponent(id)}`);
-      const row = d.rows.find((r) => r.id === id);
-      if (row) return { row, tab: which };
-    } catch (e) {
-      if (which === tab) throw e;
-    }
-  }
-  return null;
-}
+import { Button, Empty, Flash, Input, KeyboardScreen, menu as showMenu, type MenuItem, Progress } from '../ui';
+import { discard, lookup, prepare, record, restore, startDownload, type Transfer } from '../transfers';
+import { findRow, type RowData } from '../tasks/workbench';
+import { Stopped, uploadResult, pollReceipt } from '../upload';
+import { abandonText, Deadline, halfWhy, memberOf, MetaLine, NextStep, releaseFixText, releaseText, ReviewNote, SubLine, TitleLine, useNow } from '../work';
 
 type Msg = { kind: 'ok' | 'bad' | 'warn'; text: string; detail?: string };
 
@@ -59,19 +46,20 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
   const [finalOpen, setFinalOpen] = useState(false);
   const [finalReason, setFinalReason] = useState('');
   const stop = useRef<AbortController | null>(null);
+  const checking = useRef<AbortController | null>(null);
   const alive = useRef(true);
   const now = useNow();
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
   useEffect(() => {
     alive.current = true;
-    return () => { alive.current = false; stop.current?.abort(); downloading.current?.abort(); };
+    return () => { alive.current = false; stop.current?.abort(); downloading.current?.abort(); checking.current?.abort(); };
   }, []);
 
-  const taskFile = (item: RowData) => localFile(
+  const taskFile = useCallback((item: RowData) => localFile(
     ['tasks', org, id, item.state, String(item.sub?.version || ''), item.sub?.sha || ''],
     item.zip || `${item.pkg}.zip`, true,
-  );
+  ), [org, id]);
   const load = useCallback(async () => {
     try {
       const found = await findRow(org, id, tab);
@@ -86,9 +74,9 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
     } catch (e) {
       if (alive.current) setError(errorText(e, t.network, t.error));
     }
-  }, [org, id, tab]);
-  useEffect(() => {
-    load();
+  }, [org, id, tab, taskFile]);
+  const openTask = useEffectEvent(() => {
+    void load();
     try {
       const upload = lookup(taskRef, 'upload');
       if (upload) {
@@ -101,7 +89,8 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
       }
       if (lookup(taskRef, 'download')) say({ kind: 'warn', text: t.pendingZip });
     } catch { say({ kind: 'bad', text: t.storageError }); }
-  }, []);
+  });
+  useEffect(() => { openTask(); }, []);
 
   const base = `/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(id)}`;
   const say = (m: Msg | null) => { if (alive.current) setMsg(m); };
@@ -166,9 +155,12 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
       const entry = task ? startDownload(taskRef, name) : null;
       lease = await beginTransfer(ctrl, false, task);
       checkSession(session);
+      let lastPercent = 0;
       const f = await download(`${base}/${path}`, target, (p) => {
         if (!alive.current) return;
         const pct = Math.floor(p * 100);
+        if (lastPercent === pct) return;
+        lastPercent = pct;
         lease?.progress(pct);
         setDl({ name, pct });
       }, ctrl.signal, expected);
@@ -182,7 +174,7 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
       checkSession(session);
       if (task) load();
       await share(f, name);
-    } catch (e: any) {
+    } catch (e) {
       if (ctrl.signal.aborted) { if (task) say({ kind: 'warn', text: t.pendingZip }); return; }
       reportFailure('download', e, session);
       say({ kind: 'bad', text: e instanceof Error && e.message && !(e instanceof ApiError) ? e.message : errorText(e, t.network, w('page.org-work.downloadFailedTryAgain')) });
@@ -194,7 +186,9 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
   }
 
   async function choose() {
-    const res = await DocumentPicker.getDocumentAsync({ type: ['application/zip', 'application/x-zip-compressed', 'application/octet-stream', '*/*'], copyToCacheDirectory: true });
+    const res = await DocumentPicker.getDocumentAsync({ type: ['application/zip', 'application/x-zip-compressed', 'application/octet-stream', '*/*'], copyToCacheDirectory: true }).catch(() => null);
+    if (!alive.current) return;
+    if (!res) { setUpMsg({ kind: 'bad', text: t.storageError }); return; }
     const a = res.canceled ? null : res.assets[0];
     if (!a) return;
     if (!/\.zip$/i.test(a.name)) { setUpMsg({ kind: 'bad', text: w('workbench.QuickUpload.notAZipFile', { name: a.name }) }); return; }
@@ -266,22 +260,16 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
     }
   }
 
-  const checking = useRef(false);
   async function checkResult(entry: Transfer, initial?: { state: string; ok?: boolean; text?: string }) {
     if (!entry.checking || checking.current) return;
-    checking.current = true;
+    const ctrl = new AbortController();
+    checking.current = ctrl;
     const session = sessionId();
     setUp({ pct: 100 });
     setUpMsg({ kind: 'ok', text: w('workbench.QuickUpload.receivedChecking') });
     try {
-      let result = initial || await uploadState(org, id, entry.checking);
-      for (let i = 0; i < 120 && (result.state === 'checking' || result.state === 'queued'); i++) {
-        await new Promise(res => setTimeout(res, 5000));
-        if (!alive.current) return;
-        checkSession(session);
-        result = await uploadState(org, id, entry.checking);
-      }
-      if (!alive.current) return;
+      const result = await pollReceipt(org, id, entry.checking, ctrl.signal, initial);
+      if (!alive.current || ctrl.signal.aborted) return;
       checkSession(session);
       if (result.state === 'receiving') {
         const pending = { ...entry, checking: undefined };
@@ -305,10 +293,11 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
       }
       load();
     } catch (e) {
+      if (ctrl.signal.aborted) return;
       reportFailure('receipt', e, session);
       if (alive.current) setUpMsg({ kind: 'warn', text: errorText(e, t.network, t.error) });
     } finally {
-      checking.current = false;
+      checking.current = null;
       if (alive.current) setUp(null);
     }
   }
@@ -318,6 +307,7 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
     return error ? <Empty title={error} action={t.retry} onAction={load} /> : <Empty busy />;
   }
   const r = row;
+  const submission = r.sub;
   const open = r.state === 'todo' || r.state === 'fix';
   const canUpload = r.state !== 'approved' && r.state !== 'final' && !r.trialOf;
   const take = r.claim === 'none';
@@ -341,10 +331,10 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
 
   // the ⋯ menu of the row
   const menu: MenuItem[] = [];
-  if (r.sub?.mine && r.state === 'fix') menu.push({ text: w('workbench.Row.myLastUpload'), onPress: () => fetchFile('result', r.sub!.name, false) });
-  if (r.sub?.comparison && r.state !== 'fix') {
+  if (submission?.mine && r.state === 'fix') menu.push({ text: w('workbench.Row.myLastUpload'), onPress: () => fetchFile('result', submission.name, false) });
+  if (submission?.comparison && r.state !== 'fix') {
     menu.push({ text: 'comparison.mp4', onPress: () => fetchFile('comparison', `${r.code || r.id}-comparison.mp4`, false) });
-    if (r.sub.mine) menu.push({ text: '.sha256', onPress: () => fetchFile('sha256', `${r.sub!.name}.sha256`, false) });
+    if (submission.mine) menu.push({ text: '.sha256', onPress: () => fetchFile('sha256', `${submission.name}.sha256`, false) });
   }
   if (canRelease && r.state !== 'todo') menu.push({ text: w('workbench.Row.release'), onPress: () => ask(releaseFixText(r), w('workbench.Row.release'), false, () => form('release', `${base}/claim`, { action: 'release' })) });
 
@@ -416,7 +406,7 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
             {take && <Text style={st.small}>{w('workbench.Row.downloadingMakesYouResponsibleFor')}</Text>}
           </>
         )}
-        {r.sub?.mine && r.state !== 'fix' && <Button kind="ghost" title={w('workbench.Row.deliverable')} disabled={!!dl} onPress={() => fetchFile('result', r.sub!.name, false)} />}
+        {submission?.mine && r.state !== 'fix' && <Button kind="ghost" title={w('workbench.Row.deliverable')} disabled={!!dl} onPress={() => fetchFile('result', submission.name, false)} />}
         {canRelease && r.state === 'todo' && (
           <Button kind="ghost" title={w('workbench.Row.release')} busy={busy === 'release'} onPress={() => ask(releaseText(r), w('workbench.Row.release'), false, () => form('release', `${base}/claim`, { action: 'release' }))} />
         )}

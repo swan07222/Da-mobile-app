@@ -31,6 +31,15 @@ export type Route =
   | { name: 'Task'; params: Stack['Task'] }
   | { name: 'Brief'; params: Stack['Brief'] };
 
+function routeId(value: string) {
+  try {
+    const id = decodeURIComponent(value);
+    return id && id !== '.' && id !== '..' && !/[\\/]/.test(id) && !/\p{Cc}/u.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 const WORK_TABS: Record<string, WorkTab> = { '': 'todo', fix: 'fix', review: 'review', approved: 'approved', final: 'final' };
 
 /** The app's own screen for a page of the platform ("/briefs/b-1", "/g/work/fix#task-t1", "/chat/…"), or null */
@@ -40,7 +49,10 @@ export function screenFor(rawPath: string): Route | null {
   const [beforeHash, hash = ''] = p.split('#');
   const path = beforeHash.split('?')[0].replace(/\/+$/, '');
   let m = /^\/briefs\/([^/]+)$/.exec(path);
-  if (m) return { name: 'Brief', params: { id: decodeURIComponent(m[1]), title: t.briefsTab } };
+  if (m) {
+    const id = routeId(m[1]);
+    return id ? { name: 'Brief', params: { id, title: t.briefsTab } } : null;
+  }
   if (path === '/briefs') return { name: 'Home', params: { tab: 'briefs' } };
   if (path === '/notices') return { name: 'Home', params: { tab: 'notices' } };
   if (path === '/chat' || path.startsWith('/chat/')) return { name: 'Home', params: { tab: 'chats' } };
@@ -48,7 +60,10 @@ export function screenFor(rawPath: string): Route | null {
   if (m) {
     const tab = WORK_TABS[m[2] || ''];
     const task = /^task-(.+)$/.exec(hash);
-    if (task) return { name: 'Task', params: { org: m[1], id: decodeURIComponent(task[1]), tab, title: t.tasks } };
+    if (task) {
+      const id = routeId(task[1]);
+      return id ? { name: 'Task', params: { org: m[1], id, tab, title: t.tasks } } : null;
+    }
     return { name: 'Home', params: { tab: 'tasks', work: tab, org: m[1] } };
   }
   m = /^\/work\/shot\/([^/]+)$/.exec(path);
@@ -59,13 +74,12 @@ export function screenFor(rawPath: string): Route | null {
 /** The screen for a notification's data, or null if it names nothing the app knows */
 export function routeFor(data: Record<string, string> | null | undefined): Route | null {
   if (!data) return null;
-  if ((data.kind === 'chat' || data.kind === 'call') && data.conversation) {
+  if ((data.kind === 'chat' || data.kind === 'call') && typeof data.conversation === 'string' &&
+      routeId(data.conversation) === data.conversation && !/[?#%\s]/.test(data.conversation)) {
     return { name: 'Chat', params: { id: String(data.conversation), title: data.kind === 'call' ? t.callTitle : t.chats }, call: data.kind === 'call' };
   }
   if (data.kind === 'notice') return { name: 'Home', params: { tab: 'notices' } };
-  if (data.kind === 'web') {
-    try { return screenFor(data.path); } catch { return null; }
-  }
+  if (data.kind === 'web') return screenFor(data.path);
   return null;
 }
 
@@ -92,4 +106,9 @@ export function screensReady() {
   const d = waiting;
   waiting = null;
   if (d) openNotification(d);
+}
+
+// A tap queued while navigation is mounting belongs only to the outgoing session.
+export function clearWaitingNotification() {
+  waiting = null;
 }

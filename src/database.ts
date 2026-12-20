@@ -1,6 +1,6 @@
 // SQLite holds device preferences and unfinished transfer receipts only.
 // Business data, roles, message bodies and credentials never go into these tables.
-import { openDatabaseSync, SQLiteDatabase } from 'expo-sqlite';
+import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
 import { z } from 'zod';
 import { accountId } from './api';
 import { currentSite } from './config';
@@ -12,7 +12,8 @@ function db() {
   const sql = openDatabaseSync('model3d-device.db');
   try {
     sql.execSync('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 2500;');
-    const version = sql.getFirstSync<{ user_version: number }>('PRAGMA user_version')!.user_version;
+    const version = sql.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version;
+    if (version === undefined) throw new Error('Cannot read device database version');
     if (version > 1) throw new Error('Unsupported device database version');
     if (version === 0) sql.withTransactionSync(() => sql.execSync(`
       CREATE TABLE preferences(scope TEXT NOT NULL, name TEXT NOT NULL, value TEXT NOT NULL,

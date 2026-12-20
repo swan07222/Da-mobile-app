@@ -1,8 +1,9 @@
+import { allowNotifications } from './platform/notifications';
 // One install per device. Only the signed-in account can enable push for this session.
 import * as Crypto from 'expo-crypto';
 import * as Device from 'expo-device';
 import * as SecureStore from 'expo-secure-store';
-import { AppState, PermissionsAndroid, Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { preference, savePreference } from './database';
 import { openNotification } from './notify';
@@ -56,10 +57,7 @@ export async function setPushEnabled(enabled: boolean) {
   const update = change;
   if (!pushAvailable || !update) throw new Error('Notifications unavailable');
   const session = sessionId();
-  if (enabled && Platform.OS === 'android' && Number(Platform.Version) >= 33) {
-    const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
-    if (permission !== PermissionsAndroid.RESULTS.GRANTED) return false;
-  }
+  if (enabled && !(await allowNotifications())) return false;
   checkSession(session);
   if (update !== change) throw new Error('Session changed');
   await update(enabled);

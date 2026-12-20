@@ -1,27 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AppState, Pressable, Text } from 'react-native';
-import { nextReminder, Reminder } from '../deadlines';
+import { nextReminder, type Reminder } from '../deadlines';
 import { t, w } from '../i18n';
 import * as live from '../live';
 import type { WorkPlace } from '../shared';
 import { c, type } from '../theme';
-import { fmtTimeBj, leftText, loadWork, Mine, useNow } from '../work';
+import { fmtTimeBj, leftText, useNow } from '../work';
 
-import { z } from 'zod';
-import { api, ApiError } from '../api';
+import { deadline, type Mine } from '../tasks/workbench';
 
-const time = z.number().nullable();
-const clocksResponse = z.object({ mine: z.object({
-  open: z.number(), max: z.number(), fixes: z.number(), halfPayAt: time, releaseAt: time, fixAt: time,
-}).nullable() });
-async function deadline(org: string) {
-  try {
-    return clocksResponse.parse(await api('/' + encodeURIComponent(org) + '/work/api/v1/deadlines')).mine;
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return (await loadWork(org, 'todo')).mine;
-    throw error;
-  }
-}
 export default function DeadlineReminder({ groups, open }: { groups: WorkPlace[]; open: (r: Reminder) => void }) {
   const ids = JSON.stringify(groups.map(g => g.org));
   const [clocks, setClocks] = useState<Record<string, Mine | null>>({});

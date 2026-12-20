@@ -10,21 +10,21 @@ import * as Clipboard from 'expo-clipboard';
 import * as Crypto from 'expo-crypto';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, FlatList, Image, Keyboard, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, ApiError, authHeaders, errorText, post } from '../api';
 import { currentSite } from '../config';
-import { download, localFile, share } from '../files';
+import { appendFile, download, localFile, share } from '../files';
 import { clock, dayKey, dayLabel, fmtBytes } from '../format';
 import { lang, t, w } from '../i18n';
 import * as live from '../live';
-import { screenFor, go } from '../notify';
+import { safePath, screenFor, go } from '../notify';
 import { c, fs, r, type } from '../theme';
-import { Avatar, Button, Empty, KeyboardScreen, menu, MenuItem } from '../ui';
+import { Avatar, Button, Empty, KeyboardScreen, menu, type MenuItem } from '../ui';
 import { ForwardPicker, Forwarded, ReactBar, Reactions, Recorder, ReplyQuote, replyIcon, replyLine, Voice, type Reaction, type Reply } from '../chatParts';
 import { GroupInfo, type GroupConv } from './GroupInfo';
-import { systemLabel } from './Lists';
+import { systemLabel } from '../chat/directory';
 import { catchUp, mergeMessages, parsePage } from '../chatSync';
 import { Icon } from '../icons';
 
@@ -62,7 +62,7 @@ function useKeyboardOpen() {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const subs = [Keyboard.addListener('keyboardDidShow', () => setOpen(true)), Keyboard.addListener('keyboardDidHide', () => setOpen(false))];
-    return () => subs.forEach((x) => x.remove());
+    return () => subs.forEach(x => { x.remove(); });
   }, []);
   return open;
 }
@@ -163,10 +163,10 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
       if (e instanceof ApiError && (e.status === 404 || e.status === 403)) setGone(w('chat.store.thisConversationIsGoneOr'));
       setState((state) => state === 'loading' ? 'failed' : state);
     } finally { if (!history) s.busy = false; }
-  }, [id, acknowledge]);
+  }, [id, acknowledge, merge]);
   const refresh = useCallback(async (seq: number) => {
     try { const d = await api<{ message: Msg }>(`/chat/api/c/${id}/messages/${seq}`); merge([d.message]); } catch { /* the next load shows it */ }
-  }, [id]);
+  }, [id, merge]);
   const loadNew = useCallback(() => load('new'), [load]);
   // Reconcile older edits and recalls after a connection gap.
   const reloadAll = useCallback(() => load(''), [load]);
@@ -177,10 +177,10 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
     load();
     api<{ replies: string[] }>('/chat/api/quick-replies').then((d) => setReplies(d.replies || []), () => {});
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const offChat = live.on('chat', (d: any) => {
-      if (d && d.id && d.id !== id) return;
+    const offChat = live.on('chat', d => {
+      if (d?.id && d.id !== id) return;
       // one message changed (edited, recalled, a reaction): that one again
-      if (d && d.change && d.seq) { refresh(Number(d.seq)); return; }
+      if (d?.change && Number.isSafeInteger(Number(d.seq)) && Number(d.seq) > 0) { refresh(Number(d.seq)); return; }
       clearTimeout(timer);
       // The incremental response includes peerRead even when there are no messages.
       timer = setTimeout(loadNew, 200);
@@ -204,7 +204,7 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
         </Pressable>
       ),
     });
-  }, [group?.title, group?.members.length, navigation]);
+  }, [group, navigation]);
 
   async function send(p: Pending) {
     setPending((old) => [...old.filter((x) => x.cid !== p.cid), { ...p, failed: false }]);
@@ -212,7 +212,7 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
       let body: FormData | string;
       if (p.upload) {
         const f = new FormData();
-        f.append('file', { uri: p.upload.uri, name: p.upload.name, type: p.upload.type } as any);
+        appendFile(f, 'file', { uri: p.upload.uri, name: p.upload.name, type: p.upload.type });
         f.append('cid', p.cid);
         if (p.reply) f.append('replyTo', String(p.reply.seq));
         if (p.voice) f.append('voice', String(p.voice));
@@ -266,7 +266,10 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
     const i = rows.findIndex((x) => x.kind === 'msg' && x.m?.seq === seq);
     if (i >= 0) list.current?.scrollToIndex({ index: i, viewPosition: 0.5, animated: true });
   }
-  async function attach(kind: 'photo' | 'file') {
+  function attach(kind: 'photo' | 'file') {
+    pickAttachment(kind).catch(() => { if (visible.current) Alert.alert(t.error); });
+  }
+  async function pickAttachment(kind: 'photo' | 'file') {
     let pick: Pending['upload'] | null = null;
     if (kind === 'photo') {
       // iPhone photos are HEIC, which browsers (and the website's chat) cannot show: asked for as JPEG
@@ -283,7 +286,7 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
       const a = res.canceled ? null : res.assets[0];
       if (a) pick = { uri: a.uri, name: a.name, type: a.mimeType || 'application/octet-stream', size: a.size || 0 };
     }
-    if (!pick) return;
+    if (!pick || !visible.current) return;
     if (pick.size > 50 * 1024 * 1024) { Alert.alert(w('chat.store.fileIsTooLarge', { name: pick.name })); return; }
     send(draft({ upload: pick, ...(replying ? { reply: replying } : {}) }));
     setReplying(null);
@@ -304,14 +307,23 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
       setTr((v) => ({ ...v, [m.seq]: t.translateFail }));
     }
   }
+  const downloads = useRef(new Set<AbortController>());
+  useEffect(() => {
+    const active = downloads.current;
+    return () => { for (const ctrl of active) ctrl.abort(); };
+  }, []);
   async function openFile(m: Msg) {
+    if (!m.file) return;
+    const ctrl = new AbortController();
+    downloads.current.add(ctrl);
     try {
-      const target = localFile(['chat', id, String(m.seq)], `${m.seq}-${m.file!.name}`);
-      const f = await download(`/chat/files/${id}/${m.seq}`, target);
-      await share(f, m.file!.name);
+      const target = localFile(['chat', id, String(m.seq)], `${m.seq}-${m.file.name}`);
+      const f = await download(`/chat/files/${id}/${m.seq}`, target, undefined, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      await share(f, m.file.name);
     } catch {
-      Alert.alert(t.network);
-    }
+      if (!ctrl.signal.aborted) Alert.alert(t.network);
+    } finally { downloads.current.delete(ctrl); }
   }
   function recall(m: Msg) {
     Alert.alert(w('chat.Messages.recallQ'), '', [
@@ -371,6 +383,7 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
   if (state === 'loading') return <Empty busy />;
   if (state === 'failed' && !msgs.length) return <Empty title={gone || t.network} action={gone ? undefined : t.retry} onAction={() => { setState('loading'); load(); }} />;
 
+  const replySymbol = replying && replyIcon(replying);
   const left = MAX - text.length;
   return (
     <KeyboardScreen style={{ backgroundColor: c.bg }} offset={headerHeight}>
@@ -394,7 +407,8 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
           if (item.kind === 'day') return <View style={st.day}><Text style={st.dayText}>{item.label}</Text></View>;
           if (item.kind === 'sys') {
             const s = item.m.system;
-            const target = s?.url ? screenFor(s.url) : null;
+            const path = safePath(s?.url);
+            const target = screenFor(path);
             return (
               <View style={st.system}>
                 <Text style={st.sysTitle}>{systemLabel(s?.kind || '')}</Text>
@@ -402,8 +416,8 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
                 {!!s?.note && <Text style={st.sysNote}>{s.note}</Text>}
                 <View style={st.sysFoot}>
                   <Text style={st.meta}>{clock(item.m.at)}</Text>
-                  {!!s?.url && (
-                    <Pressable onPress={() => (target ? go(target) : Linking.openURL(currentSite() + s.url))}>
+                  {!!path && (
+                    <Pressable onPress={() => (target ? go(target) : Linking.openURL(currentSite() + path).catch(() => Alert.alert(t.error)))}>
                       <Text style={st.sysLink}>{w('chat.Messages.openProject')} ↗</Text>
                     </Pressable>
                   )}
@@ -414,7 +428,8 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
           const { m, p } = item;
           const mine = item.from === me;
           const canChange = Boolean(m && mine && m.changeUntil && Date.parse(m.changeUntil) > now && !m.recalled);
-          const read = Boolean(m) && mine && peerRead >= m!.seq;
+          const read = !!m && mine && peerRead >= m.seq;
+          const reply = m?.reply || p?.reply;
           return (
             <View>
               {item.head && (
@@ -435,7 +450,7 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
                     onPress={() => (p?.failed ? unsent(p) : m?.file && !m.voice && !m.file.expired && !m.fileExpired ? openFile(m) : null)}
                     style={[st.bubble, mine && st.mine, m?.file?.image && !m.file.expired && !m.text && !m.reply && !m.forwarded && st.photoBubble]}>
                     {!!m?.forwarded && <Forwarded name={m.forwarded.fromName} mine={mine} />}
-                    {!!(m?.reply || p?.reply) && <ReplyQuote q={(m?.reply || p?.reply)!} mine={mine} onPress={() => jump((m?.reply || p?.reply)!.seq)} />}
+                    {reply && <ReplyQuote q={reply} mine={mine} onPress={() => jump(reply.seq)} />}
                     <Body m={m} p={p} mine={mine} conv={id} />
                     {(m?.editedAt || mine) && (
                       <Text style={[st.meta, { textAlign: mine ? 'right' : 'left', marginTop: 2 }, mine && { color: c.work }]}>
@@ -458,7 +473,7 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
           <View style={{ flex: 1 }}>
             <Text style={st.replyTo} numberOfLines={1}>{w('chat.Messages.replyingTo', { name: replying.fromName })}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              {replyIcon(replying) && <Icon name={replyIcon(replying)!} size={13} color={c.muted} />}
+              {replySymbol && <Icon name={replySymbol} size={13} color={c.muted} />}
               <Text style={st.replyText} numberOfLines={1}>{replyLine(replying)}</Text>
             </View>
           </View>
@@ -508,7 +523,7 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
 /** What a bubble holds: a photo, a file card, the words */
 function Body({ m, p, mine, conv }: { m?: Msg; p?: Pending; mine: boolean; conv: string }) {
   const fg = mine ? { color: c.onInk } : null;
-  const text = m ? m.text : p!.text;
+  const text = m?.text ?? p?.text ?? '';
   const file = m?.file;
   const expired = Boolean(file && (file.expired || m?.fileExpired));
   return (
@@ -533,8 +548,8 @@ function Body({ m, p, mine, conv }: { m?: Msg; p?: Pending; mine: boolean; conv:
         </View>
       )}
       {file && !expired && m?.voice && <Voice conv={conv} seq={m.seq} ms={m.voice.ms} mine={mine} />}
-      {file && !expired && file.image && (
-        <Image source={{ uri: `${currentSite()}/chat/files/${conv}/${m!.seq}`, headers: authHeaders() }} style={st.image} resizeMode="cover" accessibilityLabel={file.name} />
+      {m && file && !expired && file.image && (
+        <Image source={{ uri: `${currentSite()}/chat/files/${conv}/${m.seq}`, headers: authHeaders() }} style={st.image} resizeMode="cover" accessibilityLabel={file.name} />
       )}
       {file && !expired && !file.image && !m?.voice && (
         <View style={[st.file, mine && { borderColor: c.muted }]}>

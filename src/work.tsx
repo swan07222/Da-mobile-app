@@ -1,55 +1,22 @@
 // The workbench row as the website draws it (website areas/workbench/Row.tsx, WorkPanels.tsx, parts.tsx): its status chip and
 // tags, who is responsible, the due date, length and pay, why the pay is halved, the one main deadline, the next step, the
 // reviewer's note, and the words for the confirms. The data is the website's own page props (backend/src/app/pages/_work.js).
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import { authHeaders, page } from './api';
+import { authHeaders } from './api';
 import { currentSite } from './config';
 import { dayOf, fmtBytes, fmtClock, fmtCnyMinor, fmtDur, fmtTime } from './format';
 import { w } from './i18n';
-import { WorkTab } from './notify';
+import type { RowData, NotePart } from './tasks/workbench';
+export { loadWork, TAB_ORDER, tabPath } from './tasks/workbench';
+export type { RowData, NotePart, Mark, Mine, WorkPage, WorkTabItem } from './tasks/workbench';
 import { c, fs, r as radius, type } from './theme';
 import { Pill, Tag } from './ui';
 import { Icon } from './icons';
 
-export type NotePart = { text: string; sec?: number; t?: number };
-export type Mark = { id: string; t: number; note: string };
-export type RowData = {
-  id: string; code: string; name: string; file: string; size: number; project: string; projectId: string; folder: string;
-  productionId: string; production: string; clientId: string; client: string;
-  state: WorkTab; final?: boolean; phase: string; test: boolean; sample?: boolean; trialOf?: string; repair: boolean;
-  next: { kind: string; text: string; movesAt?: number | null } | null;
-  claim: 'none' | 'mine' | 'other'; claimName: string; claimAt: string; takenAt: number; takenBy: string;
-  video: boolean; thumb: boolean; durationSec: number; payMinor: number | null; halfPay: boolean;
-  fees?: { count: number; base: number; fee: number; pay: number } | null;
-  halfReasons?: { kind: 'late' | 'returned' | 'notAttempt'; at: number | null; n: number; by: string }[];
-  fullPayHours?: number | null; refused?: { at: string; text: string } | null; clockWaits?: number | null; abandonFeeMinor?: number;
-  timeMs: number; day: string; dayLabel: string; dueMs: number; pkg: string; zip: string; late: boolean;
-  claimDue: { halfPayAt: number; releaseAt: number | null } | null; fixDue?: number | null; releaseFeeMinor?: number;
-  sub: { name: string; at: string; by: string; sha: string; version: string; size: number; team: boolean; comparison: boolean; mine: boolean; own?: boolean } | null;
-  review: { team: boolean; by: string; at: string; reasons: string; note: NotePart[]; marks: Mark[]; upheld: { at: string; note: NotePart[] } | null } | null;
-  canAppeal: boolean; canAbandon: boolean; canFinalAbandon: boolean; compare: string; rejected: string;
-  withdraw?: 'ok' | 'locked' | ''; withdrawId?: string;
-};
-export type Mine = { open: number; max: number; fixes: number; releaseAt: number | null; halfPayAt: number | null; fixAt: number | null };
-export type WorkTabItem = { key: WorkTab; href: string; label: string; n: number };
-export type WorkPage = {
-  org: { id: string; name: string }; tab: WorkTab; tabs: WorkTabItem[];
-  summary: { approved: number; total: number; review: number; totalSec: number; nextDue: string; hasTest: boolean };
-  rows: RowData[]; paged: { page: number; pages: number; total: number }; q?: string;
-  member: boolean; manyMembers: boolean; mine: Mine | null; message: string; errorMsg: string;
-  uploaded: { code: string; team: boolean } | null; qUnread: number;
-};
-
-export const TAB_ORDER: WorkTab[] = ['todo', 'fix', 'review', 'approved', 'final'];
-export const tabPath = (org: string, tab: WorkTab) => `/${encodeURIComponent(org)}/work${tab === 'todo' ? '' : `/${tab}`}`;
 /** The tab names the site's workbench uses */
 export const tabName = (k: string) => ({ todo: w('common.toDo'), fix: w('common.needsFix'), review: w('common.inReview'), approved: w('common.approved2'), final: w('common.clientApproved') } as Record<string, string>)[k] || k;
-
-/** One tab of the workbench page, as data (extra: ?page= / ?q= / ?find=) */
-export async function loadWork(org: string, tab: WorkTab, extra = ''): Promise<WorkPage> {
-  return (await page<WorkPage>(tabPath(org, tab) + extra)).props;
-}
 
 const HOUR = 3600e3;
 const DAY = 24 * HOUR;
@@ -62,7 +29,7 @@ export function useNow(every = 30000) {
 }
 
 export const memberOf = (r: RowData) => r.claimName || w('workbench.Row.notTakenYet');
-export const isOverdue = (r: RowData, now: number) => r.claim === 'mine' && r.state === 'todo' && !r.test && Boolean(r.claimDue) && now >= r.claimDue!.halfPayAt;
+export const isOverdue = (r: RowData, now: number) => r.claim === 'mine' && r.state === 'todo' && !r.test && r.claimDue != null && now >= r.claimDue.halfPayAt;
 
 /** "2 h 5 min"; never below one minute */
 export function leftText(ms: number) {
@@ -190,7 +157,7 @@ export function NextStep({ r, now }: { r: RowData; now: number }) {
   } else if (r.state === 'review' && r.sub) {
     const h = Math.max(0, Math.floor((now - Date.parse(r.sub.at)) / HOUR));
     body = r.sub.team
-      ? <><Text style={type(700)}>{r.next ? r.next.text : w('workbench.Row.waitingForYourTeam')}</Text> · {r.next?.movesAt && r.next.movesAt > now ? w('workbench.Row.movesToSiteReviewIn', { left: leftText(r.next.movesAt - now) }) : w('workbench.Row.thenTheSiteReviewsIt')}</>
+      ? <Text><Text style={type(700)}>{r.next ? r.next.text : w('workbench.Row.waitingForYourTeam')}</Text>{' · '}{r.next?.movesAt && r.next.movesAt > now ? w('workbench.Row.movesToSiteReviewIn', { left: leftText(r.next.movesAt - now) }) : w('workbench.Row.thenTheSiteReviewsIt')}</Text>
       : <>{r.next && <Text style={type(700)}>{r.next.text} · </Text>}{h < 1 ? w('workbench.Row.uploadedJustNowWaitingFor') : h < 24 ? w('workbench.Row.waitingForTheReviewerFor', { n: h }) : w('workbench.Row.waitingForTheReviewerFor2', { n: Math.floor(h / 24) })}</>;
   }
   if (!body) return null;

@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Account, checkSession, errorText, me, page, request, sessionId } from '../api';
+import { type Account, checkSession, errorText, me, page, request, sessionId } from '../api';
 import { t } from '../i18n';
 import { c, type } from '../theme';
 import { Button, Flash, Field, KeyboardScreen } from '../ui';
@@ -55,7 +55,8 @@ export default function Password({ account, done, signOut }: {
     } catch (e) { setError(errorText(e, t.network, t.error)); }
     finally { setBusy(false); }
   }
-  useEffect(() => { run(false); }, []);
+  const checkPassword = useEffectEvent(() => run(false));
+  useEffect(() => { void checkPassword(); }, []);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>

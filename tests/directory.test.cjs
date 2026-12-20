@@ -1,0 +1,47 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const service = require('./service.cjs');
+const { conversationSections, suggestions } = service('chat/directory', { '../i18n': { w: key => key } });
+
+const staff = { key: 'staff', kind: 'staff' };
+const team = { key: 'studio', kind: 'team', lead: true };
+const client = { key: 'buyer', kind: 'client' };
+const people = [
+  { id: 'a', groups: [staff] },
+  { id: 'b', groups: [staff, team, client] },
+  { id: 'c', groups: [client] },
+  { id: 'd', groups: [team] },
+  { id: 'e', groups: [staff] },
+];
+const directory = { people, ownTeam: 'studio' };
+const byId = new Map(people.map(p => [p.id, p]));
+const listed = people.map(p => ({ id: p.id, title: 'Chat ' + p.id, members: [{ id: 'me' }, p] }));
+listed.push({ id: 'group', type: 'group', title: 'Group', members: people });
+
+test('chat sections follow pin order, team priority, group and directory fallback rules', () => {
+  const run = (data, query = '') =>
+    conversationSections(listed, data, byId, 'me', ['e', 'a', 'e'], query).map(section => [
+      section.key,
+      section.data.map(item => item.id),
+    ]);
+  assert.deepEqual(run(directory), [
+    ['pinned', ['e', 'a']],
+    ['team', ['b', 'd']],
+    ['clients', ['c']],
+    ['others', ['group']],
+  ]);
+  assert.deepEqual(run(null), [
+    ['pinned', ['e', 'a']],
+    ['direct', ['b', 'c', 'd', 'group']],
+  ]);
+  assert.deepEqual(run(directory, 'chat b'), [['team', ['b']]]);
+  assert.deepEqual(run(directory, 'missing'), []);
+});
+
+test('suggestions take unique leads before staff, preserving directory order', () => {
+  assert.deepEqual(
+    suggestions(directory).map(p => p.id),
+    ['b', 'd', 'a'],
+  );
+  assert.deepEqual(suggestions({ people: [people[2]], ownTeam: 'other' }), []);
+});

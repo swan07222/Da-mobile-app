@@ -1,4 +1,5 @@
-import { AppRegistry, AppState, DeviceEventEmitter, NativeModules, PermissionsAndroid, Platform } from 'react-native';
+import { allowNotifications } from './platform/notifications';
+import { AppRegistry, AppState, DeviceEventEmitter, NativeModules, Platform } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { lang } from './i18n';
 
@@ -44,8 +45,7 @@ export async function beginTransfer(ctrl: AbortController, upload: boolean, reco
   try {
     if (!asked && Number(Platform.Version) >= 33) {
       asked = true;
-      const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
-      if (!await PermissionsAndroid.check(permission)) await PermissionsAndroid.request(permission);
+      await allowNotifications();
     }
     if (ctrl.signal.aborted) throw new Error('Cancelled');
     await native.begin(ticket, upload, lang === 'zh', recoverable);

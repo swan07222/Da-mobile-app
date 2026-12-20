@@ -1,4 +1,4 @@
-import type { Mine } from './work';
+import type { Mine } from './tasks/workbench';
 
 export type Reminder = { org: string; kind: 'halfPayAt' | 'releaseAt' | 'fixAt'; at: number };
 

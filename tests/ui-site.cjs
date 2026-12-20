@@ -63,6 +63,6 @@ const server = http.createServer((req,res) => {
 });
 const sockets = new WebSocket.Server({ server, path: '/live/ws' });
 server.listen(18574, '127.0.0.1', () => console.log('Synthetic local UI fixture ready'));
-const close = () => { sockets.clients.forEach(s => s.terminate()); server.close(); };
+const close = () => { sockets.clients.forEach(s => { s.terminate(); }); server.close(); };
 process.stdin.once('data', close);
 setTimeout(close, 15 * 60 * 1000).unref();

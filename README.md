@@ -65,18 +65,65 @@ What is done for each of them (in the code, so later builds keep it):
 
 ## Develop
 
-```
-npm install
-npm run typecheck                # TypeScript
-npm test                         # mocked service tests and certificate check, Node 22+
-npx expo run:android             # needs JDK 17 and the Android SDK; a phone with USB debugging, or an emulator
+Use Node 24 and npm, as in CI. Android development requires JDK 17, the Android SDK and a device or emulator. iOS native builds require macOS and Xcode. Use a development build because Expo Go lacks the native modules.
+
+```sh
+npm ci
+npm run lint
+npm run format:check
+npm run typecheck
+npm test
+npm run android
 ```
 
-Expo Go cannot run it (native modules); use a development build (`npx expo run:android`).
+Use `npm start` to restart Metro for an installed development build. Run `npm run ios` on macOS. For a production bundle check, run `npx expo export --platform all --max-workers 2 --output-dir .expo/export-check`. Keep the output separate from signed APKs in `dist/`.
+
+### Configuration
+
+The default build uses `expo.extra.siteUrl` in `app.json`. Set it to an empty string for user-entered addresses. Newly saved refresh tokens are bound to the site in SecureStore. Legacy tokens get a site marker after the first successful renewal.
+
+No environment file is required for a non-push build. See [the example](.env.example) for optional settings.
+
+| Variable | Where to set it | Purpose |
+| --- | --- | --- |
+| `MODEL3D_JPUSH_APP_KEY` | .env.local or build environment | Enable native push before prebuild. Leave empty to omit the SDK. |
+| `MODEL3D_JPUSH_PRODUCTION` | Expo environment | Set to 0 for the APNs sandbox. Defaults to production. |
+| `MODEL3D_ANDROID_SIGNING` | Gradle environment | Absolute path to private signing properties outside the project. |
+| `MODEL3D_CMAKE_DIR` | Gradle environment | Short, build-specific CMake staging path on Windows. |
+
+### Architecture and conventions
+
+```text
+index.ts                 Expo entry point
+App.tsx                  Startup, account state, update gate and navigation
+src/
+  screens/               Home, authentication, conversation, notice, work and brief screens
+  chat/                  Directory grouping, pin order, contact suggestions and labels
+  tasks/                 Workbench response types, task lookup and deadline requests
+  platform/              iOS action sheet and Android notification permission
+  api.ts, online.ts      Session, HTTP, connectivity and bounded read reuse
+  live.ts, badges.ts     WebSocket lifecycle and foreground unread counts
+  chatSync.ts            Message validation, catch-up and ordered merges
+  database.ts            SQLite preferences and transfer journal
+  files.ts, transfers.ts, upload.ts, background.ts
+                         Private files, recovery, resumable upload and service lifetime
+  ui.tsx, theme.ts, icons.tsx, work.tsx, chatParts.tsx
+                         Native components and styles
+assets/                  Branding, fonts and public root certificate
+plugins/                 Expo native configuration and Android transfer service
+scripts/                 Build checks, translation generation and alert rules
+tests/                   Node tests, local fixtures and synthetic benchmark
+.github/workflows/       Continuous integration
+```
+
+- Keep domain operations in TypeScript services. Pass typed results to screens. Use `api` for authenticated JSON, `page` for site pages and `postForm` for website forms. Check session identity across asynchronous work that touches local files or preferences.
+- Keep two-space indentation, single quotes and explicit types at API boundaries. Biome lints hand-written JS and TS. The formatter check covers the newly separated modules, screens and their tests. Run `npx biome format --write <file>` when editing those files.
+- Edit mobile translations in `src/i18n.ts`. Regenerate `src/site-words.ts` with `node scripts/site-words.mjs` when the sibling website's dictionaries change. Change generated native code through `plugins/` and prebuild in a fresh directory.
+- Run `npm run benchmark` to time grouping and suggestions for 5,000 synthetic contacts and 1,000 pins. It reports Node medians after warm-up. See **Checking a release** for the separate database and device tests.
 
 ## Internal beta 1.0.1
 
-Android build 7 keeps the public version at 1.0.1. Install `dist/model3d-1.0.1-build7.apk` directly over an earlier signed beta or publish it after deploying the matching backend. Signed builds 1–4 of 1.0.1 omit the build parameter. The new release endpoint treats these as build 4. Build 5 and later report the native versionCode. Always increase it and give each APK a unique filename.
+The current source targets Android build 8 of version 1.0.1. Build 7 is the previous non-push beta. Signed builds 1–4 of 1.0.1 omit the build parameter. The new release endpoint treats these as build 4. Build 5 and later report the native versionCode. Always increase it and give each APK a unique filename.
 
 - Deploy the website backend changes first. Chat advertises `boundedReads` and accepts `readThroughSeq`. The app withholds receipts on older servers. The small `/{org}/work/api/v1/deadlines` endpoint falls back to the workbench on HTTP 404.
 - The server owns accounts, permissions, tasks and chat. Startup verifies the current account online. TanStack Query shares concurrent reads in memory. Contacts and quick replies can be reused for up to 60 seconds within a session. Writes and connection changes invalidate those reads. The app never queues business actions for automatic replay.
@@ -162,6 +209,3 @@ Android may stop the process under battery restrictions. Test each supported pho
 - iPhone: needs a Mac and an Apple Developer account: `npx expo prebuild -p ios`, then build and sign in Xcode
   (or `eas build -p ios`) and send it to TestFlight. Server side, `app-release.js ios` can announce a required version.
 - Huawei HarmonyOS NEXT: a separate native app (ArkTS) if those phones must be supported.
-- A test APK is built (`dist/model3d-1.0.0-test.apk`, signed with the debug key: for testing only; a phone that has it must
-  uninstall it before installing a release-signed APK). A release-signed build was made 2026-12-18 and runs on the
-  emulator; not yet tried on a real phone.

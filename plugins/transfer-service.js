@@ -5,7 +5,8 @@ module.exports = function withTransfers(config) {
   const pkg = config.android.package;
   config = withAndroidManifest(config, mod => {
     const app = mod.modResults.manifest.application[0];
-    const services = app.service ||= [];
+    app.service ??= [];
+    const services = app.service;
     const name = pkg + '.TransferService';
     if (!services.some(s => s.$['android:name'] === name)) services.push({
       $: { 'android:name': name, 'android:exported': 'false', 'android:foregroundServiceType': 'dataSync',

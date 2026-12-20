@@ -13,6 +13,8 @@ expo-env.d.ts
 .kotlin/
 *.orig.*
 *.jks
+*.keystore
+signing.properties
 *.p8
 *.p12
 *.key
@@ -32,7 +34,10 @@ yarn-error.*
 !assets/certs/isrg-root-x1.pem
 
 # local env files
+.env
 .env*.local
+.env.*
+!.env.example
 
 # typescript
 *.tsbuildinfo
@@ -40,4 +45,3 @@ yarn-error.*
 # generated native folders
 /ios
 /android
-/dist

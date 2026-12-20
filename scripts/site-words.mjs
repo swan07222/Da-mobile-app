@@ -2,7 +2,7 @@
 // site says (zh and en). Run from Da-mobile-app after the website's locale files change:
 //   node scripts/site-words.mjs [path to website/frontend/app/src/locales]
 // Only reads the website; writes src/site-words.ts here.
-import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 

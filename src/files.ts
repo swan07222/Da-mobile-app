@@ -7,7 +7,10 @@ import { accountId, authHeaders, freshToken, sessionId, checkSession } from './a
 import { currentSite } from './config';
 
 /** A file name that is safe on the phone */
-export const safeName = (name: string) => (String(name || 'file').replace(/[\\/:*?"<>|%#\u0000-\u001f]/g, '_').slice(0, 150).replace(/^\.+$/, '_') || 'file');
+export function safeName(name: string) {
+  const cleaned = String(name || 'file').replace(/[\\/:*?"<>|%#]/g, '_');
+  return Array.from(cleaned, ch => ch.charCodeAt(0) < 32 ? '_' : ch).join('').slice(0, 150).replace(/^\.+$/, '_') || 'file';
+}
 
 // Encode each identifier separately, including separators and dot segments.
 const segment = (value: string) => 'v-' + value.replace(/[^a-zA-Z0-9-]/g, ch => '_' + ch.charCodeAt(0).toString(16) + '_');
@@ -20,8 +23,11 @@ export function localFile(folder: string[], name: string, keep = false): File {
 
 export function validateHeader(bytes: Uint8Array, zip: boolean) {
   const head = String.fromCharCode(...bytes).replace(/^\xef\xbb\xbf/, '');
+  // ZIP entries, empty archives and spanned archives each have a distinct four-byte signature.
+  const zipSignature = bytes[0] === 0x50 && bytes[1] === 0x4b &&
+    ((bytes[2] === 3 && bytes[3] === 4) || (bytes[2] === 5 && bytes[3] === 6) || (bytes[2] === 7 && bytes[3] === 8));
   if (!bytes.length || /^\s*(<!DOCTYPE|<html|\{\s*"ok"\s*:\s*false|Forbidden|404 Not Found)/i.test(head)
-      || (zip && !/^PK(?:\x03\x04|\x05\x06|\x07\x08)/.test(head))) {
+      || (zip && !zipSignature)) {
     throw new Error('Invalid download');
   }
 }
@@ -38,8 +44,10 @@ export async function matches(file: File, expected: ExpectedFile) {
  */
 export async function download(path: string, target: File, onProgress?: (p: number) => void, signal?: AbortSignal, expected: ExpectedFile = {}): Promise<File> {
   const session = sessionId();
+  if (signal?.aborted) throw new Error('Cancelled');
   await freshToken();
   checkSession(session);
+  if (signal?.aborted) throw new Error('Cancelled');
   const partial = new File(target.parentDirectory, randomUUID() + '.part');
   try {
     const f = await File.downloadFileAsync(currentSite() + path, partial, {
@@ -66,4 +74,9 @@ export async function download(path: string, target: File, onProgress?: (p: numb
 /** Hands a downloaded file to the share sheet (open with an app, or save it) */
 export async function share(file: File, title: string) {
   await Sharing.shareAsync(file.uri, { dialogTitle: title });
+}
+
+/** React Native accepts a local file descriptor in addition to the DOM FormData types. */
+export function appendFile(form: FormData, field: string, file: { uri: string; name: string; type: string }) {
+  form.append(field, file as unknown as Blob);
 }

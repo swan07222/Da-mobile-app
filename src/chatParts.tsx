@@ -5,7 +5,7 @@ import {
   RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus,
   useAudioRecorder, useAudioRecorderState,
 } from 'expo-audio';
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffectEvent, useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, View, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from './api';
@@ -32,11 +32,12 @@ export const replyIcon = (q: { text: string; file: string; voice?: boolean; imag
 
 /** The message a reply answers, at the top of the bubble; a tap goes to it */
 export function ReplyQuote({ q, mine, onPress }: { q: Reply; mine: boolean; onPress?: () => void }) {
+  const icon = replyIcon(q);
   return (
     <Pressable onPress={onPress} style={[st.quote, mine && st.quoteMine]} accessibilityRole="button">
       <Text style={[st.quoteName, mine && { color: c.onInk }]} numberOfLines={1}>{q.fromName}</Text>
       <View style={st.quoteRow}>
-        {replyIcon(q) && <Icon name={replyIcon(q)!} size={14} color={mine ? '#c9c9c6' : c.muted} />}
+        {icon && <Icon name={icon} size={14} color={mine ? '#c9c9c6' : c.muted} />}
         <Text style={[st.quoteText, mine && { color: '#c9c9c6' }]} numberOfLines={2}>{replyLine(q)}</Text>
       </View>
     </Pressable>
@@ -92,15 +93,20 @@ export function ReactBar({ visible, onPick, onClose }: { visible: boolean; onPic
 export function Voice({ conv, seq, ms, mine }: { conv: string; seq: number; ms: number; mine: boolean }) {
   const [uri, setUri] = useState('');
   const [busy, setBusy] = useState(false);
+  const loading = useRef<AbortController | null>(null);
+  useEffect(() => () => loading.current?.abort(), []);
   async function load() {
-    if (busy) return;
+    if (loading.current) return;
+    const ctrl = new AbortController();
+    loading.current = ctrl;
     setBusy(true);
     try {
       const target = localFile(['chat', conv, String(seq)], `${seq}-voice.audio`);
-      const f = await download(`/chat/files/${conv}/${seq}`, target);
+      const f = await download(`/chat/files/${conv}/${seq}`, target, undefined, ctrl.signal);
       setUri(f.uri);
-    } catch { Alert.alert(t.network); }
-    setBusy(false);
+    } catch { if (!ctrl.signal.aborted) Alert.alert(t.network); }
+    loading.current = null;
+    if (!ctrl.signal.aborted) setBusy(false);
   }
   return uri ? <VoicePlayer uri={uri} ms={ms} mine={mine} /> : (
     <Pressable onPress={load} style={st.voice} accessibilityRole="button" accessibilityLabel={w('chat.Messages.play')}>
@@ -130,6 +136,7 @@ function VoicePlayer({ uri, ms, mine }: { uri: string; ms: number; mine: boolean
 /** Recording a voice message: the bar that takes the composer's place. onDone gets the file and its length (ms). */
 export function Recorder({ onDone, onCancel }: { onDone: (uri: string, ms: number) => void; onCancel: () => void }) {
   const finishing = useRef(false);
+  const cancelRecording = useEffectEvent(onCancel);
   const rec = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const s = useAudioRecorderState(rec, 200);
   const [ready, setReady] = useState(false);
@@ -138,7 +145,7 @@ export function Recorder({ onDone, onCancel }: { onDone: (uri: string, ms: numbe
     (async () => {
       const p = await requestRecordingPermissionsAsync();
       if (!live || finishing.current) return;
-      if (!p.granted) { Alert.alert(w('chat.Composer.micDenied')); onCancel(); return; }
+      if (!p.granted) { Alert.alert(w('chat.Composer.micDenied')); cancelRecording(); return; }
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       if (!live || finishing.current) {
         await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
@@ -148,13 +155,13 @@ export function Recorder({ onDone, onCancel }: { onDone: (uri: string, ms: numbe
       if (!live || finishing.current) return;
       rec.record();
       setReady(true);
-    })().catch(() => { if (live && !finishing.current) { Alert.alert(t.error); onCancel(); } });
+    })().catch(() => { if (live && !finishing.current) { Alert.alert(t.error); cancelRecording(); } });
     return () => {
       live = false;
       if (rec.isRecording) rec.stop().catch(() => {});
       setAudioModeAsync({ allowsRecording: false }).catch(() => {});
     };
-  }, []);
+  }, [rec]);
   async function finish(send: boolean) {
     if (finishing.current) return;
     finishing.current = true;
@@ -166,7 +173,8 @@ export function Recorder({ onDone, onCancel }: { onDone: (uri: string, ms: numbe
     onDone(rec.uri, Math.min(ms, 5 * 60000));
   }
   // five minutes is all the server takes
-  useEffect(() => { if (ready && s.durationMillis >= 5 * 60000) finish(true); }, [s.durationMillis, ready]);
+  const finishAtLimit = useEffectEvent(() => finish(true));
+  useEffect(() => { if (ready && s.durationMillis >= 5 * 60000) void finishAtLimit(); }, [s.durationMillis, ready]);
   return (
     <View style={st.recBar}>
       <Pressable onPress={() => finish(false)} style={st.recCancel} accessibilityLabel={w('chat.Composer.cancelVoice')}><Icon name="x" size={20} color={c.muted} /></Pressable>

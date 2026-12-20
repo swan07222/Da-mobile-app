@@ -5,17 +5,18 @@
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useFocusEffect } from '@react-navigation/native';
 import * as DocumentPicker from 'expo-document-picker';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { authHeaders, errorText, page, postForm } from '../api';
 import { currentSite } from '../config';
-import { download, localFile, share } from '../files';
+import { appendFile, download, localFile, share } from '../files';
 import { fmtBytes, fmtTimeFull } from '../format';
 import { t, w } from '../i18n';
 import * as live from '../live';
 import { c, fs, r as radius, title as titleType, type } from '../theme';
-import { Button, Empty, Flash, Input, KeyboardScreen, Pill, Progress, Tone } from '../ui';
+import { Button, Empty, Flash, Input, KeyboardScreen, Pill, Progress, type Tone } from '../ui';
 import { Icon } from '../icons';
 
 type Att = { idx: number; name: string; size: number };
@@ -47,22 +48,25 @@ export function Briefs({ open }: { open: (id: string, title: string) => void }) 
   const [counts, setCounts] = useState({ open: 0, unread: 0 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const revision = useRef(0);
   const load = useCallback(async () => {
+    const ticket = ++revision.current;
     setBusy(true);
     try {
       const p = (await page<{ rows: BriefRow[]; openCount: number; unreadCount: number }>('/briefs')).props;
+      if (ticket !== revision.current) return;
       setRows(p.rows || []);
       setCounts({ open: p.openCount || 0, unread: p.unreadCount || 0 });
       setError('');
-    } catch (e) { setError(errorText(e, t.network, t.error)); }
-    setBusy(false);
+    } catch (e) { if (ticket === revision.current) setError(errorText(e, t.network, t.error)); }
+    if (ticket === revision.current) setBusy(false);
   }, []);
   useFocusEffect(useCallback(() => {
     load();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const soon = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
     const offs = ['notice', 'open'].map((e) => live.on(e, soon));
-    return () => { clearTimeout(timer); offs.forEach((f) => f()); };
+    return () => { revision.current++; clearTimeout(timer); offs.forEach(f => { f(); }); };
   }, [load]));
   if (!rows) return error ? <Empty title={error} action={t.retry} onAction={load} /> : <Empty busy />;
   return (
@@ -135,7 +139,11 @@ export default function Brief({ id }: { id: string }) {
   const alive = useRef(true);
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
-  useEffect(() => () => { alive.current = false; }, []);
+  const downloading = useRef<AbortController | null>(null);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; downloading.current?.abort(); };
+  }, []);
   const base = `/briefs/${encodeURIComponent(id)}`;
 
   const load = useCallback(async () => {
@@ -165,7 +173,9 @@ export default function Brief({ id }: { id: string }) {
   async function choose() {
     // every file is offered and the kind checked after: phones (Huawei, Xiaomi…) often give a ZIP another type, and the
     // picker then greys it out
-    const r = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+    const r = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true }).catch(() => null);
+    if (!alive.current) return;
+    if (!r) { setMsg({ ok: false, text: t.storageError }); return; }
     const a = r.canceled ? null : r.assets[0];
     if (!a) return;
     const video = /^video\//.test(a.mimeType || '') || /\.(mp4|mov|m4v|avi|mkv|webm)$/i.test(a.name);
@@ -177,7 +187,7 @@ export default function Brief({ id }: { id: string }) {
   const sendSample = () => pick && act('sample', async () => {
     const f = new FormData();
     f.append('note', sampleNote.trim());
-    f.append('sample', { uri: pick.uri, name: pick.name, type: pick.mime } as any);
+    appendFile(f, 'sample', { uri: pick.uri, name: pick.name, type: pick.mime });
     await postForm(`${base}/sample`, f, 30 * 60e3);
     setSampleNote('');
     setPick(null);
@@ -186,11 +196,15 @@ export default function Brief({ id }: { id: string }) {
 
   async function getFile(kind: string, f: { idx: number; name: string }) {
     const key = `${kind}-${f.idx}`;
+    if (downloading.current) return;
+    const ctrl = new AbortController();
+    downloading.current = ctrl;
     setGetting({ key, p: 0 });
     try {
-      const file = await download(`${base}/file/${kind}/${f.idx}?dl=1`, localFile(['briefs', id], `${kind}-${f.idx}-${f.name}`), (p) => alive.current && setGetting({ key, p }));
-      await share(file, f.name);
+      const file = await download(`${base}/file/${kind}/${f.idx}?dl=1`, localFile(['briefs', id], `${kind}-${f.idx}-${f.name}`), (p) => alive.current && setGetting({ key, p }), ctrl.signal);
+      if (alive.current && !ctrl.signal.aborted) await share(file, f.name);
     } catch { if (alive.current) setMsg({ ok: false, text: t.network }); }
+    downloading.current = null;
     if (alive.current) setGetting(null);
   }
 
@@ -240,8 +254,8 @@ export default function Brief({ id }: { id: string }) {
       </Section>
 
       <Section title={w('page.brief.myComments')} sub={w('page.brief.onlyDispatchSeesAllLeaders')}>
-        {d.feedback.length ? d.feedback.map((f, i) => (
-          <View key={`${f.at}${i}`} style={st.item}>
+        {d.feedback.length ? d.feedback.map((f) => (
+          <View key={`${f.at}:${f.who}:${f.text}`} style={st.item}>
             <Text style={st.meta}><Text style={st.who}>{f.who}</Text>   {fmtTimeFull(f.at)}</Text>
             <Text selectable style={st.note}>{f.text}</Text>
           </View>

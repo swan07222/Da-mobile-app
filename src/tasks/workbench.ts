@@ -1,0 +1,151 @@
+import { z } from 'zod';
+import { api, ApiError, page } from '../api';
+import type { WorkTab } from '../notify';
+
+export type NotePart = { text: string; sec?: number; t?: number };
+export type Mark = { id: string; t: number; note: string };
+export type RowData = {
+  id: string;
+  code: string;
+  name: string;
+  file: string;
+  size: number;
+  project: string;
+  projectId: string;
+  folder: string;
+  productionId: string;
+  production: string;
+  clientId: string;
+  client: string;
+  state: WorkTab;
+  final?: boolean;
+  phase: string;
+  test: boolean;
+  sample?: boolean;
+  trialOf?: string;
+  repair: boolean;
+  next: { kind: string; text: string; movesAt?: number | null } | null;
+  claim: 'none' | 'mine' | 'other';
+  claimName: string;
+  claimAt: string;
+  takenAt: number;
+  takenBy: string;
+  video: boolean;
+  thumb: boolean;
+  durationSec: number;
+  payMinor: number | null;
+  halfPay: boolean;
+  fees?: { count: number; base: number; fee: number; pay: number } | null;
+  halfReasons?: { kind: 'late' | 'returned' | 'notAttempt'; at: number | null; n: number; by: string }[];
+  fullPayHours?: number | null;
+  refused?: { at: string; text: string } | null;
+  clockWaits?: number | null;
+  abandonFeeMinor?: number;
+  timeMs: number;
+  day: string;
+  dayLabel: string;
+  dueMs: number;
+  pkg: string;
+  zip: string;
+  late: boolean;
+  claimDue: { halfPayAt: number; releaseAt: number | null } | null;
+  fixDue?: number | null;
+  releaseFeeMinor?: number;
+  sub: {
+    name: string;
+    at: string;
+    by: string;
+    sha: string;
+    version: string;
+    size: number;
+    team: boolean;
+    comparison: boolean;
+    mine: boolean;
+    own?: boolean;
+  } | null;
+  review: {
+    team: boolean;
+    by: string;
+    at: string;
+    reasons: string;
+    note: NotePart[];
+    marks: Mark[];
+    upheld: { at: string; note: NotePart[] } | null;
+  } | null;
+  canAppeal: boolean;
+  canAbandon: boolean;
+  canFinalAbandon: boolean;
+  compare: string;
+  rejected: string;
+  withdraw?: 'ok' | 'locked' | '';
+  withdrawId?: string;
+};
+export type Mine = {
+  open: number;
+  max: number;
+  fixes: number;
+  releaseAt: number | null;
+  halfPayAt: number | null;
+  fixAt: number | null;
+};
+export type WorkTabItem = { key: WorkTab; href: string; label: string; n: number };
+export type WorkPage = {
+  org: { id: string; name: string };
+  tab: WorkTab;
+  tabs: WorkTabItem[];
+  summary: { approved: number; total: number; review: number; totalSec: number; nextDue: string; hasTest: boolean };
+  rows: RowData[];
+  paged: { page: number; pages: number; total: number };
+  q?: string;
+  member: boolean;
+  manyMembers: boolean;
+  mine: Mine | null;
+  message: string;
+  errorMsg: string;
+  uploaded: { code: string; team: boolean } | null;
+  qUnread: number;
+};
+
+export const TAB_ORDER: WorkTab[] = ['todo', 'fix', 'review', 'approved', 'final'];
+export const tabPath = (org: string, tab: WorkTab) =>
+  `/${encodeURIComponent(org)}/work${tab === 'todo' ? '' : `/${tab}`}`;
+/** One tab of the workbench page, as data (extra: ?page= / ?q= / ?find=) */
+export async function loadWork(org: string, tab: WorkTab, extra = ''): Promise<WorkPage> {
+  return (await page<WorkPage>(tabPath(org, tab) + extra)).props;
+}
+
+/** The shot's row as the workbench shows it now: in the tab it was in, else in another (it may have moved on) */
+export async function findRow(org: string, id: string, tab: WorkTab): Promise<{ row: RowData; tab: WorkTab } | null> {
+  for (const which of [tab, ...TAB_ORDER.filter(x => x !== tab)]) {
+    try {
+      const d = await loadWork(org, which, `?find=${encodeURIComponent(id)}`);
+      const row = d.rows.find(r => r.id === id);
+      if (row) return { row, tab: which };
+    } catch (e) {
+      if (which === tab) throw e;
+    }
+  }
+  return null;
+}
+
+const time = z.number().nullable();
+const clocksResponse = z.object({
+  mine: z
+    .object({
+      open: z.number(),
+      max: z.number(),
+      fixes: z.number(),
+      halfPayAt: time,
+      releaseAt: time,
+      fixAt: time,
+    })
+    .nullable(),
+});
+export async function deadline(org: string) {
+  try {
+    return clocksResponse.parse(await api('/' + encodeURIComponent(org) + '/work/api/v1/deadlines')).mine;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return (await loadWork(org, 'todo')).mine;
+    throw error;
+  }
+}

@@ -34,6 +34,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@types/react": "~19.3.0",
     "typescript": "~6.0.3",
     "ws": "7.5.15"
@@ -43,6 +44,9 @@
     "test:load": "node --test tests/many-users.cjs",
     "test:site": "node --test tests/site.cjs",
     "push:check": "node scripts/check-jpush.cjs",
+    "benchmark": "node tests/benchmark.cjs",
+    "lint": "biome lint --reporter=summary --error-on-warnings",
+    "format:check": "biome format src/chat src/platform src/tasks src/screens/Home.tsx src/screens/Conversations.tsx src/screens/Notices.tsx tests/benchmark.cjs tests/directory.test.cjs tests/routes.test.cjs tests/workbench.test.cjs",
     "typecheck": "tsc --noEmit",
     "start": "expo start",
     "android": "expo run:android",

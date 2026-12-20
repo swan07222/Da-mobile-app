@@ -3,25 +3,27 @@
 // Approved tab paged with a search over every page, and the site's words when a tab is empty. A tap opens the shot (Task.tsx).
 // With more than one work group (the site's menu lists a workbench per group), a row of chips picks the group.
 import { useFocusEffect } from '@react-navigation/native';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { errorText } from '../api';
 import { dayOf, fmtDur, fmtTime } from '../format';
 import { t, w } from '../i18n';
 import * as live from '../live';
 import { Icon } from '../icons';
-import { WorkTab } from '../notify';
-import { WorkPlace } from '../shared';
+import type { WorkTab } from '../notify';
+import type { WorkPlace } from '../shared';
 import { c, fs, r as radius, title as titleType, type } from '../theme';
 import { Button, Chips, Empty, Flash, Input, Tabs } from '../ui';
-import { Deadline, fmtTimeBj, isOverdue, leftText, loadWork, MetaLine, memberOf, rowAccent, RowData, tabName, TAB_ORDER, TitleLine, useNow, WorkPage } from '../work';
+import { Deadline, fmtTimeBj, isOverdue, leftText, MetaLine, memberOf, rowAccent, tabName, TitleLine, useNow } from '../work';
+import { loadWork, type RowData, TAB_ORDER, type WorkPage } from '../tasks/workbench';
 
 type Preset = 'all' | 'mine' | 'none' | 'due';
 
 export default function Tasks({ places, start, startOrg, open }: { places: WorkPlace[]; start?: WorkTab; startOrg?: string; open: (org: string, r: RowData, tab: WorkTab) => void }) {
   const [org, setOrg] = useState(startOrg && places.some((p) => p.org === startOrg) ? startOrg : places[0]?.org || '');
-  useEffect(() => { if (!places.some((p) => p.org === org) && places[0]) setOrg(places[0].org); }, [places]);
-  useEffect(() => { if (startOrg && places.some((p) => p.org === startOrg)) setOrg(startOrg); }, [startOrg]);
+  useEffect(() => { if (!places.some((p) => p.org === org) && places[0]) setOrg(places[0].org); }, [places, org]);
+  const requestedOrg = places.find(p => p.org === startOrg)?.org;
+  useEffect(() => { if (requestedOrg) setOrg(requestedOrg); }, [requestedOrg]);
   return (
     <View style={{ flex: 1 }}>
       {places.length > 1 && (
@@ -76,7 +78,7 @@ function Workbench({ org, start, open }: { org: string; start?: WorkTab; open: (
     let timer: ReturnType<typeof setTimeout> | undefined;
     const soon = () => { clearTimeout(timer); timer = setTimeout(() => load(tab, asked), 800); };
     const offs = ['work', 'open'].map((e) => live.on(e, soon));
-    return () => { revision.current++; offs.forEach((f) => f()); clearTimeout(timer); };
+    return () => { revision.current++; offs.forEach(f => { f(); }); clearTimeout(timer); };
   }, [load, tab, asked]));
 
   async function more() {
@@ -101,22 +103,25 @@ function Workbench({ org, start, open }: { org: string; start?: WorkTab; open: (
   const sections = useMemo(() => {
     const hay = (r: RowData) => [r.file, r.code, r.client, r.production, r.project, r.folder, r.pkg, memberOf(r), r.test ? 'test 测试' : ''].join(' ').toLowerCase();
     const terms = text.split(/\s+/).filter(Boolean);
-    let list = rows.filter(r => {
+    const list = rows.filter(r => {
       if ((preset === 'mine' && r.claim !== 'mine') || (preset === 'none' && r.claim !== 'none')) return false;
       if (!terms.length) return true;
       const value = hay(r);
       return terms.every(term => value.includes(term));
     });
     if (preset === 'due') {
-      list = [...list].sort((a, b) => (a.dueMs || Infinity) - (b.dueMs || Infinity) || b.timeMs - a.timeMs);
+      list.sort((a, b) => (a.dueMs || Infinity) - (b.dueMs || Infinity) || b.timeMs - a.timeMs);
       return list.length ? [{ key: 'due', title: '', n: list.length, dur: 0, data: list }] : [];
     }
     // grouped by day (the site's default), groups in the order of their first row
     const map = new Map<string, { key: string; title: string; n: number; dur: number; data: RowData[] }>();
     for (const r of list) {
       const k = r.day || '-';
-      if (!map.has(k)) map.set(k, { key: k, title: r.dayLabel || w('page.org-work.undated'), n: 0, dur: 0, data: [] });
-      const g = map.get(k)!;
+      let g = map.get(k);
+      if (!g) {
+        g = { key: k, title: r.dayLabel || w('page.org-work.undated'), n: 0, dur: 0, data: [] };
+        map.set(k, g);
+      }
       g.data.push(r); g.n += 1; g.dur += r.durationSec || 0;
     }
     return [...map.values()];
@@ -258,7 +263,7 @@ function TabEmpty({ tab, data, go }: { tab: WorkTab; data: WorkPage; go: (t: Wor
   if ((tab === 'todo' || tab === 'review') && n('fix') > 0) action = [w('page.org-work.openNeedsFix', { n: n('fix') }), 'fix'];
   else if (tab === 'fix' || tab === 'review') action = [n('todo') ? w('page.org-work.takeANewTaskFrom', { n: n('todo') }) : w('page.org-work.backToToDo'), 'todo'];
   else if (tab === 'approved' && n('review') > 0) action = [w('page.org-work.seeWhatIsInReview', { n: n('review') }), 'review'];
-  return <Empty title={text[tab][0]} text={text[tab][1]} action={action?.[0]} onAction={action ? () => go(action![1]) : undefined} />;
+  return <Empty title={text[tab][0]} text={text[tab][1]} action={action?.[0]} onAction={action ? () => go(action[1]) : undefined} />;
 }
 
 const st = StyleSheet.create({

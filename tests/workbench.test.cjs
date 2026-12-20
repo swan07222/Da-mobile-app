@@ -1,0 +1,84 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const service = require('./service.cjs');
+
+class ApiError extends Error {
+  constructor(status) {
+    super('request failed');
+    this.status = status;
+  }
+}
+
+function workbench(page, api) {
+  return service('tasks/workbench', { '../api': { page, api, ApiError }, zod: require('zod') });
+}
+
+test('a moved task is looked up in the original tab first, then in workbench order', async () => {
+  const calls = [];
+  const row = { id: 'shot #1' };
+  const client = workbench(async path => {
+    calls.push(path);
+    return { props: { rows: path.includes('/fix?') ? [row] : [] } };
+  });
+  assert.deepEqual(await client.findRow('group one', row.id, 'review'), { row, tab: 'fix' });
+  assert.deepEqual(calls, [
+    '/group%20one/work/review?find=shot%20%231',
+    '/group%20one/work?find=shot%20%231',
+    '/group%20one/work/fix?find=shot%20%231',
+  ]);
+});
+
+test('only a missing deadline endpoint falls back to the full workbench', async () => {
+  let calls = 0;
+  const fallback = async () => {
+    calls++;
+    return { props: { mine: { open: 2 } } };
+  };
+  for (const status of [403, 500, 404]) {
+    const client = workbench(fallback, async () => {
+      throw new ApiError(status);
+    });
+    if (status === 404) assert.deepEqual(await client.deadline('group'), { open: 2 });
+    else await assert.rejects(client.deadline('group'), { status });
+  }
+  await assert.rejects(workbench(fallback, async () => ({ mine: 'invalid' })).deadline('group'));
+  assert.equal(calls, 1);
+});
+
+test('leaving an upload receipt screen cancels its timer and prevents follow-up requests', async () => {
+  const ctrl = new AbortController();
+  const timers = new Set();
+  let calls = 0;
+  const upload = service(
+    'upload',
+    {
+      'expo-file-system': {},
+      'expo-crypto': {},
+      './api': {
+        sessionId: () => 1,
+        checkSession() {},
+        uploadResponse: async (_path, options) => {
+          calls++;
+          assert.equal(options.signal, ctrl.signal);
+          return { state: 'done', ok: true };
+        },
+      },
+    },
+    {
+      setTimeout(fn) {
+        timers.add(fn);
+        return fn;
+      },
+      clearTimeout(fn) {
+        timers.delete(fn);
+      },
+    },
+  );
+  assert.deepEqual(await upload.pollReceipt('org', 'task', 'id', ctrl.signal), { state: 'done', ok: true });
+  const pending = upload.pollReceipt('org', 'task', 'id', ctrl.signal, { state: 'queued' });
+  assert.equal(timers.size, 1);
+  ctrl.abort();
+  await assert.rejects(pending, upload.Stopped);
+  assert.equal(timers.size, 0);
+  assert.equal(calls, 1);
+});

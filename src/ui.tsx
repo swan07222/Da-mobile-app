@@ -1,9 +1,12 @@
 // Shared native controls for account, messaging and work screens.
-import React, { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ScrollViewInstance } from 'react-native';
-import { ActionSheetIOS, ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, TextStyle, View, ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, type TextStyle, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { c, ctlH, fs, r, title as titleType, tone, type } from './theme';
+import { c, ctlH, fs, r, title as titleType, tone, type } from './theme';
+import { showNativeMenu } from './platform/menu';
+import type { MenuItem, MenuRequest as MenuReq } from './platform/menuTypes';
 import { t } from './i18n';
 import { Icon, type IconName } from './icons';
 
@@ -11,22 +14,14 @@ export { c as color };
 
 // ---- a menu of actions. Android's dialogs show at most three buttons (a fourth is dropped without a word), so menus are an
 // action sheet: the system one on iPhone, a sheet of our own on Android (MenuHost, mounted once in App).
-export type MenuItem = { text: string; onPress: () => void; destructive?: boolean };
-type MenuReq = { title: string; message?: string; items: MenuItem[]; cancel: string };
+export type { MenuItem } from './platform/menuTypes';
 let showMenu: ((m: MenuReq | null) => void) | null = null;
 
 /** Offers items to choose from; Cancel (or a tap outside, or Back) closes it without doing anything */
 export function menu(title: string, message: string | undefined, items: MenuItem[], cancel: string) {
   if (!items.length) return;
-  if (Platform.OS === 'ios') {
-    const destructive = items.map((x, i) => (x.destructive ? i : -1)).filter((i) => i >= 0);
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title, message: message || undefined, options: [...items.map((x) => x.text), cancel], cancelButtonIndex: items.length, destructiveButtonIndex: destructive },
-      (i) => { if (i < items.length) items[i].onPress(); },
-    );
-    return;
-  }
-  showMenu?.({ title, message, items, cancel });
+  const request = { title, message, items, cancel };
+  if (!showNativeMenu(request)) showMenu?.(request);
 }
 
 /** Android's menu sheet (see menu) */
@@ -34,6 +29,8 @@ export function MenuHost() {
   const [m, setM] = useState<MenuReq | null>(null);
   const insets = useSafeAreaInsets();
   useEffect(() => { showMenu = setM; return () => { showMenu = null; }; }, []);
+  const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(pending.current), []);
   const close = () => setM(null);
   return (
     <Modal visible={!!m} transparent animationType="fade" onRequestClose={close} statusBarTranslucent navigationBarTranslucent>
@@ -44,8 +41,8 @@ export function MenuHost() {
           <ScrollView style={{ flexGrow: 0 }} bounces={false} keyboardShouldPersistTaps="handled">
           {!!m?.title && <Text style={s.sheetTitle} numberOfLines={2}>{m.title}</Text>}
           {!!m?.message && <Text style={s.sheetMsg} numberOfLines={3}>{m.message}</Text>}
-          {m?.items.map((x, i) => (
-            <Pressable key={`${i}${x.text}`} accessibilityRole="button" onPress={() => { close(); setTimeout(x.onPress, 50); }}
+          {m?.items.map((x) => (
+            <Pressable key={x.text} accessibilityRole="button" onPress={() => { close(); pending.current = setTimeout(x.onPress, 50); }}
               style={({ pressed }) => [s.sheetItem, pressed && { backgroundColor: c.hover }]}>
               <Text style={[s.sheetText, x.destructive && { color: c.bad }]}>{x.text}</Text>
             </Pressable>

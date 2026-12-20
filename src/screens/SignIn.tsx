@@ -1,9 +1,10 @@
 // Sign-in, email verification and tasker applications share a single responsive form.
-import React, { useRef, useState } from 'react';
+import type React from 'react';
+import { useRef, useState } from 'react';
 import { Svg, Path } from 'react-native-svg';
 import { Image, Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Account, ApiError, codeResend, codeStart, codeVerify, joinStart, probe, signIn, SignInResult, twoFactor } from '../api';
+import { type Account, ApiError, codeResend, codeStart, codeVerify, joinStart, probe, signIn, type SignInResult, twoFactor } from '../api';
 import { builtInSite, cleanSite, currentSite, saveSite } from '../config';
 import { lang, t, w } from '../i18n';
 import { c, fs, r as radius, title as titleType, type } from '../theme';
@@ -45,8 +46,8 @@ export default function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => voi
     const clean = cleanSite(site);
     if (!clean) { setError(t.badServer); return false; }
     if (clean !== currentSite()) {
+      if (!(await probe(clean))) { setError(t.badServer); return false; }
       await saveSite(clean);
-      if (!(await probe())) { setError(t.badServer); return false; }
     }
     return true;
   }
@@ -83,9 +84,10 @@ export default function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => voi
     setVerify({ token: out.verifyToken, sentTo: out.sentTo });
     setMailCode('');
   });
-  const checkMailCode = () => run(async () => { done(await codeVerify(verify!.token, mailCode.trim())); });
+  const checkMailCode = () => run(async () => { if (verify) done(await codeVerify(verify.token, mailCode.trim())); });
   const resend = () => run(async () => {
-    const out = await codeResend(verify!.token);
+    if (!verify) return;
+    const out = await codeResend(verify.token);
     setVerify({ token: out.verifyToken, sentTo: out.sentTo });
     setInfo(t.resent);
   });
@@ -131,7 +133,7 @@ export default function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => voi
         <Text style={[st.h1, titleType]}>{w('page.auth.applyAsATasker')}</Text>
         <View style={st.steps}>
           {[w('page.auth.verifyYourEmailAndSubmit'), w('page.auth.waitForAnAdministratorTo'), w('page.auth.setYourPasswordAndOpen')].map((x, i) => (
-            <View key={i} style={st.step}><Text style={st.stepN}>{i + 1}</Text><Text style={st.stepText}>{x}</Text></View>
+            <View key={x} style={st.step}><Text style={st.stepN}>{i + 1}</Text><Text style={st.stepText}>{x}</Text></View>
           ))}
         </View>
         {messages}

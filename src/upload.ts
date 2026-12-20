@@ -9,7 +9,8 @@ import * as Crypto from 'expo-crypto';
 import { File } from 'expo-file-system';
 import { api, ApiError, request, uploadResponse, sessionId, checkSession } from './api';
 
-const HEAD_BYTES = 1024 * 1024;
+const MIB = 1024 * 1024;
+const HEAD_BYTES = MIB;
 // Retry temporary server failures only. Lost connections return to manual recovery.
 const WAITS = [3, 5, 10, 20, 30, 60];
 const MAX_TRIES = WAITS.length;
@@ -69,7 +70,7 @@ export async function uploadResult(org: string, taskId: string, pick: Pick, sign
     active();
     let done = start.received;
     if (typeof start.id !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(start.id) || !Number.isSafeInteger(done) || done < 0 || done > size) throw new ApiError(409, 'invalid-upload');
-    const chunk = Math.max(256 * 1024, Math.min(Number(start.chunk) || 8 * 1024 * 1024, 32 * 1024 * 1024));
+    const chunk = Math.max(256 * 1024, Math.min(Math.floor(Number(start.chunk) || 8 * MIB), 32 * MIB));
     onProgress({ received: done, total: size, resumedFrom: done || undefined });
     let tries = 0;
     let highest = done;
@@ -86,7 +87,7 @@ export async function uploadResult(org: string, taskId: string, pick: Pick, sign
       let said = '';
       try {
         const r = await request(`${base}/${start.id}/pack?offset=${from}`, {
-          method: 'PUT', signal, body: piece as any, timeoutMs: 5 * 60e3,
+          method: 'PUT', signal, body: piece, timeoutMs: 5 * 60e3,
           headers: { 'Content-Type': 'application/octet-stream', 'X-Piece-SHA256': sum },
         });
         status = r.status;
@@ -131,5 +132,24 @@ export async function uploadResult(org: string, taskId: string, pick: Pick, sign
 }
 
 /** Where a finished upload's check stands (polled while the screen is open) */
-export const uploadState = (org: string, taskId: string, id: string) =>
-  uploadResponse<Result>(`/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(taskId)}/uploads/${encodeURIComponent(id)}`);
+export const uploadState = (org: string, taskId: string, id: string, signal?: AbortSignal) =>
+  uploadResponse<Result>(`/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(taskId)}/uploads/${encodeURIComponent(id)}`, { signal });
+
+const POLL_INTERVAL_MS = 5000;
+const MAX_POLLS = 120;
+
+// A lost finish response leaves the journal intact. Polling never resubmits the upload.
+export async function pollReceipt(org: string, task: string, id: string, signal: AbortSignal, initial?: Result) {
+  const session = sessionId();
+  const read = () => {
+    if (signal.aborted) throw new Stopped();
+    checkSession(session);
+    return uploadState(org, task, id, signal);
+  };
+  let result = initial ?? await read();
+  for (let i = 0; i < MAX_POLLS && (result.state === 'checking' || result.state === 'queued'); i++) {
+    await sleep(POLL_INTERVAL_MS, signal);
+    result = await read();
+  }
+  return result;
+}

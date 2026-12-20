@@ -1,9 +1,9 @@
 // A joined account waits for an admin (account.status 'pending'): this screen asks the platform again now and then
 // (/api/v1/auth/me) and goes on by itself once the account is active
-import React, { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Account, me } from '../api';
+import { type Account, me } from '../api';
 import { t, w } from '../i18n';
 import { c, fs, r as radius, title as titleType, type } from '../theme';
 import { Avatar, Button, Flash } from '../ui';
@@ -17,22 +17,22 @@ export default function Waiting({ account, onChange, signOut }: { account: Accou
   const latest = useRef(onChange);
   latest.current = onChange;
 
-  const check = async () => {
+  const check = useCallback(async () => {
     setBusy(true);
     setError('');
     try {
       const a = await me();
       if (mounted.current && a.status !== account.status) latest.current(a);
     } catch { setError(t.network); }
-    setBusy(false);
-  };
+    if (mounted.current) setBusy(false);
+  }, [account.status]);
 
   useEffect(() => {
     mounted.current = true;
     const timer = setInterval(check, EVERY_MS);
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') check(); });
     return () => { mounted.current = false; clearInterval(timer); sub.remove(); };
-  }, [account.status]);
+  }, [check]);
 
   const text = account.status === 'suspended' ? t.suspended : account.status === 'rejected' ? t.rejected : t.waitingText;
   const pending = account.status === 'pending';
@@ -53,7 +53,7 @@ export default function Waiting({ account, onChange, signOut }: { account: Accou
           {pending && (
             <View style={st.steps}>
               {steps.map((x, i) => (
-                <View key={i} style={st.step}>
+                <View key={x} style={st.step}>
                   <Text style={[st.stepN, i === 1 && { backgroundColor: c.act }, i === 0 && { backgroundColor: c.ink, color: '#fff' }]}>{i === 0 ? '✓' : i + 1}</Text>
                   <Text style={[st.stepText, i === 1 && type(700)]}>{x}</Text>
                 </View>

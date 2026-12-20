@@ -33,7 +33,7 @@ async function fetchRelease(): Promise<Check> {
   const device = await installId().catch(() => '');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 15000);
-  let body: any;
+  let body: Check & { ok?: boolean };
   let r: Response;
   try {
     r = await fetch(`${site}/api/v1/app/release?platform=${Platform.OS}&version=${encodeURIComponent(appVersion)}&build=${encodeURIComponent(appBuild || '')}&device=${device}`, { headers: clientHeaders, signal: ctrl.signal });
@@ -44,7 +44,8 @@ async function fetchRelease(): Promise<Check> {
   if (site !== currentSite() || !r.ok || !body?.ok || !['none', 'offer', 'required'].includes(body.update)) throw new Error('update check failed');
   if (body.update !== 'none') {
     const rel = body.latest;
-    if (!rel || !/^\d+\.\d+\.\d+$/.test(rel.version) || !apkPath(rel.url) ||
+    if (!rel || typeof rel.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(rel.version) || !apkPath(rel.url) ||
+        [rel.notes?.zh, rel.notes?.en].some(note => note != null && typeof note !== 'string') ||
         (rel.build !== undefined && (!Number.isSafeInteger(rel.build) || rel.build < 1 || rel.build <= Number(appBuild)))) {
       throw new Error('invalid update');
     }

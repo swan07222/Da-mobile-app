@@ -5,7 +5,7 @@ const service = require('./service.cjs');
 const response = (body, status = 200, url = '') => ({ status, ok: status < 400, url, json: async () => body });
 const tokens = id => ({ accessToken: 'access-' + id, refreshToken: 'refresh-' + id, account: { id } });
 const site = { currentSite: () => 'https://example.test' };
-function client(fetch, storage = {}) {
+function client(fetch, storage = {}, config = site) {
   const store = new Map([['m3d.refresh', 'old']]);
   const api = service('api', {
     './online': service('online', { '@tanstack/react-query': require('@tanstack/react-query') }),
@@ -13,7 +13,7 @@ function client(fetch, storage = {}) {
       getItemAsync: k => store.get(k), setItemAsync: (k,v) => store.set(k,v),
       deleteItemAsync: k => store.delete(k), ...storage,
     },
-    'expo-application': {}, 'expo-device': {}, './i18n': {}, './config': site,
+    'expo-application': {}, 'expo-device': {}, './i18n': {}, './config': config,
     'react-native': { Platform: { OS: 'android' } },
   }, { fetch });
   return { api, store };
@@ -122,7 +122,7 @@ for (const stop of [true, false]) test(stop ? 'stop during final chunk prevents 
 
 test('background suspends sockets and stale close callbacks cannot disconnect the new socket', () => {
   const listeners = new Set();
-  const change = state => listeners.forEach(fn => fn(state));
+  const change = state => listeners.forEach(fn => { fn(state); });
   const sockets = [], timers = new Set();
   const live = service('live', {
     './online': { changed() {} },
@@ -230,7 +230,7 @@ test('a large login page cannot replace a previously downloaded ZIP', async () =
   class File {
     exists = true;
     size = 50000;
-    static async downloadFileAsync(url, partial) { return partial; }
+    static async downloadFileAsync(_url, partial) { return partial; }
     open() { return { readBytes: length => Buffer.from('<html>' + 'x'.repeat(length)).subarray(0,length), close() {} }; }
     delete() { removed = true; }
     async move() { moved = true; }
@@ -524,7 +524,7 @@ test('push waits for consent and the registration ID, ignores delivery events an
   let optIn = '0', changed, notify, read, connect, permission = 'denied';
   const registrations = [], opened = [], removed = [], calls = [];
   let configured = true, timeout;
-  const android = { PERMISSIONS: { POST_NOTIFICATIONS: 'push' }, RESULTS: { GRANTED: 'granted' },
+  const android = { check: async () => false, PERMISSIONS: { POST_NOTIFICATIONS: 'push' }, RESULTS: { GRANTED: 'granted' },
     request: async () => permission };
   const sdk = {
     addNotificationListener(cb) { notify = cb; },
@@ -535,6 +535,9 @@ test('push waits for consent and the registration ID, ignores delivery events an
     init() { calls.push('init'); }, resumePush() { calls.push('resume'); }, stopPush() { calls.push('stop'); },
   };
   const device = service('device', {
+    './platform/notifications': service('platform/notifications.android', {
+      'react-native': { Platform: { Version: 35 }, PermissionsAndroid: android },
+    }),
     './api': { installedVersion: '1.0.1 (5)', post: async (_, body) => {
       registrations.push(body);
       return { pushConfigured: configured, device: { muted: body.muted } };
@@ -652,13 +655,17 @@ test('Android transfer lifetime follows the initiating job across screen locks, 
   } };
   let sequence = 0;
   const background = service('background', {
+    './platform/notifications': service('platform/notifications.android', {
+      'react-native': { Platform: { Version: 35 }, PermissionsAndroid: {
+        PERMISSIONS: {}, RESULTS: { GRANTED: 'granted' }, check: async () => false, request: async () => 'denied',
+      }},
+    }),
     'expo-crypto': { randomUUID: () => 'ticket-' + (++sequence) },
     './i18n': { lang: 'en' },
     'react-native': {
       Platform: { OS: 'android', Version: 35 }, AppState: appState,
-      AppRegistry: { registerHeadlessTask(name, factory) { startTask = factory(); } },
-      DeviceEventEmitter: { addListener(name, fn) { stop = fn; } },
-      PermissionsAndroid: { PERMISSIONS: {}, check: async () => false, request: async () => 'denied' },
+      AppRegistry: { registerHeadlessTask(name, factory) { assert.equal(name, "Model3DTransfer"); startTask = factory(); } },
+      DeviceEventEmitter: { addListener(name, fn) { assert.equal(name, "Model3DTransferStop"); stop = fn; } },
       NativeModules: { Model3DTransfer: {
         begin: async (...args) => calls.push(['start', ...args]),
         progress: (...args) => calls.push(['progress', ...args]),
@@ -702,4 +709,59 @@ test('Android transfer lifetime follows the initiating job across screen locks, 
   assert.equal(state, null);
   assert.deepEqual(calls.at(-1), ['clear']);
   lease.finish();
+});
+
+test('a refresh cannot replace the active account or persist a different owner', async () => {
+  const { api, store } = client(async url => response(tokens(url.endsWith('/login') ? 'a' : 'b')));
+  await api.signIn('a', 'sample');
+  await assert.rejects(api.refresh(), {code:'account-changed'});
+  assert.equal(api.accountId(), 'a');
+  assert.equal(store.get('m3d.refresh'), 'refresh-a');
+});
+
+test('a delayed 401 retries once using the rotation completed by a sibling request', async () => {
+  const started = Promise.withResolvers(), late = Promise.withResolvers();
+  let rotations = 0;
+  const { api } = client(async (url, init) => {
+    if (url.endsWith('/login')) return response(tokens('a'));
+    if (url.endsWith('/refresh')) {
+      rotations++;
+      return response({...tokens('a'), accessToken:'new'});
+    }
+    if (init.headers.Authorization === 'Bearer new') return response({ok:true});
+    if (url.endsWith('/late')) { started.resolve(); return late.promise; }
+    return response({},401);
+  });
+  await api.signIn('a', 'sample');
+  const other = api.request('/late');
+  await started.promise;
+  await api.request('/first');
+  late.resolve(response({},401));
+  assert.equal((await other).status,200);
+  assert.equal(rotations,1);
+});
+
+test('unsigned authentication requests omit bearer headers and a probe does not change site', async () => {
+  const calls = [];
+  const {api} = client(async (url, init) => {
+    calls.push([url,init.headers.Authorization]);
+    return response(url.endsWith('/login') ? tokens('a') : {ok:true,verifyToken:'sample'});
+  });
+  await api.signIn('a','sample');
+  assert.equal(await api.probe('https://other.test'), true);
+  await api.codeStart('a@example.test');
+  assert.deepEqual(calls.slice(1), [
+    ['https://other.test/api/v1/app/release?platform=android', undefined],
+    ['https://example.test/api/v1/auth/code', undefined],
+  ]);
+});
+
+test('a saved token is never sent to a different site after restart', async () => {
+  const {api, store} = client(async () => response(tokens('owner')));
+  await api.signIn('a','sample');
+  let calls = 0;
+  const other = client(async () => { calls++; return response(tokens('owner')); },
+    {getItemAsync: k=>store.get(k)}, {currentSite:()=> 'https://other.test'});
+  assert.equal(await other.api.resume(),null);
+  assert.equal(calls,0);
 });

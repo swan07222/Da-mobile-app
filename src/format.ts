@@ -13,13 +13,17 @@ function parts(value: Time) {
   return { year, day: `${month}/${dd}`, time: time.slice(0, 5) };
 }
 /** The Beijing calendar day of a moment: "2026-12-17" */
-export const dayKey = (v: Time) => new Date(new Date(v as string | number).getTime() + BJ).toISOString().slice(0, 10);
+export function dayKey(v: Time) {
+  if (v == null) return '';
+  const date = new Date((typeof v === 'number' ? v : Date.parse(v)) + BJ);
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
+}
 
 /** 11/16 04:18 this year, otherwise the date */
 export function fmtTime(v: Time) {
   const p = parts(v);
   if (!p) return '-';
-  return p.year === parts(Date.now())!.year ? `${p.day} ${p.time}` : `${p.year}/${p.day}`;
+  return p.year === parts(Date.now())?.year ? `${p.day} ${p.time}` : `${p.year}/${p.day}`;
 }
 /** 2026/11/16 04:18 */
 export function fmtMinute(v: Time) {
@@ -39,7 +43,7 @@ export const dayOf = (v: Time) => fmtTime(v).split(' ')[0];
 /** "Just now", "5 min ago" … up to 30 days, else '' */
 export function fmtAgo(v: Time) {
   const ms = Date.now() - (v ? new Date(v).getTime() : 0);
-  if (!v || ms < 0 || ms > 30 * 24 * 3600e3) return '';
+  if (!v || !Number.isFinite(ms) || ms < 0 || ms > 30 * 24 * 3600e3) return '';
   const min = Math.floor(ms / 60000);
   if (min < 1) return w('common.timeAgo.justNow');
   if (min < 60) return w('common.timeAgo.minAgo', { n: min });

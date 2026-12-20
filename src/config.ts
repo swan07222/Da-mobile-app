@@ -8,7 +8,7 @@ const KEY = 'm3d.site';
 export function cleanSite(value: string): string {
   const v = String(value || '').trim();
   const m = /^(?:(https?):\/\/)?([a-z0-9.-]+|\[[0-9a-f:.]+\])(?::(\d{1,5}))?(?:[/?#][^@]*)?$/i.exec(v);
-  if (!m || !/[a-z0-9]/i.test(m[2])) return '';
+  if (!m || (m[3] && (Number(m[3]) < 1 || Number(m[3]) > 65535)) || !/[a-z0-9]/i.test(m[2])) return '';
   return `${(m[1] || 'https').toLowerCase()}://${m[2].toLowerCase()}${m[3] ? `:${m[3]}` : ''}`;
 }
 
@@ -23,6 +23,8 @@ export async function loadSite(): Promise<string> {
 }
 export const currentSite = () => site;
 export async function saveSite(value: string) {
-  site = cleanSite(value);
-  await SecureStore.setItemAsync(KEY, site);
+  const next = cleanSite(value);
+  if (!next) throw new Error('Invalid site');
+  await SecureStore.setItemAsync(KEY, next);
+  site = next;
 }

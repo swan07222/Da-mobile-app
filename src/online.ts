@@ -22,7 +22,7 @@ export function setConnected(value: boolean) {
   if (value === reachable) return;
   reachable = value;
   changed();
-  listeners.forEach(fn => fn(value));
+  listeners.forEach(fn => { fn(value); });
 }
 export function observeConnection(fn: (v: boolean) => void) {
   listeners.add(fn);
