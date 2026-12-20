@@ -5,8 +5,17 @@ module.exports = function withTransfers(config) {
   const pkg = config.android.package;
   config = withAndroidManifest(config, mod => {
     const app = mod.modResults.manifest.application[0];
+    app.receiver ??= [];
+    const receiver = pkg + '.UpdateResult';
+    if (!app.receiver.some(r => r.$['android:name'] === receiver)) {
+      app.receiver.push({ $: { 'android:name': receiver, 'android:exported': 'false' } });
+    }
     app.service ??= [];
     const services = app.service;
+    const job = pkg + '.UpdateJob';
+    if (!services.some(s => s.$['android:name'] === job)) {
+      services.push({ $: { 'android:name': job, 'android:exported': 'true', 'android:permission': 'android.permission.BIND_JOB_SERVICE' } });
+    }
     const name = pkg + '.TransferService';
     if (!services.some(s => s.$['android:name'] === name)) services.push({
       $: { 'android:name': name, 'android:exported': 'false', 'android:foregroundServiceType': 'dataSync',
@@ -35,11 +44,16 @@ module.exports = function withTransfers(config) {
     const dir = path.join(mod.modRequest.platformProjectRoot, 'app/src/main/java', ...pkg.split('.'));
     fs.mkdirSync(dir, { recursive: true });
     fs.copyFileSync(path.join(__dirname, 'TransferService.kt'), path.join(dir, 'TransferService.kt'));
+    const site = config.extra?.siteUrl || '';
+    const origin = /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(site) ? site : '';
+    const updates = fs.readFileSync(path.join(__dirname, 'UpdateWorker.kt'), 'utf8');
+    fs.writeFileSync(path.join(dir, 'UpdateWorker.kt'), updates.replace('__UPDATE_ORIGIN__', origin));
     // WorkManager creates the generated Room database and the worker by reflection.
     const rules = path.join(mod.modRequest.platformProjectRoot, 'app/proguard-rules.pro');
     const keep = [
       'androidx.work.impl.WorkDatabase', 'androidx.work.impl.WorkDatabase_Impl',
       pkg + '.RecoveryWorker', pkg + '.TransferModule',
+      pkg + '.UpdateJob', pkg + '.UpdateModule',
     ].map(name => '-keep class ' + name + ' { *; }');
     const existing = fs.readFileSync(rules, 'utf8');
     const missing = keep.filter(line => !existing.includes(line));

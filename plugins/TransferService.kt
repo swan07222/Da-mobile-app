@@ -179,6 +179,7 @@ class TransferModule(private val ctx: ReactApplicationContext) : ReactContextBas
 
 class TransferPackage : ReactPackage {
   @Deprecated("React Native legacy module interop")
-  override fun createNativeModules(context: ReactApplicationContext): List<NativeModule> = listOf(TransferModule(context))
+  override fun createNativeModules(context: ReactApplicationContext): List<NativeModule> =
+    listOf(TransferModule(context), UpdateModule(context))
   override fun createViewManagers(context: ReactApplicationContext): List<ViewManager<*, *>> = emptyList()
 }

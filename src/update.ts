@@ -1,10 +1,8 @@
-// Updates without an app store (Android): the platform says whether a newer APK is out (GET /api/v1/app/release); the app
-// shows what is new and opens the APK's download address in the phone's browser, which downloads it and hands it to Android's
-// installer (the person confirms; the first time Android asks to allow installs from the browser). The app itself asks for
-// no install permission. A required update blocks the app until it is installed.
+// Android checks the public release endpoint. JobScheduler handles background checks
+// and approved automatic installs. Manual downloads still work through the browser.
 // iPhone: updates come from TestFlight or the App Store, not from here.
 import * as SecureStore from 'expo-secure-store';
-import { Linking, Platform } from 'react-native';
+import { AppState, Linking, NativeModules, Platform } from 'react-native';
 import { appVersion, appBuild, clientHeaders } from './api';
 import { currentSite } from './config';
 import { installId } from './device';
@@ -17,6 +15,32 @@ const buildKey = () => currentSite() + '/' + appVersion + (appBuild ? '+' + appB
 export const releaseLabel = (rel: Release) => rel.build ? `${rel.version} (${rel.build})` : rel.version;
 let checking: Promise<Check> | undefined;
 
+type UpdateMode = 'on' | 'off' | 'ask' | 'unavailable';
+const native = Platform.OS === 'android' ? NativeModules?.Model3DUpdates : undefined;
+
+export async function automaticUpdates(): Promise<UpdateMode> {
+  const site = currentSite();
+  if (!native || !site) return 'unavailable';
+  try {
+    return await native.configure(site, await installId());
+  } catch { return 'unavailable'; }
+}
+
+export async function setAutomaticUpdates(enabled: boolean): Promise<boolean> {
+  return !!native && await native.setEnabled(enabled);
+}
+
+export function watchUpdates(check: () => void) {
+  if (Platform.OS !== 'android') return () => {};
+  const foreground = AppState.addEventListener('change', state => {
+    if (state === 'active') check();
+  });
+  const interval = setInterval(() => {
+    if (AppState.currentState === 'active') check();
+  }, 4 * 60 * 60 * 1000);
+  return () => { foreground.remove(); clearInterval(interval); };
+}
+
 // Remember a known requirement across offline restarts of this site and build.
 export async function knownRequired() {
   return (await SecureStore.getItemAsync(REQUIRED).catch(() => null)) === buildKey();
@@ -26,6 +50,9 @@ export async function checkUpdate(mode: 'automatic' | 'manual' = 'automatic'): P
   checking ??= fetchRelease().finally(() => { checking = undefined; });
   const result = await checking;
   const rel = result.latest;
+  // Only server-issued offers trigger automatic work. The worker rechecks
+  // eligibility independently before fetching an APK.
+  if (result.update !== 'none') native?.prepare();
   // A staged APK is also public on /app. Only an explicit tap can opt in
   // early. Never change the result shared with launch/foreground checks.
   if (mode !== 'manual' || result.update !== 'none' || !rel || typeof rel.percent !== 'number' ||

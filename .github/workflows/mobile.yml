@@ -28,11 +28,16 @@ jobs:
         run: |
           grep 'android.permission.RECORD_AUDIO' android/app/src/main/AndroidManifest.xml | grep -v 'tools:node="remove"'
       - run: cmp assets/certs/isrg-root-x1.pem android/app/src/main/res/raw/isrg_root_x1.pem
-      - name: Check Android transfer service and release keep rules
+      - name: Check Android updates, transfer service and release keep rules
         run: |
+          grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' android/app/src/main/AndroidManifest.xml | grep -v 'tools:node="remove"'
+          grep -F 'android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION' android/app/src/main/AndroidManifest.xml
+          grep -F 'cn.model3d.mobile.UpdateResult' android/app/src/main/AndroidManifest.xml | grep -F 'android:exported="false"'
+          grep -F 'cn.model3d.mobile.UpdateJob' android/app/src/main/AndroidManifest.xml | grep -F 'android.permission.BIND_JOB_SERVICE'
+          grep -F 'private const val ORIGIN = "https://ybtianke.com"' android/app/src/main/java/cn/model3d/mobile/UpdateWorker.kt
           grep -F 'cn.model3d.mobile.TransferService' android/app/src/main/AndroidManifest.xml | grep -F 'android:foregroundServiceType="dataSync"' | grep -F 'android:exported="false"'
           grep -F 'add(TransferPackage())' android/app/src/main/java/cn/model3d/mobile/MainApplication.kt
           cmp plugins/TransferService.kt android/app/src/main/java/cn/model3d/mobile/TransferService.kt
-          for cls in androidx.work.impl.WorkDatabase androidx.work.impl.WorkDatabase_Impl cn.model3d.mobile.RecoveryWorker cn.model3d.mobile.TransferModule; do
+          for cls in androidx.work.impl.WorkDatabase androidx.work.impl.WorkDatabase_Impl cn.model3d.mobile.RecoveryWorker cn.model3d.mobile.TransferModule cn.model3d.mobile.UpdateJob cn.model3d.mobile.UpdateModule; do
             grep -Fx -- "-keep class $cls { *; }" android/app/proguard-rules.pro
           done

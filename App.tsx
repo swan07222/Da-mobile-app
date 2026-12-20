@@ -31,7 +31,7 @@ import Waiting from './src/screens/Waiting';
 import { loadPlaces, type Places } from './src/shared';
 import { c, FONTS, type } from './src/theme';
 import { Empty, MenuHost } from './src/ui';
-import { type Check, checkUpdate, knownRequired, releaseLabel } from './src/update';
+import { automaticUpdates, type Check, checkUpdate, knownRequired, releaseLabel, setAutomaticUpdates, watchUpdates } from './src/update';
 
 const S = createNativeStackNavigator<Stack>();
 
@@ -44,15 +44,33 @@ export default function App() {
   const [required, setRequired] = useState<Check | null>(null);
   const [reachable, setReachable] = useState(connected());
   const offered = useRef('');
+  const asked = useRef(false);
 
   const askUpdate = useCallback(async () => {
     if (Platform.OS !== 'android' || !currentSite()) return;
+    const mode = await automaticUpdates();
     const u = await checkUpdate();
     if (u.update === 'required') { setRequired(u); return; }
     setRequired(null);
+    if (AppState.currentState !== 'active') return;
+    if (mode === 'ask' && !asked.current) {
+      asked.current = true;
+      const choose = async (enable: boolean) => {
+        try {
+          await setAutomaticUpdates(enable);
+          if (!enable && u.latest && u.update === 'offer') offerUpdate(u.latest);
+        } catch { Alert.alert(t.updateFailed); }
+      };
+      const version = u.latest && u.update === 'offer' ? t.updateAvailable + ' · ' + releaseLabel(u.latest) + '\n\n' : '';
+      Alert.alert(t.autoUpdates, version + t.autoHint, [
+        { text: t.later, style: 'cancel', onPress: () => choose(false) },
+        { text: t.enableUpdates, onPress: () => choose(true) },
+      ]);
+      return;
+    }
     if (u.update === 'offer' && u.latest && offered.current !== releaseLabel(u.latest)) {
       offered.current = releaseLabel(u.latest);
-      offerUpdate(u.latest);
+      offerUpdate(u.latest, mode === 'on');
     }
   }, []);
 
@@ -98,13 +116,13 @@ export default function App() {
     setSignedOutHandler(reset);
     setPasswordHandler(() => setAccount(a => a && !a.mustSetPassword ? { ...a, mustSetPassword: true } : a));
     const check = () => askUpdate().catch(() => {});
-    const foreground = AppState.addEventListener('change', s => { if (s === 'active') check(); });
+    const stopUpdates = watchUpdates(check);
     (async () => {
       await loadSite();
       if (Platform.OS === 'android' && await knownRequired()) setRequired({ update: 'required', latest: null });
       await Promise.all([restore(), check()]);
     })().catch(() => setState('out'));
-    return () => { off(); foreground.remove(); };
+    return () => { off(); stopUpdates(); };
   }, [askUpdate, reset, restore]);
 
   useEffect(() => {

@@ -12,7 +12,7 @@ import { lang } from './i18n';
 const REFRESH_KEY = 'm3d.refresh';
 const REFRESH_SITE_KEY = 'm3d.refreshSite';
 const ACCOUNT_KEY = 'm3d.account'; // legacy profile removed on sign-out
-export const appVersion = Application.nativeApplicationVersion || '1.0.2';
+export const appVersion = Application.nativeApplicationVersion || '1.0.3';
 export const appBuild = Platform.OS === 'android' ? Application.nativeBuildVersion || '' : '';
 export const installedVersion = appBuild ? `${appVersion} (${appBuild})` : appVersion;
 const os = Platform.OS === 'android' ? `Android ${Device.osVersion || ''}` : `${Device.osName || 'iOS'} ${Device.osVersion || ''}`;

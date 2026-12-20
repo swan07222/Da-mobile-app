@@ -5,14 +5,14 @@ import { go } from '../notify';
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { preference, savePreference } from '../database';
-import { useWindowDimensions, ActivityIndicator, Switch, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useWindowDimensions, ActivityIndicator, AppState, Switch, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { type Account, installedVersion } from '../api';
 import { clearRecoveryNotice } from '../background';
 import { pushAvailable, pushEnabled, PushNotConfigured, setPushEnabled } from '../device';
 import { currentSite } from '../config';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { fill, lang, t, w } from '../i18n';
-import { checkUpdate, type Check, openDownload, releaseLabel, type Release } from '../update';
+import { automaticUpdates, checkUpdate, type Check, openDownload, releaseLabel, type Release, setAutomaticUpdates } from '../update';
 import { fmtBytes } from '../format';
 import type { Places } from '../shared';
 import { c, fs, r as radius, title as titleType, type } from '../theme';
@@ -27,9 +27,9 @@ const ROLE_NAMES: Record<string, [string, string]> = {
 const roleName = (r: string) => (ROLE_NAMES[r] ? ROLE_NAMES[r][lang === 'zh' ? 0 : 1] : r);
 const notesOf = (rel: Release) => ((lang === 'zh' ? rel.notes?.zh || rel.notes?.en : rel.notes?.en || rel.notes?.zh) || '').trim();
 
-export function offerUpdate(rel: Release) {
-  Alert.alert(t.updateAvailable, [fill(t.newVersion, { v: releaseLabel(rel) }), notesOf(rel), t.apkHint].filter(Boolean).join('\n\n'), [
-    { text: t.later, style: 'cancel' },
+export function offerUpdate(rel: Release, automatic = false) {
+  Alert.alert(t.updateAvailable, [fill(t.newVersion, { v: releaseLabel(rel) }), notesOf(rel), automatic ? t.autoPending : t.apkHint].filter(Boolean).join('\n\n'), [
+    { text: automatic ? 'OK' : t.later, style: 'cancel' },
     { text: t.downloadApk, onPress: () => openDownload(rel).catch(() => Alert.alert(t.updateFailed, t.network)) },
   ]);
 }
@@ -114,6 +114,14 @@ export default function Me({ account, me, signOut, onRequired }: {
   const transferLabel = lang === 'zh' ? '同时报告传输错误类型（不含文件名或内容）' : 'Include transfer error types without file names or contents';
   const [check, setCheck] = useState<Check | null>(null);
   const [checking, setChecking] = useState(false);
+  const [auto, setAuto] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const refresh = () => automaticUpdates().then(mode => setAuto(mode === 'unavailable' ? null : mode === 'on'));
+    void refresh();
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') void refresh(); });
+    return () => sub.remove();
+  }, []);
 
   const look = useCallback(async (say: boolean) => {
     if (Platform.OS !== 'android') return;
@@ -186,6 +194,15 @@ export default function Me({ account, me, signOut, onRequired }: {
           : <Switch accessibilityLabel={t.pushLabel} value={push} onValueChange={changePush} />
           : <Text style={[st.value, stacked && st.full]}>{t.pushUnavailable}</Text>)}
         {/* iPhone: updates come from the App Store / TestFlight, not from the platform */}
+        {auto !== null && <View style={st.row}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={st.label}>{t.autoUpdates}</Text>
+            <Text style={st.hint}>{auto ? t.autoEnabled : t.autoHint}</Text>
+          </View>
+          <Switch value={auto} accessibilityLabel={t.autoUpdates} onValueChange={value => {
+            setAutomaticUpdates(value).then(setAuto).catch(() => Alert.alert(t.updateFailed));
+          }} />
+        </View>}
         {Platform.OS === 'android'
           ? row(t.checkUpdate, checking ? undefined : () => look(true), <View style={st.version}>
               <Text style={[st.value, { maxWidth: '100%' }]}>{checking ? '…' : installedVersion}</Text>
