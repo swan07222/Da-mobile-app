@@ -7,6 +7,11 @@ const { createInterface } = require('node:readline');
 const service = require('./service.cjs');
 const config = require('../app.json').expo;
 
+// Only emit known route names. Conversation IDs and query strings stay out of reports.
+const loadActions = new Set([
+  'login', 'devices', 'me', 'notices', 'deadlines', 'work', 'direct', 'messages', 'read', 'conversations', 'refresh', 'logout',
+]);
+
 module.exports = async function localSite(t, { load = false, report } = {}) {
   const site = spawn(process.execPath, ['backend/tests/helpers/e2e-site.js', load ? '--mobile-load' : '--mobile'], {
     cwd: require('node:path').resolve(__dirname, '../../website'), stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true,
@@ -32,8 +37,13 @@ module.exports = async function localSite(t, { load = false, report } = {}) {
     }, { fetch: async (url, init) => {
       const start = performance.now();
       const res = await fetch(url, { ...init, redirect: 'manual' });
-      if (report) report(res.status, performance.now() - start);
-      else if (!res.ok) t.diagnostic([init.method || 'GET', new URL(url).pathname, res.status].join(' '));
+      if (report) {
+        const elapsed = performance.now() - start;
+        const path = new URL(url).pathname;
+        const action = path === '/notices/api' ? 'notices' : path.split('/').pop();
+        const label = loadActions.has(action) ? action : 'other';
+        report(res.status, elapsed, `${init.method || 'GET'} ${label}`);
+      } else if (!res.ok) t.diagnostic([init.method || 'GET', new URL(url).pathname, res.status].join(' '));
       return res;
     } });
   };

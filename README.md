@@ -69,12 +69,15 @@ Use Node 24 and npm, as in CI. Android development requires JDK 17, the Android 
 
 ```sh
 npm ci
+npm audit
 npm run lint
 npm run format:check
 npm run typecheck
 npm test
 npm run android
 ```
+
+The npm overrides pin patched versions of `minimatch` for Expo fingerprinting and `css-what` for SVG selectors. Review them when upgrading `@expo/fingerprint` or `css-select`. Remove each override when the parent accepts a patched release, then verify a clean install, audit, tests and both exports.
 
 Use `npm start` to restart Metro for an installed development build. Run `npm run ios` on macOS. For a production bundle check, run `npx expo export --platform all --max-workers 2 --output-dir .expo/export-check`. Keep the output separate from signed APKs in `dist/`.
 
@@ -119,14 +122,14 @@ tests/                   Node tests, local fixtures and synthetic benchmark
 - Keep domain operations in TypeScript services. Pass typed results to screens. Use `api` for authenticated JSON, `page` for site pages and `postForm` for website forms. Check session identity across asynchronous work that touches local files or preferences.
 - Keep two-space indentation, single quotes and explicit types at API boundaries. Biome lints hand-written JS and TS. The formatter check covers the newly separated modules, screens and their tests. Run `npx biome format --write <file>` when editing those files.
 - Edit mobile translations in `src/i18n.ts`. Regenerate `src/site-words.ts` with `node scripts/site-words.mjs` when the sibling website's dictionaries change. Change generated native code through `plugins/` and prebuild in a fresh directory.
-- Run `npm run benchmark` to time grouping and suggestions for 5,000 synthetic contacts and 1,000 pins. It reports Node medians after warm-up. See **Checking a release** for the separate database and device tests.
+- Run `npm run benchmark` to time grouping and suggestions for 5,000 synthetic contacts and 1,000 pins. It also measures client overhead for 1,100 uncached reads across 50 simulated sessions without network traffic. It reports Node medians after warm-up. See **Checking a release** for the separate database and device tests.
 
 ## Internal beta 1.0.1
 
 The current source targets Android build 8 of version 1.0.1. Build 7 is the previous non-push beta. Signed builds 1–4 of 1.0.1 omit the build parameter. The new release endpoint treats these as build 4. Build 5 and later report the native versionCode. Always increase it and give each APK a unique filename.
 
 - Deploy the website backend changes first. Chat advertises `boundedReads` and accepts `readThroughSeq`. The app withholds receipts on older servers. The small `/{org}/work/api/v1/deadlines` endpoint falls back to the workbench on HTTP 404.
-- The server owns accounts, permissions, tasks and chat. Startup verifies the current account online. TanStack Query shares concurrent reads in memory. Contacts and quick replies can be reused for up to 60 seconds within a session. Writes and connection changes invalidate those reads. The app never queues business actions for automatic replay.
+- The server owns accounts, permissions, tasks and chat. Startup verifies the current account online. TanStack Query reuses contacts and quick replies for up to 60 seconds within a session. Other concurrent reads share an in-flight promise that is removed on success or failure. Writes and connection changes invalidate those reads. The app never queues business actions for automatic replay.
 - Visible conversations and notices supply their own badge totals. Typing signals do not refresh lists or badges. Covered lists pause live refreshes and recheck when the user returns.
 - SQLite stores pinned conversation IDs, the diagnostic preference and transfer metadata per site and account. The first use imports legacy pins and pending ZIP records. ZIP contents stay in private files. SQLite is not separately encrypted. Refresh credentials remain in SecureStore.
 - Error reporting is off by default. When enabled under Me, a render failure sends a fixed category to the platform's authenticated app error endpoint. The server records the account and app version. A separate opt-in covers ZIP transfer error types. Neither includes exception text, filenames or stack traces. The server stores the Android build with the version. Its local /metrics endpoint counts accepted reports by category only. The optional Prometheus rule in `scripts/mobile-alerts.yml` starts at five reports of one kind in ten minutes. Adjust this sample threshold to the installation's traffic before enabling alerts.
@@ -187,7 +190,8 @@ To inspect the interface with synthetic data, use a separate build directory. Ch
 ## Checking a release
 
 - `npm run test:site` runs the mobile service code against the sibling website's temporary test server and PostgreSQL database. Requires the website dependencies and its configured test database. The site creates its own synthetic accounts and drops the test database on exit.
-- `npm run test:load` uses the same disposable setup with 50 synthetic accounts. It exercises 50 simultaneous sockets, concurrent reads, duplicate sends, missed messages, delayed read receipts, cross-account access checks, session renewal and logout. Timings measure local response headers. They do not predict production capacity.
+- `npm run test:load` uses the same disposable setup with 50 synthetic accounts. It exercises 50 simultaneous sockets, concurrent reads, duplicate sends, missed messages, delayed read receipts, cross-account access checks, session renewal and logout. Timings measure local response headers overall and by operation. They do not predict production capacity.
+- For latency comparisons, use the same server, database fixture, Node version and machine with emulators and builds stopped. Warm up once, alternate versions for at least three runs each, check request and status totals, then compare the median of each run’s p50, p95 and p99. Keep slow runs in the results.
 - For Android transfer testing, use a separate build copy with `tests/transferSmoke.js` as the root `index.ts`. Change only the Android application ID to `cn.model3d.mobile.smoke`, keep the original namespace and use debug signing with release optimization. Run `node tests/transfer-server.cjs` on the host and `adb reverse tcp:18572 tcp:18572` on the test emulator. Allow notifications. Tap Download and press Home during the transfer. After it completes, reopen, tap Upload and press Home again. Expect `Download-background` and `Upload-background` in the server log. The server validates all 16 pieces against the original 8 MiB fixture. Never distribute this test build.
 - In the website workspace, `npm run benchmark` uses a temporary local site. `node --test backend/tests/ops/backup-restore.test.js` tests the restore drill on a disposable database. See the website operations guide for recovery from an actual offsite backup.
 - On a phone, upgrade an older signed beta, sign in, reopen a task, interrupt and resume a ZIP upload, check a lost submission response, and switch accounts. Confirm chat read receipts and that account data stays separate.

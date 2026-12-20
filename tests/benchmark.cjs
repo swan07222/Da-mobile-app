@@ -24,3 +24,27 @@ for (const [name, run] of Object.entries({
   });
   console.log(name, 'median ms', times.sort((a, b) => a - b)[7].toFixed(3));
 }
+
+// Isolate client overhead from HTTP, password hashing and database load.
+async function benchmarkReads() {
+  const query = require('@tanstack/react-query');
+  const clients = Array.from({ length: 50 }, () => service('online', { '@tanstack/react-query': query }));
+  const times = [];
+  for (let sample = 0; sample < 12; sample++) {
+    const start = performance.now();
+    for (let i = 0; i < 22; i++) {
+      await Promise.all(
+        clients.map(c => c.onlineRead(1, '/chat/api/conversations', false, async () => ({ unread: 1 }))),
+      );
+      for (const client of clients) client.changed();
+    }
+    if (sample >= 3) times.push(performance.now() - start);
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  console.log('1100 uncached reads (no network) median ms', times.sort((a, b) => a - b)[4].toFixed(3));
+}
+
+benchmarkReads().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

@@ -35,6 +35,40 @@ test('only contacts and quick replies reuse completed reads, within one session 
   assert.notEqual(await read(people), fresh);
 });
 
+test('uncached reads isolate sessions, pages and revisions even when older reads finish late', async t => {
+  const cache = online();
+  t.after(cache.clearQueries);
+  const read = (fetcher, session = 1, page = false) => cache.onlineRead(session, '/org/work', page, fetcher);
+  const old = Promise.withResolvers();
+  let started = false;
+  const first = read(() => { started = true; return old.promise; });
+  assert.equal(started, true, 'start fetch in the same turn as other concurrent reads');
+  assert.equal(await read(async () => 'other account', 2), 'other account');
+  assert.equal(await read(async () => 'page', 1, true), 'page');
+  cache.changed();
+  const fresh = Promise.withResolvers();
+  const second = read(() => fresh.promise);
+  old.resolve('old');
+  assert.equal(await first, 'old');
+  const shared = read(async () => 'duplicate');
+  cache.clearQueries();
+  assert.equal(await read(async () => 'after reset'), 'after reset');
+  fresh.resolve('fresh');
+  assert.deepEqual(await Promise.all([second, shared]), ['fresh', 'fresh']);
+});
+
+test('a failed shared read can be retried immediately', async () => {
+  const cache = online();
+  let calls = 0;
+  const read = () => cache.onlineRead(1, '/chat/api/unread', false, async () => {
+    if (++calls === 1) throw new Error('unavailable');
+    return 5;
+  });
+  await Promise.all([assert.rejects(read(), /unavailable/), assert.rejects(read(), /unavailable/)]);
+  assert.equal(calls, 1);
+  assert.equal(await read(), 5);
+});
+
 test('typing causes zero badge/list reads, mixed events still refresh, and inactive badges stay idle', async () => {
   const timers = new Set(), listeners = new Set(), cleanups = [], calls = [], updates = [];
   const AppState = {

@@ -34,6 +34,27 @@ test('logout wins when refresh finishes late', async () => {
   assert.equal(api.accessToken(), '');
 });
 
+test('a shared in-flight read cannot deliver the old account’s data after another login', async () => {
+  const started = Promise.withResolvers(), late = Promise.withResolvers();
+  let reads = 0;
+  const { api } = client(async (url, init) => {
+    if (url.endsWith('/login')) return response(tokens(JSON.parse(init.body).email));
+    if (url.endsWith('/logout')) return response({});
+    if (++reads === 1) { started.resolve(); return late.promise; }
+    return response({ unread: 3 });
+  });
+  await api.signIn('first', 'password');
+  const read = () => api.api('/chat/api/unread');
+  const pending = [read(), read()].map(p => assert.rejects(p, { code: 'signed-out' }));
+  await started.promise;
+  await api.signOut();
+  await api.signIn('second', 'password');
+  assert.deepEqual(await read(), { unread: 3 });
+  late.resolve(response({ unread: 17 }));
+  await Promise.all(pending);
+  assert.equal(reads, 2);
+});
+
 test('logout waits for an already-running secure storage write', async () => {
   const started = Promise.withResolvers(), late = Promise.withResolvers();
   const { api, store } = client(async () => response(tokens('a')), {

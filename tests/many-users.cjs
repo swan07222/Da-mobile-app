@@ -8,6 +8,12 @@ const localSite = require('./localSite.cjs');
 const { parsePage } = require('./service.cjs')('chatSync', { zod: require('zod') });
 
 const count = 50;
+function percentiles(times) {
+  const sorted = [...times].sort((a, b) => a - b);
+  const ms = p => Math.round(sorted[Math.ceil(sorted.length * p) - 1]);
+  return { p50: ms(.50), p95: ms(.95), p99: ms(.99) };
+}
+
 async function phase(t, name, users, act) {
   const result = await Promise.allSettled(users.map(act));
   const errors = result.filter(r => r.status === 'rejected');
@@ -20,8 +26,15 @@ async function phase(t, name, users, act) {
 
 test('50 mobile sessions with simultaneous foreground, background and reconnect activity', { timeout: 300000 }, async t => {
   const times = [], statuses = {};
-  const { phone, base, password } = await localSite(t, { load: true, report(status, ms) {
+  const byOperation = new Map();
+  const { phone, base, password } = await localSite(t, { load: true, report(status, ms, operation) {
     times.push(ms);
+    let samples = byOperation.get(operation);
+    if (!samples) {
+      samples = [];
+      byOperation.set(operation, samples);
+    }
+    samples.push(ms);
     statuses[status] = (statuses[status] || 0) + 1;
   } });
   const users = Array.from({ length: count }, (_, i) => ({
@@ -136,12 +149,14 @@ test('50 mobile sessions with simultaneous foreground, background and reconnect 
       await u.api.signOut();
       assert.equal(await u.api.resume(), null);
     });
+    assert.equal(times.length, 2325, 'unexpected request count for the 50-session workload');
     assert.equal((statuses[403] || 0) + (statuses[404] || 0), count);
     assert.ok(Object.keys(statuses).every(s => [200,201,204,403,404].includes(+s)));
   } finally {
     for (const u of users) u.socket?.terminate();
-    times.sort((a,b) => a-b);
-    const ms = p => Math.round(times[Math.ceil(times.length * p) - 1]);
-    t.diagnostic(JSON.stringify({ requests: times.length, statuses, headerLatencyMs: { p50: ms(.50), p95: ms(.95), p99: ms(.99) } }));
+    for (const [operation, samples] of byOperation) {
+      t.diagnostic(JSON.stringify({ operation, samples: samples.length, headerLatencyMs: percentiles(samples) }));
+    }
+    t.diagnostic(JSON.stringify({ requests: times.length, statuses, headerLatencyMs: percentiles(times) }));
   }
 });
