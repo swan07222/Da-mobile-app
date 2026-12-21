@@ -169,7 +169,9 @@ function useSearch(q: string) {
         signal: ctrl.signal,
       })
         .then(d => {
-          if (!ctrl.signal.aborted) setS({ q: query, results: d.results, more: d.more, busy: false, failed: false });
+          // A reply without a result list is a failed search, not a crash.
+          if (!Array.isArray(d?.results)) throw new Error('Invalid search reply');
+          if (!ctrl.signal.aborted) setS({ q: query, results: d.results, more: !!d.more, busy: false, failed: false });
         })
         .catch(e => {
           if (!ctrl.signal.aborted)
@@ -199,8 +201,9 @@ function useSearch(q: string) {
         `/chat/api/search?q=${encodeURIComponent(s.q)}&offset=${offset}`,
         { signal: ctrl.signal },
       );
+      if (!Array.isArray(page?.results)) throw new Error('Invalid search reply');
       if (!ctrl.signal.aborted)
-        setS(x => ({ ...x, results: [...x.results, ...page.results], more: page.more, failed: false }));
+        setS(x => ({ ...x, results: [...x.results, ...page.results], more: !!page.more, failed: false }));
     } catch (error) {
       if (!ctrl.signal.aborted)
         setS(x => ({ ...x, failed: true, limited: error instanceof ApiError && error.status === 429 }));

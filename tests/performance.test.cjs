@@ -136,3 +136,10 @@ test('ordered message merges preserve edits, old history and out-of-order local 
   }
   assert.deepEqual(old.map(m => m.text), ['old', 'old', 'old']);
 });
+
+test('a send or edit reply without a message leaves the conversation unchanged', () => {
+  const { mergeMessages } = service('chatSync', { zod: require('zod') });
+  const old = [3, 5].map(seq => ({ seq, text: 'old' }));
+  for (const bad of [[undefined], [null], [{ text: 'no seq' }], [{ seq: '4' }]]) assert.equal(mergeMessages(old, bad), old);
+  assert.deepEqual(mergeMessages(old, [undefined, { seq: 4, text: 'new' }]).map(m => m.seq), [3, 4, 5]);
+});

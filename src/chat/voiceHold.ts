@@ -1,8 +1,18 @@
 import type { AudioRecorder } from 'expo-audio';
 
 export type HoldState = { ms: number; cancelling: boolean; ready: boolean };
+type Permission = () => Promise<{ granted: boolean }>;
+
+// Asking Android for permission can take focus and terminate the touch, even
+// when access was granted previously. A real dialog consumes that first press.
+export async function microphonePermission(check: Permission, ask: Permission) {
+  if ((await check()).granted) return true;
+  return (await ask()).granted ? 'prompted' : false;
+}
+
 type Callbacks = {
-  permission: () => Promise<boolean>;
+  permission: () => Promise<boolean | 'prompted'>;
+  prompted: () => void;
   audioMode: (enabled: boolean) => Promise<void>;
   display: (state: HoldState | null) => void;
   error: (reason: 'denied' | 'short' | 'failed') => void;
@@ -15,7 +25,7 @@ const CANCEL_DISTANCE = 60;
 // One hold owns the recorder through permission, preparation and stop. Releasing
 // during startup must never start a recording after the finger has lifted.
 export function voiceHold(rec: AudioRecorder, ui: Callbacks) {
-  let current: { startY: number; cancelled: boolean; released: boolean; end: () => void } | null = null;
+  let current: { startY: number; cancelled: boolean; released: boolean; early: boolean; end: () => void } | null = null;
   let state: HoldState = { ready: false, cancelling: false, ms: 0 };
 
   function move(y: number) {
@@ -31,6 +41,8 @@ export function voiceHold(rec: AudioRecorder, ui: Callbacks) {
     if (!current || current.released) return;
     if (y !== undefined) move(y);
     current.released = true;
+    // A tap, or a lift before the microphone started, discards the hold but still says to hold longer.
+    current.early = !state.ready && !state.cancelling;
     current.cancelled = state.cancelling || !state.ready;
     current.end();
   }
@@ -48,7 +60,7 @@ export function voiceHold(rec: AudioRecorder, ui: Callbacks) {
     const lifted = new Promise<void>(resolve => {
       end = resolve;
     });
-    const hold = { startY: y, cancelled: false, released: false, end };
+    const hold = { startY: y, cancelled: false, released: false, early: false, end };
     current = hold;
     state = { ready: false, cancelling: false, ms: 0 };
     ui.display(state);
@@ -58,8 +70,15 @@ export function voiceHold(rec: AudioRecorder, ui: Callbacks) {
     let uri: string | null = null;
     let duration = 0;
     let failure: 'denied' | 'short' | 'failed' | undefined;
+    let prompted = false;
     try {
-      if (!(await ui.permission())) {
+      const permission = await ui.permission();
+      if (permission === 'prompted') {
+        prompted = true;
+        ui.prompted();
+        return;
+      }
+      if (!permission) {
         failure = 'denied';
         return;
       }
@@ -110,7 +129,8 @@ export function voiceHold(rec: AudioRecorder, ui: Callbacks) {
       ui.display(null);
       if (hold.cancelled || failure) {
         if (uri) ui.discard(uri);
-        if (failure && !hold.cancelled) ui.error(failure);
+        const reason = hold.early && !prompted ? (failure ?? 'short') : hold.cancelled ? undefined : failure;
+        if (reason) ui.error(reason);
       } else if (uri) send(uri, duration);
     }
   }

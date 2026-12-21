@@ -12,7 +12,7 @@ import { lang } from './i18n';
 const REFRESH_KEY = 'm3d.refresh';
 const REFRESH_SITE_KEY = 'm3d.refreshSite';
 const ACCOUNT_KEY = 'm3d.account'; // legacy profile removed on sign-out
-export const appVersion = Application.nativeApplicationVersion || '1.0.4';
+export const appVersion = Application.nativeApplicationVersion || '1.0.6';
 export const appBuild = Platform.OS === 'android' ? Application.nativeBuildVersion || '' : '';
 export const installedVersion = appBuild ? `${appVersion} (${appBuild})` : appVersion;
 const os = Platform.OS === 'android' ? `Android ${Device.osVersion || ''}` : `${Device.osName || 'iOS'} ${Device.osVersion || ''}`;
@@ -242,6 +242,8 @@ export async function page<P = unknown>(path: string): Promise<{ page: string; t
   const out = await api<{ page: string; title: string; props: P; shared?: unknown }>(path, { headers: { 'X-M3D-Page': '1' } });
   if (out.page === 'auth') throw new ApiError(401, 'signed-out');
   if (out.page === 'no-access') throw new ApiError(403, 'no-access');
+  // A reply that is not a page (an older server, a proxy's page) is a failed load the screen can retry, not data.
+  if (!out.props || typeof out.props !== 'object') throw new ApiError(502, 'bad-page');
   return out;
 }
 

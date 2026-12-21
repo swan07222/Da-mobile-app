@@ -1,4 +1,8 @@
-import { PermissionsAndroid, Platform } from 'react-native';
+import { PermissionsAndroid, Platform, ToastAndroid } from 'react-native';
+
+export function showHint(message: string) {
+  ToastAndroid.show(message, ToastAndroid.LONG);
+}
 
 export async function allowNotifications(): Promise<boolean> {
   if (Number(Platform.Version) < 33) return true;

@@ -91,6 +91,19 @@ test('logout wins when refresh finishes late', async () => {
   assert.equal(api.accessToken(), '');
 });
 
+test('a page reply without props is an error the screen can retry, not an empty page', async () => {
+  const { api } = client(async (url, init) => {
+    if (url.endsWith('/login')) return response(tokens(JSON.parse(init.body).email));
+    if (url.endsWith('/bare')) return response({ ok: true, update: 'none' });
+    if (url.endsWith('/empty')) return response({ page: 'briefs', title: 't', props: null });
+    return response({ page: 'briefs', title: 't', props: { rows: [] } });
+  });
+  await api.signIn('first', 'password');
+  await assert.rejects(api.page('/bare'), { code: 'bad-page' });
+  await assert.rejects(api.page('/empty'), { code: 'bad-page' });
+  assert.deepEqual((await api.page('/ok')).props, { rows: [] });
+});
+
 test('a shared in-flight read cannot deliver the old account’s data after another login', async () => {
   const started = Promise.withResolvers(), late = Promise.withResolvers();
   let reads = 0;

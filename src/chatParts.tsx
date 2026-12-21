@@ -2,11 +2,11 @@
 // quote of what a reply answers, "Forwarded from", the reaction chips under a bubble, a voice message's player; and the
 // phone's own recorder bar, reaction bar and forward picker.
 import {
-  RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus,
+  getRecordingPermissionsAsync, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus,
   useAudioRecorder,
 } from 'expo-audio';
 import { File } from 'expo-file-system';
-import { type HoldState, voiceHold } from './chat/voiceHold';
+import { type HoldState, microphonePermission, voiceHold } from './chat/voiceHold';
 import { useMemo, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, FlatList, Modal, Pressable, StyleSheet, Text, View, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +15,7 @@ import { currentSite } from './config';
 import { download, localFile } from './files';
 import { fmtClock } from './format';
 import { t, w } from './i18n';
+import { showHint } from './platform/notifications';
 import { c, fs, r, type } from './theme';
 import { Avatar } from './ui';
 import { Icon, type IconName } from './icons';
@@ -136,13 +137,14 @@ function VoicePlayer({ uri, ms, mine }: { uri: string; ms: number; mine: boolean
 }
 
 /** Keep the microphone mounted for the entire gesture, including audio setup. */
-export function Recorder({ focused, onDone, onRecording, onStart }: {
-  focused: boolean; onDone: (uri: string, ms: number) => void; onRecording: (active: boolean) => void; onStart: () => void;
+export function Recorder({ focused, onDone, onRecording }: {
+  focused: boolean; onDone: (uri: string, ms: number) => void; onRecording: (active: boolean) => void;
 }) {
   const rec = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [state, setState] = useState<HoldState | null>(null);
   const hold = useMemo(() => voiceHold(rec, {
-    permission: async () => (await requestRecordingPermissionsAsync()).granted,
+    permission: () => microphonePermission(getRecordingPermissionsAsync, requestRecordingPermissionsAsync),
+    prompted: () => showHint(t.voiceGranted),
     audioMode: enabled => setAudioModeAsync({ allowsRecording: enabled, playsInSilentMode: true }),
     display: next => {
       setState(next);
@@ -163,7 +165,6 @@ export function Recorder({ focused, onDone, onRecording, onStart }: {
 
   function start(y: number) {
     if (!focused || AppState.currentState !== 'active') return;
-    onStart();
     void hold.press(y, onDone);
   }
   const cancelling = state?.cancelling;
@@ -185,14 +186,16 @@ export function Recorder({ focused, onDone, onRecording, onStart }: {
           else if (nativeEvent.actionName === 'activate') { if (state) hold.release(); else start(0); }
         }}
         onAccessibilityEscape={hold.cancel}
-        onStartShouldSetResponder={() => focused}
-        onResponderGrant={e => start(e.nativeEvent.pageY)}
+        hitSlop={6}
+        onStartShouldSetResponderCapture={() => focused}
+        onResponderGrant={e => { start(e.nativeEvent.pageY); return true; }}
+        onResponderTerminationRequest={() => false}
         onResponderStart={e => { if (e.nativeEvent.touches.length > 1) hold.cancel(); }}
         onResponderMove={e => hold.move(e.nativeEvent.pageY)}
         onResponderRelease={e => hold.release(e.nativeEvent.pageY)}
         onResponderTerminate={hold.cancel}
         style={[st.mic, state && { backgroundColor: c.act, borderColor: c.act }, cancelling && { backgroundColor: c.bad, borderColor: c.bad }]}>
-        <Icon name={cancelling ? 'x' : 'mic'} size={22} color={cancelling ? c.onInk : c.ink} />
+        <View pointerEvents="none"><Icon name={cancelling ? 'x' : 'mic'} size={22} color={cancelling ? c.onInk : c.ink} /></View>
       </View>
     </>
   );
@@ -266,7 +269,7 @@ const st = StyleSheet.create({
   waveDone: { height: 4, backgroundColor: c.ink },
   voiceTime: { fontSize: fs.xs, color: c.muted, minWidth: 38, textAlign: 'right', ...type(400, true) },
   mic: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: r, borderWidth: 1, borderColor: c.lineStrong },
-  recBar: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderRadius: r, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: c.subtle },
+  recBar: { position: 'absolute', left: 0, right: 50, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderRadius: r, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: c.subtle },
   recDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: c.bad },
   recTime: { fontSize: fs.md - 1, color: c.text, ...type(600, true) },
   recHint: { flex: 1, fontSize: fs.sm, color: c.muted, ...type(400) },

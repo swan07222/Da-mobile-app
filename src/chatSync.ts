@@ -1,7 +1,9 @@
 import { z } from 'zod';
 
 // Both inputs are ordered, unique pages (or a single local send / edit). Newer data wins ties.
-export function mergeMessages<T extends { seq: number }>(current: T[], incoming: T[]): T[] {
+// A reply without a usable message (an older server, a proxy page) is skipped rather than crashing the chat.
+export function mergeMessages<T extends { seq: number }>(current: T[], list: (T | null | undefined)[]): T[] {
+  const incoming = list.filter((m): m is T => Number.isSafeInteger(m?.seq));
   if (!incoming.length) return current;
   if (!current.length) return incoming;
   if (current[current.length - 1].seq < incoming[0].seq) return current.concat(incoming);

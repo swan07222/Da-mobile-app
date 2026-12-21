@@ -7,7 +7,7 @@ function fixture(overrides = {}) {
   const calls = [];
   const sent = [];
   const state = [];
-  const { voiceHold } = service(
+  const { voiceHold, microphonePermission } = service(
     'chat/voiceHold',
     {},
     {
@@ -30,7 +30,15 @@ function fixture(overrides = {}) {
     ...overrides.rec,
   };
   const hold = voiceHold(rec, {
-    permission: async () => true,
+    permission: () =>
+      microphonePermission(
+        overrides.check ?? (async () => ({ granted: true })),
+        overrides.ask ??
+          (async () => {
+            throw Error('Unexpected microphone prompt');
+          }),
+      ),
+    prompted: () => calls.push('prompted'),
     audioMode: async on => calls.push(on ? 'enable' : 'disable'),
     display: s => state.push(s),
     error: reason => calls.push(reason),
@@ -41,6 +49,57 @@ function fixture(overrides = {}) {
   return { hold, press, rec, calls, sent, state, tick: () => tick?.() };
 }
 const flush = () => new Promise(resolve => setImmediate(resolve));
+
+test('a permission dialog consumes the first touch and never interrupts subsequent holds', async () => {
+  let granted = false;
+  let prompts = 0;
+  const x = fixture({
+    check: async () => ({ granted }),
+    ask: async () => {
+      prompts++;
+      granted = true;
+      x.hold.cancel();
+      return { granted };
+    },
+  });
+  await x.press();
+  assert.deepEqual(x.calls, ['prompted']);
+  for (let i = 0; i < 2; i++) {
+    const done = x.press();
+    await flush();
+    x.tick();
+    assert.equal(x.state.at(-1).ready, true);
+    assert.equal(x.sent.length, i);
+    x.hold.release();
+    await done;
+  }
+  assert.equal(prompts, 1);
+  assert.equal(x.sent.length, 2);
+});
+
+test('granting permission cannot start a recording until a fresh press, even without a cancel event', async () => {
+  const x = fixture({ check: async () => ({ granted: false }), ask: async () => ({ granted: true }) });
+  await x.press();
+  assert.deepEqual(x.calls, ['prompted']);
+  assert.equal(x.sent.length, 0);
+});
+
+test('a quick tap says to hold, but a tap that opened the permission dialog shows only the grant hint', async () => {
+  const tap = fixture();
+  const done = tap.press();
+  tap.hold.release(200);
+  await done;
+  assert.deepEqual(
+    tap.calls.filter(c => c === 'short' || c === 'start'),
+    ['short'],
+  );
+
+  const x = fixture({ check: async () => ({ granted: false }), ask: async () => ({ granted: true }) });
+  const prompt = x.press();
+  x.hold.release(200);
+  await prompt;
+  assert.deepEqual(x.calls, ['prompted']);
+});
 
 test('holding starts recording and release sends the native duration exactly once', async () => {
   const x = fixture();
@@ -96,6 +155,7 @@ for (const stage of ['permission', 'audio mode', 'preparation']) {
     wait.resolve(true);
     await done;
     assert.equal(x.calls.includes('start'), false);
+    assert.equal(x.calls.filter(c => c === 'short').length, 1);
     assert.equal(x.calls.includes('stop'), stage === 'preparation');
     assert.equal(x.sent.length, 0);
     assert.equal(x.state.at(-1), null);

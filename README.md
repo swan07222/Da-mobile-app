@@ -127,9 +127,9 @@ tests/                   Node tests, local fixtures and synthetic benchmark
 - Edit mobile translations in `src/i18n.ts`. Regenerate `src/site-words.ts` with `node scripts/site-words.mjs` when the sibling website's dictionaries change. Change generated native code through `plugins/` and prebuild in a fresh directory.
 - Run `npm run benchmark` to time grouping and suggestions for 5,000 synthetic contacts and 1,000 pins. It also measures client overhead for 1,100 uncached reads across 50 simulated sessions without network traffic. It reports Node medians after warm-up. See **Checking a release** for the separate database and device tests.
 
-## Android release 1.0.4
+## Android release 1.0.6
 
-The current source targets version 1.0.4 (build 11). Version 1.0.3 (build 10) introduced automatic updates. Earlier releases need manual installation. Version 1.0.1 build 8 was released to a 10% cohort. Older servers omit the build number, so increase the public version for every rollout on those servers. Build 7 is the previous non-push beta. Signed builds 1–4 of 1.0.1 omit the build parameter. The new release endpoint treats these as build 4. Build 5 and later report the native versionCode. Always increase it and give each APK a unique filename.
+The current source targets version 1.0.6 (build 13). Version 1.0.5 (build 12) was published without push and withdrawn within minutes; never reuse that version. Version 1.0.3 (build 10) introduced automatic updates. Earlier releases need manual installation. Version 1.0.1 build 8 was released to a 10% cohort. Older servers omit the build number, so increase the public version for every rollout on those servers. Build 7 is the previous non-push beta. Signed builds 1–4 of 1.0.1 omit the build parameter. The new release endpoint treats these as build 4. Build 5 and later report the native versionCode. Always increase it and give each APK a unique filename.
 
 - Deploy the website backend changes first. Chat advertises `boundedReads` and accepts `readThroughSeq`. The app withholds receipts on older servers. The small `/{org}/work/api/v1/deadlines` endpoint falls back to the workbench on HTTP 404.
 - The server owns accounts, permissions, tasks and chat. Startup verifies the current account online. TanStack Query reuses contacts and quick replies for up to 60 seconds within a session. Other concurrent reads share an in-flight promise that is removed on success or failure. Writes and connection changes invalidate those reads. The app never queues business actions for automatic replay.
@@ -177,8 +177,8 @@ The current source targets version 1.0.4 (build 11). Version 1.0.3 (build 10) in
    and `android/local.properties` with `sdk.dir`.
    `npx expo prebuild -p android` (the signing plugin wires the key in), then
    `cd android && ./gradlew assembleRelease` → `android/app/build/outputs/apk/release/app-release.apk`.
-4. Build version 1.0.4 with Android versionCode 11. On Windows use `MODEL3D_CMAKE_DIR=E:/b`. The packaging plugin compresses the native libraries, which Android extracts at installation, and shrinks unused resources.
-5. After verifying the signing certificate, versionCode and checksum, copy the APK to the server. Publish using `node backend/scripts/app-release.js android model3d-1.0.4-build11.apk --version 1.0.4 --build 11 --percent 100 --en "Hold the microphone to record, release to send or slide up to cancel" --zh "按住麦克风录音，松开发送，上滑取消"`. Verify that 1.0.3 receives an optional offer and 1.0.4 receives none.
+4. Build version 1.0.6 with Android versionCode 13. On Windows use `MODEL3D_CMAKE_DIR=E:/b`. The packaging plugin compresses the native libraries, which Android extracts at installation, and shrinks unused resources.
+5. After verifying the signing certificate, versionCode and checksum, copy the APK to the server. Publish using `node backend/scripts/app-release.js android model3d-1.0.6-build13.apk --version 1.0.6 --build 13 --percent 100 --en "Hold the microphone to record, release to send or slide up to cancel" --zh "按住麦克风录音，松开发送，上滑取消"`. Verify that 1.0.4 receives an optional offer and 1.0.6 receives none.
 
 ## Mobile interface checks
 

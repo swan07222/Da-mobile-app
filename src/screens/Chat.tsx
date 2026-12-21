@@ -97,6 +97,8 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardOpen();
+  // Recording keeps the composer mounted; close quick replies so a chip cannot replace the hidden draft mid-hold.
+  useEffect(() => { if (recording) setShowReplies(false); }, [recording]);
 
   const merge = useCallback((list: Msg[]) => {
     if (list.length) setMsgs(old => mergeMessages(old, list));
@@ -493,22 +495,26 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
       )}
       {left <= MAX - WARN && <Text style={[st.left, left < 0 && { color: c.bad }]}>{w('chat.Composer.charsLeft', { n: left })}</Text>}
       <View style={[st.compose, { paddingBottom: 12 + (keyboard ? 0 : insets.bottom) }]}>
-        {!recording && <>
-        {!editing && (
-          <Pressable accessibilityRole="button" onPress={attachMenu} style={st.icon} accessibilityLabel={w('chat.Composer.attach')}><Icon name="clip" size={22} color={c.text2} /></Pressable>
-        )}
-        {!editing && replies.length > 0 && (
-          <Pressable accessibilityRole="button" onPress={() => setShowReplies((v) => !v)} style={[st.icon, showReplies && { backgroundColor: c.hover }]} accessibilityLabel={w('chat.Composer.quickReplies')}><Icon name="chat" size={22} color={c.text2} /></Pressable>
-        )}
-        <TextInput accessibilityLabel={w('chat.Composer.writeAMessage')} style={st.input} value={text} onChangeText={setText} placeholder={w('chat.Composer.writeAMessage')} placeholderTextColor={c.faint} multiline maxLength={MAX} />
-        </>}
-        {recording || (!editing && !text.trim()) ? (
-          <Recorder focused={focused} onDone={sendVoice} onRecording={setRecording} onStart={() => { Keyboard.dismiss(); setShowReplies(false); }} />
-        ) : (
-          <Pressable onPress={submit} accessibilityRole="button" accessibilityLabel={editing ? w('chat.Composer.save') : w('chat.Composer.send')} style={({ pressed }) => [st.send, pressed && { backgroundColor: c.actHover }, !text.trim() && { opacity: 0.45 }]} disabled={!text.trim()}>
-            <Icon name={editing ? 'check' : 'send'} size={22} color={c.actInk} />
-          </Pressable>
-        )}
+        <View collapsable={false} style={st.composeRow}>
+          {/* Keep the focused input mounted so the keyboard cannot move the mic mid-hold. */}
+          <View collapsable={false} style={[st.composeRow, { flex: 1 }, recording && { opacity: 0 }]} pointerEvents={recording ? 'none' : 'auto'}
+            accessibilityElementsHidden={recording} importantForAccessibility={recording ? 'no-hide-descendants' : 'auto'}>
+            {!editing && (
+              <Pressable accessibilityRole="button" onPress={attachMenu} style={st.icon} accessibilityLabel={w('chat.Composer.attach')}><Icon name="clip" size={22} color={c.text2} /></Pressable>
+            )}
+            {!editing && replies.length > 0 && (
+              <Pressable accessibilityRole="button" onPress={() => setShowReplies((v) => !v)} style={[st.icon, showReplies && { backgroundColor: c.hover }]} accessibilityLabel={w('chat.Composer.quickReplies')}><Icon name="chat" size={22} color={c.text2} /></Pressable>
+            )}
+            <TextInput accessibilityLabel={w('chat.Composer.writeAMessage')} style={st.input} value={text} onChangeText={(v) => { if (!recording) setText(v); }} placeholder={w('chat.Composer.writeAMessage')} placeholderTextColor={c.faint} multiline maxLength={MAX} />
+          </View>
+          {recording || (!editing && !text.trim()) ? (
+            <Recorder focused={focused} onDone={sendVoice} onRecording={setRecording} />
+          ) : (
+            <Pressable onPress={submit} accessibilityRole="button" accessibilityLabel={editing ? w('chat.Composer.save') : w('chat.Composer.send')} style={({ pressed }) => [st.send, pressed && { backgroundColor: c.actHover }, !text.trim() && { opacity: 0.45 }]} disabled={!text.trim()}>
+              <Icon name={editing ? 'check' : 'send'} size={22} color={c.actInk} />
+            </Pressable>
+          )}
+        </View>
       </View>
       <ReactBar visible={!!reacting} onClose={() => setReacting(null)} onPick={(e) => reacting && react(reacting, e)} />
       {group && <GroupInfo conv={group} me={me} visible={info} onClose={() => setInfo(false)} onChanged={() => load('')} onLeft={() => { setInfo(false); navigation?.goBack(); }} />}
@@ -604,7 +610,8 @@ const st = StyleSheet.create({
   editCancel: { fontSize: fs.sm, color: c.actInk, textDecorationLine: 'underline', ...type(600) },
   replies: { flexGrow: 0, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line },
   left: { paddingHorizontal: 16, paddingVertical: 4, backgroundColor: c.surface, fontSize: fs.xs, color: c.warn, textAlign: 'right', ...type(400) },
-  compose: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingHorizontal: 10, paddingTop: 10, paddingBottom: 12, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line },
+  compose: { paddingHorizontal: 10, paddingTop: 10, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line },
+  composeRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: r },
   iconText: { fontSize: 18 },
   input: { flex: 1, minHeight: 44, maxHeight: 140, paddingHorizontal: 12, paddingTop: 9, paddingBottom: 9, borderWidth: 1, borderColor: c.lineStrong, borderRadius: r, fontSize: fs.md, color: c.text, backgroundColor: c.subtle, ...type(400) },
