@@ -1,13 +1,13 @@
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
-import { useBadgeSync } from '../badges';
+import { useBadgeSync } from '../../services/badges';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
-import { api, errorText, post } from '../api';
-import { fmtAgo, fmtMinute, fmtTimeFull } from '../format';
-import { t, w } from '../i18n';
-import * as live from '../live';
+import { api, errorText, post } from '../../services/api';
+import { fmtAgo, fmtMinute, fmtTimeFull } from '../../services/format';
+import { t, w } from '../../services/i18n';
+import * as live from '../../services/live';
 import { c, fs, r, type } from '../theme';
-import { Button, Chips, Empty, Flash, Input, Pill, Tabs } from '../ui';
+import { Button, Chips, Empty, Flash, Input, Pill, Tabs } from '../components';
 
 type NoticeItem = {
   id: string;

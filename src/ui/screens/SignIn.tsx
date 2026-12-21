@@ -4,11 +4,11 @@ import { useRef, useState } from 'react';
 import { Svg, Path } from 'react-native-svg';
 import { Image, Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { type Account, ApiError, codeResend, codeStart, codeVerify, joinStart, probe, signIn, type SignInResult, twoFactor } from '../api';
-import { builtInSite, cleanSite, currentSite, saveSite } from '../config';
-import { lang, t, w } from '../i18n';
+import { type Account, ApiError, codeResend, codeStart, codeVerify, joinStart, probe, signIn, type SignInResult, twoFactor } from '../../services/api';
+import { builtInSite, cleanSite, currentSite, saveSite } from '../../services/config';
+import { lang, t, w } from '../../services/i18n';
 import { c, fs, r as radius, title as titleType, type } from '../theme';
-import { Button, Field, Flash } from '../ui';
+import { Button, Field, Flash } from '../components';
 
 type Mode = 'password' | 'code' | 'join';
 
@@ -185,7 +185,7 @@ export default function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => voi
         <ScrollView ref={scroll} contentContainerStyle={st.wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           <View style={st.form}>
             <View style={st.brand}>
-              <Image source={require('../../assets/logo-wordmark.png')} style={st.logo} resizeMode="contain" accessibilityLabel={t.appName} />
+              <Image source={require('../../../assets/logo-wordmark.png')} style={st.logo} resizeMode="contain" accessibilityLabel={t.appName} />
               <View pointerEvents="none" accessible={false} style={st.drawing}>
                 <Svg width="100%" height="100%" viewBox="0 0 152 120" fill="none">
                   <Path d="M0 79 135 1M18 91 151 14M37 102 152 36M56 113 152 58M80 120 152 79M20 51 138 119M38 40 152 106M56 29 152 84M74 18 152 63M92 7 152 41" stroke="#e2e6ec" />

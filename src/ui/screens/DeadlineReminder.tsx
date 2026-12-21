@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { AppState, Pressable, Text } from 'react-native';
-import { nextReminder, type Reminder } from '../deadlines';
-import { t, w } from '../i18n';
-import * as live from '../live';
-import type { WorkPlace } from '../shared';
+import { nextReminder, type Reminder } from '../../services/deadlines';
+import { t, w } from '../../services/i18n';
+import * as live from '../../services/live';
+import type { WorkPlace } from '../../services/shared';
 import { c, type } from '../theme';
 import { fmtTimeBj, leftText, useNow } from '../work';
 
-import { deadline, type Mine } from '../tasks/workbench';
+import { deadline, type Mine } from '../../services/tasks/workbench';
 
 export default function DeadlineReminder({ groups, open }: { groups: WorkPlace[]; open: (r: Reminder) => void }) {
   const ids = JSON.stringify(groups.map(g => g.org));

@@ -9,7 +9,10 @@ function service(name, dependencies, globals = {}) {
   // Share only transpiled text. Every simulated phone has separate module state.
   let js = compiled.get(name);
   if (!js) {
-    const source = fs.readFileSync('src/' + name + '.ts', 'utf8');
+    // Names are relative to a layer folder: logic lives in src/services, the theme in src/ui.
+    const file = ['src/services/', 'src/ui/'].map(dir => dir + name + '.ts').find(f => fs.existsSync(f));
+    assert.ok(file, 'No service named ' + name);
+    const source = fs.readFileSync(file, 'utf8');
     js = ts.transpileModule(source, {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
     }).outputText;

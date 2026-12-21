@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { type Account, me } from '../api';
-import { t, w } from '../i18n';
+import { type Account, me } from '../../services/api';
+import { t, w } from '../../services/i18n';
 import { c, fs, r as radius, title as titleType, type } from '../theme';
-import { Avatar, Button, Flash } from '../ui';
+import { Avatar, Button, Flash } from '../components';
 
 const EVERY_MS = 30000;
 
@@ -40,7 +40,7 @@ export default function Waiting({ account, onChange, signOut }: { account: Accou
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView contentContainerStyle={st.wrap}>
-        <Image source={require('../../assets/logo-wordmark.png')} style={st.logo} resizeMode="contain" accessibilityLabel={t.appName} />
+        <Image source={require('../../../assets/logo-wordmark.png')} style={st.logo} resizeMode="contain" accessibilityLabel={t.appName} />
         <View style={st.card}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
             <Avatar name={account.name} size={44} />

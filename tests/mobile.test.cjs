@@ -573,8 +573,8 @@ test('English and Chinese beta labels and deadline messages resolve', () => {
 });
 
 test('mobile text stays legible on primary, secondary, warning and error surfaces', () => {
-  const fonts = Object.fromEntries(fs.readdirSync('assets/fonts').map(file => ['../assets/fonts/' + file, file]));
-  const { c } = service('theme', { ...fonts, './i18n': { lang: 'en' } });
+  const fonts = Object.fromEntries(fs.readdirSync('assets/fonts').map(file => ['../../assets/fonts/' + file, file]));
+  const { c } = service('theme', { ...fonts, '../services/i18n': { lang: 'en' } });
   const luminance = hex => hex.slice(1).match(/../g).reduce((sum, pair, i) => {
     const v = parseInt(pair, 16) / 255;
     const linear = v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;

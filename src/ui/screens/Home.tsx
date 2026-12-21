@@ -3,17 +3,17 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useState } from 'react';
 import { Alert, BackHandler, Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Account } from '../api';
-import { useBadgeSync } from '../badges';
-import { currentSite } from '../config';
-import { t, w } from '../i18n';
+import type { Account } from '../../services/api';
+import { useBadgeSync } from '../../services/badges';
+import { currentSite } from '../../services/config';
+import { t, w } from '../../services/i18n';
 import { Icon, type IconName } from '../icons';
-import * as live from '../live';
-import { go, type HomeTab, safePath, screenFor, type Stack } from '../notify';
-import type { Places, WorkPlace } from '../shared';
+import * as live from '../../services/live';
+import { go, type HomeTab, safePath, screenFor, type Stack } from '../../services/notify';
+import type { Places, WorkPlace } from '../../services/shared';
 import { c, type } from '../theme';
-import { Badge } from '../ui';
-import type { Check } from '../update';
+import { Badge } from '../components';
+import type { Check } from '../../services/update';
 import { Briefs } from './Briefs';
 import { Conversations } from './Conversations';
 import DeadlineReminder from './DeadlineReminder';
@@ -56,7 +56,7 @@ function TopBar({ heading }: { heading: string }) {
       </Text>
       {online && (
         <Image
-          source={require('../../assets/logo-wordmark.png')}
+          source={require('../../../assets/logo-wordmark.png')}
           style={st.brand}
           resizeMode="contain"
           accessibilityLabel={w('ui.Shell.siteName')}

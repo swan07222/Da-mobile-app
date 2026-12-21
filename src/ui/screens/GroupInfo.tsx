@@ -3,11 +3,11 @@
 import { useState } from 'react';
 import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { errorText, post } from '../api';
-import { currentSite } from '../config';
-import { t, w } from '../i18n';
+import { errorText, post } from '../../services/api';
+import { currentSite } from '../../services/config';
+import { t, w } from '../../services/i18n';
 import { c, fs, r, type } from '../theme';
-import { Avatar, Button, Flash, Input } from '../ui';
+import { Avatar, Button, Flash, Input } from '../components';
 import { People } from './Conversations';
 import { Icon } from '../icons';
 

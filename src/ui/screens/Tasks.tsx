@@ -5,17 +5,17 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
-import { errorText } from '../api';
-import { dayOf, fmtDur, fmtTime } from '../format';
-import { t, w } from '../i18n';
-import * as live from '../live';
+import { errorText } from '../../services/api';
+import { dayOf, fmtDur, fmtTime } from '../../services/format';
+import { t, w } from '../../services/i18n';
+import * as live from '../../services/live';
 import { Icon } from '../icons';
-import type { WorkTab } from '../notify';
-import type { WorkPlace } from '../shared';
+import type { WorkTab } from '../../services/notify';
+import type { WorkPlace } from '../../services/shared';
 import { c, fs, r as radius, title as titleType, type } from '../theme';
-import { Button, Chips, Empty, Flash, Input, Tabs } from '../ui';
+import { Button, Chips, Empty, Flash, Input, Tabs } from '../components';
 import { Deadline, fmtTimeBj, isOverdue, leftText, MetaLine, memberOf, rowAccent, tabName, TitleLine, useNow } from '../work';
-import { loadWork, type RowData, TAB_ORDER, type WorkPage } from '../tasks/workbench';
+import { loadWork, type RowData, TAB_ORDER, type WorkPage } from '../../services/tasks/workbench';
 
 type Preset = 'all' | 'mine' | 'none' | 'due';
 

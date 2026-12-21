@@ -1,11 +1,11 @@
 import React from 'react';
 import { Alert, Platform, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { reportFailure } from './diagnostics';
-import { installedVersion } from './api';
-import { lang, t } from './i18n';
+import { reportFailure } from '../services/diagnostics';
+import { installedVersion } from '../services/api';
+import { lang, t } from '../services/i18n';
 import { c } from './theme';
-import { Button } from './ui';
+import { Button } from './components';
 
 // Only send a fixed error category with consent. Never copy exception messages, stack traces or account data.
 export default class Recovery extends React.Component<React.PropsWithChildren, { failed: boolean }> {

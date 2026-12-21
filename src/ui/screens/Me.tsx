@@ -1,23 +1,23 @@
 // My page in the site's look (the Shell's account menu: photo, name, email, roles, sign out), phone notifications, app version and updates (from the platform: src/update.ts), sign out
 import { useFocusEffect } from '@react-navigation/native';
-import { discard, pending, type Transfer } from '../transfers';
-import { go } from '../notify';
+import { discard, pending, type Transfer } from '../../services/transfers';
+import { go } from '../../services/notify';
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
-import { preference, savePreference } from '../database';
+import { preference, savePreference } from '../../services/database';
 import { useWindowDimensions, ActivityIndicator, AppState, Switch, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { type Account, installedVersion } from '../api';
-import { clearRecoveryNotice } from '../background';
-import { pushAvailable, pushEnabled, PushNotConfigured, setPushEnabled } from '../device';
-import { currentSite } from '../config';
+import { type Account, installedVersion } from '../../services/api';
+import { clearRecoveryNotice } from '../../services/background';
+import { pushAvailable, pushEnabled, PushNotConfigured, setPushEnabled } from '../../services/device';
+import { currentSite } from '../../services/config';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { fill, lang, t, w } from '../i18n';
-import { automaticUpdates, checkUpdate, type Check, openDownload, releaseLabel, type Release, setAutomaticUpdates } from '../update';
-import { fmtBytes } from '../format';
-import type { Places } from '../shared';
+import { fill, lang, t, w } from '../../services/i18n';
+import { automaticUpdates, checkUpdate, type Check, openDownload, releaseLabel, type Release, setAutomaticUpdates } from '../../services/update';
+import { fmtBytes } from '../../services/format';
+import type { Places } from '../../services/shared';
 import { c, fs, r as radius, title as titleType, type } from '../theme';
 import { Icon } from '../icons';
-import { Avatar, Button, Flash } from '../ui';
+import { Avatar, Button, Flash } from '../components';
 
 const ROLE_NAMES: Record<string, [string, string]> = {
   superadmin: ['超级管理员', 'Super admin'], admin: ['管理员', 'Admin'], dispatch: ['分配台', 'Dispatch'], review: ['检视', 'Review'],

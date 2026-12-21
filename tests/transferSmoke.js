@@ -2,11 +2,11 @@
 import React, { useState } from 'react';
 import { AppState, Button, Text, View } from 'react-native';
 import { registerRootComponent } from 'expo';
-import { beginTransfer } from './src/background';
-import { saveSite } from './src/config';
-import { signIn } from './src/api';
-import { download, localFile } from './src/files';
-import { uploadResult } from './src/upload';
+import { beginTransfer } from './src/services/background';
+import { saveSite } from './src/services/config';
+import { signIn } from './src/services/api';
+import { download, localFile } from './src/services/files';
+import { uploadResult } from './src/services/upload';
 
 const origin = 'http://127.0.0.1:18572';
 function Smoke() {

@@ -6,18 +6,18 @@ import {
   useAudioRecorder,
 } from 'expo-audio';
 import { File } from 'expo-file-system';
-import { type HoldState, microphonePermission, voiceHold } from './chat/voiceHold';
+import { type HoldState, microphonePermission, voiceHold } from '../services/chat/voiceHold';
 import { useMemo, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, FlatList, Modal, Pressable, StyleSheet, Text, View, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api } from './api';
-import { currentSite } from './config';
-import { download, localFile } from './files';
-import { fmtClock } from './format';
-import { t, w } from './i18n';
-import { showHint } from './platform/notifications';
+import { api } from '../services/api';
+import { currentSite } from '../services/config';
+import { download, localFile } from '../services/files';
+import { fmtClock } from '../services/format';
+import { t, w } from '../services/i18n';
+import { showHint } from '../services/platform/notifications';
 import { c, fs, r, type } from './theme';
-import { Avatar } from './ui';
+import { Avatar } from './components';
 import { Icon, type IconName } from './icons';
 
 /** The server's reactions (GET /chat/api/reactions answers the same list) */

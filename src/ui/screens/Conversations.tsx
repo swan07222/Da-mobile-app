@@ -1,6 +1,6 @@
-import { preference, savePreference } from '../database';
+import { preference, savePreference } from '../../services/database';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
-import { useBadgeSync } from '../badges';
+import { useBadgeSync } from '../../services/badges';
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -17,12 +17,12 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { api, sessionId, ApiError, errorText, post } from '../api';
-import { shortTime } from '../format';
-import { t, w } from '../i18n';
-import * as live from '../live';
+import { api, sessionId, ApiError, errorText, post } from '../../services/api';
+import { shortTime } from '../../services/format';
+import { t, w } from '../../services/i18n';
+import * as live from '../../services/live';
 import { c, fs, r, type } from '../theme';
-import { Avatar, Badge, Button, Empty, Flash, Input, KeyboardScreen } from '../ui';
+import { Avatar, Badge, Button, Empty, Flash, Input, KeyboardScreen } from '../components';
 import { Icon } from '../icons';
 
 import {
@@ -34,7 +34,7 @@ import {
   peerOf,
   suggestions,
   systemLabel,
-} from '../chat/directory';
+} from '../../services/chat/directory';
 
 type Found = {
   conversation: string;

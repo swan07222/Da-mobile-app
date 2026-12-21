@@ -21,7 +21,7 @@ it never shows the website (no web view). Pages it shows come from the site as d
   (dispatch, review…) are offered in the phone's browser.
 - **Tasks** (online taskers, repairers of a work group): the workbench tabs (To do, Needs fix, In review, Approved…) from
   `/<org>/work…`; a shot shows its clocks, review reasons, notes and marked frames; take it, download its task ZIP to the
-  phone (then open or share it), upload the finished result ZIP (resumable, in pieces, as the website: `src/upload.ts`), appeal.
+  phone (then open or share it), upload the finished result ZIP (resumable, in pieces, as the website: `src/services/upload.ts`), appeal.
 - **Briefs** (team leads; the tab shows when the site lets the account open `/briefs`): read briefs and their attachments,
   leave feedback, upload the team's sample. Publishing briefs stays on the website (dispatch only).
 - **Android updates** use the public `/api/v1/app/release` endpoint. Checks run on launch, on return to the app, when opening Me and every four hours while active. Android JobScheduler schedules background checks every four hours with a network constraint. Android may delay jobs during sleep, battery restrictions or after a force-stop.
@@ -49,10 +49,10 @@ Server side: `website/docs/specs/apps/spec.md` (branch `apps-backend`).
 
 What is done for each of them (in the code, so later builds keep it):
 - Keyboard: Android draws edge to edge, so the screen no longer shrinks for the keyboard; the chat composer, the task notes
-  and the brief feedback sit in `KeyboardScreen` (`src/ui.tsx`), which lifts them above the keyboard on both systems. The
+  and the brief feedback sit in `KeyboardScreen` (`src/ui/components.tsx`), which lifts them above the keyboard on both systems. The
   composer and long pages keep clear of the iPhone home bar and the Android gesture bar.
 - Menus: Android dialogs show at most three buttons (a fourth is dropped silently), so message, attach and task menus use
-  `menu()` (`src/ui.tsx`): the iOS action sheet on iPhone, a bottom sheet on Android. Long-press a message → Copy,
+  `menu()` (`src/ui/components.tsx`): the iOS action sheet on iPhone, a bottom sheet on Android. Long-press a message → Copy,
   Translate, Edit, Recall.
 - Photos: iPhone HEIC photos are sent as JPEG. Sample uploads accept any file and check it is a video or ZIP (Huawei and
   Xiaomi file pickers grey out ZIPs when asked for them by type).
@@ -103,17 +103,21 @@ No environment file is required for a non-push build. See [the example](.env.exa
 index.ts                 Expo entry point
 App.tsx                  Startup, account state, update gate and navigation
 src/
-  screens/               Home, authentication, conversation, notice, work and brief screens
-  chat/                  Directory grouping, pin order, contact suggestions and labels
-  tasks/                 Workbench response types, task lookup and deadline requests
-  platform/              iOS action sheet and Android notification permission
-  api.ts, online.ts      Session, HTTP, connectivity and bounded read reuse
-  live.ts, badges.ts     WebSocket lifecycle and foreground unread counts
-  chatSync.ts            Message validation, catch-up and ordered merges
-  database.ts            SQLite preferences and transfer journal
-  files.ts, transfers.ts, upload.ts, background.ts
+  services/              Logic and data: no React components, never imports from ui/
+    chat/                Directory grouping, pin order, contact suggestions and labels
+    tasks/               Workbench response types, task lookup and deadline requests
+    platform/            iOS action sheet and Android notification permission
+    api.ts, online.ts    Session, HTTP, connectivity and bounded read reuse
+    live.ts, badges.ts   WebSocket lifecycle and foreground unread counts
+    chatSync.ts          Message validation, catch-up and ordered merges
+    database.ts          SQLite preferences and transfer journal
+    files.ts, transfers.ts, upload.ts, background.ts
                          Private files, recovery, resumable upload and service lifetime
-  ui.tsx, theme.ts, icons.tsx, work.tsx, chatParts.tsx
+    i18n.ts, site-words.ts, format.ts
+                         Translations and date, size and money formatting
+  ui/                    Screens and components: import services, never the other way round
+    screens/             Home, authentication, conversation, notice, work and brief screens
+    components.tsx, theme.ts, icons.tsx, work.tsx, chatParts.tsx, Recovery.tsx
                          Native components and styles
 assets/                  Branding, fonts and public root certificate
 plugins/                 Expo native configuration and Android transfer service
@@ -124,7 +128,7 @@ tests/                   Node tests, local fixtures and synthetic benchmark
 
 - Keep domain operations in TypeScript services. Pass typed results to screens. Use `api` for authenticated JSON, `page` for site pages and `postForm` for website forms. Check session identity across asynchronous work that touches local files or preferences.
 - Keep two-space indentation, single quotes and explicit types at API boundaries. Biome lints hand-written JS and TS. The formatter check covers the newly separated modules, screens and their tests. Run `npx biome format --write <file>` when editing those files.
-- Edit mobile translations in `src/i18n.ts`. Regenerate `src/site-words.ts` with `node scripts/site-words.mjs` when the sibling website's dictionaries change. Change generated native code through `plugins/` and prebuild in a fresh directory.
+- Edit mobile translations in `src/services/i18n.ts`. Regenerate `src/services/site-words.ts` with `node scripts/site-words.mjs` when the sibling website's dictionaries change. Change generated native code through `plugins/` and prebuild in a fresh directory.
 - Run `npm run benchmark` to time grouping and suggestions for 5,000 synthetic contacts and 1,000 pins. It also measures client overhead for 1,100 uncached reads across 50 simulated sessions without network traffic. It reports Node medians after warm-up. See **Checking a release** for the separate database and device tests.
 
 ## Android release 1.0.6

@@ -4,15 +4,15 @@
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import { authHeaders } from './api';
-import { currentSite } from './config';
-import { dayOf, fmtBytes, fmtClock, fmtCnyMinor, fmtDur, fmtTime } from './format';
-import { w } from './i18n';
-import type { RowData, NotePart } from './tasks/workbench';
-export { loadWork, TAB_ORDER, tabPath } from './tasks/workbench';
-export type { RowData, NotePart, Mark, Mine, WorkPage, WorkTabItem } from './tasks/workbench';
+import { authHeaders } from '../services/api';
+import { currentSite } from '../services/config';
+import { dayOf, fmtBytes, fmtClock, fmtCnyMinor, fmtDur, fmtTime } from '../services/format';
+import { w } from '../services/i18n';
+import type { RowData, NotePart } from '../services/tasks/workbench';
+export { loadWork, TAB_ORDER, tabPath } from '../services/tasks/workbench';
+export type { RowData, NotePart, Mark, Mine, WorkPage, WorkTabItem } from '../services/tasks/workbench';
 import { c, fs, r as radius, type } from './theme';
-import { Pill, Tag } from './ui';
+import { Pill, Tag } from './components';
 import { Icon } from './icons';
 
 /** The tab names the site's workbench uses */

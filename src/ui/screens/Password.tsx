@@ -1,10 +1,10 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { type Account, checkSession, errorText, me, page, request, sessionId } from '../api';
-import { t } from '../i18n';
+import { type Account, checkSession, errorText, me, page, request, sessionId } from '../../services/api';
+import { t } from '../../services/i18n';
 import { c, type } from '../theme';
-import { Button, Flash, Field, KeyboardScreen } from '../ui';
+import { Button, Flash, Field, KeyboardScreen } from '../components';
 
 type Settings = { forced: boolean; askName: boolean; error?: string };
 const path = '/account/password';

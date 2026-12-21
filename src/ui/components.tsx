@@ -5,16 +5,16 @@ import type { ScrollViewInstance } from 'react-native';
 import { ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, type TextStyle, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { c, ctlH, fs, r, title as titleType, tone, type } from './theme';
-import { showNativeMenu } from './platform/menu';
-import type { MenuItem, MenuRequest as MenuReq } from './platform/menuTypes';
-import { t } from './i18n';
+import { showNativeMenu } from '../services/platform/menu';
+import type { MenuItem, MenuRequest as MenuReq } from '../services/platform/menuTypes';
+import { t } from '../services/i18n';
 import { Icon, type IconName } from './icons';
 
 export { c as color };
 
 // ---- a menu of actions. Android's dialogs show at most three buttons (a fourth is dropped without a word), so menus are an
 // action sheet: the system one on iPhone, a sheet of our own on Android (MenuHost, mounted once in App).
-export type { MenuItem } from './platform/menuTypes';
+export type { MenuItem } from '../services/platform/menuTypes';
 let showMenu: ((m: MenuReq | null) => void) | null = null;
 
 /** Offers items to choose from; Cancel (or a tap outside, or Back) closes it without doing anything */
@@ -139,7 +139,7 @@ export function Loader({ size = 56 }: { size?: number }) {
   const inset = Math.round(size * 0.23);
   return (
     <View style={{ width: size, height: size }} accessibilityRole="progressbar">
-      <Image source={require('../assets/logo.png')} style={{ position: 'absolute', left: inset, top: inset, width: size - inset * 2, height: size - inset * 2 }} resizeMode="contain" />
+      <Image source={require('../../assets/logo.png')} style={{ position: 'absolute', left: inset, top: inset, width: size - inset * 2, height: size - inset * 2 }} resizeMode="contain" />
       <Animated.View style={{ position: 'absolute', inset: 0, borderRadius: size / 2, borderWidth: size > 40 ? 3 : 2, borderColor: 'transparent', borderTopColor: c.ink, borderBottomColor: c.act, transform: [{ rotate }] }} />
     </View>
   );

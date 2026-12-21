@@ -5,7 +5,7 @@
       "index.ts",
       "*.config.js",
       "src/**",
-      "!src/site-words.ts",
+      "!src/services/site-words.ts",
       "plugins/**",
       "tests/**",
       "scripts/**"

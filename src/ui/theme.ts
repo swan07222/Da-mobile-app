@@ -1,6 +1,6 @@
 // Mobile palette. Keep the platform’s yellow accent for primary actions and active states.
 import type { TextStyle } from 'react-native';
-import { lang } from './i18n';
+import { lang } from '../services/i18n';
 
 export const c = {
   bg: '#f4f5f8', surface: '#ffffff', subtle: '#f5f6f9', hover: '#e9ecf2',
@@ -26,10 +26,10 @@ export const ctlH = 50;
 
 /** Archivo (SIL OFL, assets/fonts/OFL.txt), cut from the website's variable font at the weights the site uses */
 export const FONTS = {
-  'Archivo-Regular': require('../assets/fonts/Archivo-Regular.ttf'),
-  'Archivo-Medium': require('../assets/fonts/Archivo-Medium.ttf'),
-  'Archivo-SemiBold': require('../assets/fonts/Archivo-SemiBold.ttf'),
-  'Archivo-Bold': require('../assets/fonts/Archivo-Bold.ttf'),
+  'Archivo-Regular': require('../../assets/fonts/Archivo-Regular.ttf'),
+  'Archivo-Medium': require('../../assets/fonts/Archivo-Medium.ttf'),
+  'Archivo-SemiBold': require('../../assets/fonts/Archivo-SemiBold.ttf'),
+  'Archivo-Bold': require('../../assets/fonts/Archivo-Bold.ttf'),
 };
 const FAMILY: Record<number, string> = { 400: 'Archivo-Regular', 500: 'Archivo-Medium', 600: 'Archivo-SemiBold', 650: 'Archivo-SemiBold', 700: 'Archivo-Bold', 800: 'Archivo-Bold', 900: 'Archivo-Bold' };
 

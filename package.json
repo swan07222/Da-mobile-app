@@ -55,7 +55,7 @@
     "push:check": "node scripts/check-jpush.cjs",
     "benchmark": "node tests/benchmark.cjs",
     "lint": "biome lint --reporter=summary --error-on-warnings",
-    "format:check": "biome format src/chat src/platform src/tasks src/screens/Home.tsx src/screens/Conversations.tsx src/screens/Notices.tsx tests/benchmark.cjs tests/dependencies.test.cjs tests/directory.test.cjs tests/routes.test.cjs tests/workbench.test.cjs",
+    "format:check": "biome format src/services/chat src/services/platform src/services/tasks src/ui/screens/Home.tsx src/ui/screens/Conversations.tsx src/ui/screens/Notices.tsx tests/benchmark.cjs tests/dependencies.test.cjs tests/directory.test.cjs tests/routes.test.cjs tests/workbench.test.cjs",
     "typecheck": "tsc --noEmit",
     "start": "expo start",
     "android": "expo run:android",

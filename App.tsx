@@ -2,7 +2,7 @@
 // results), briefs (feedback and samples) and the person's account. It talks to the platform's API and reads the platform's
 // pages as data (X-M3D-Page: 1); it never shows the website itself. Signs in or joins as an app (tokens in secure storage),
 // keeps a live connection while open, registers for phone notifications, and offers updates published on the platform (Android).
-// The places it offers are the ones the website's menu gives the person (src/shared.ts); the look is the website's (src/theme.ts).
+// The places it offers are the ones the website's menu gives the person (src/services/shared.ts); the look is the website's (src/ui/theme.ts).
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useFonts } from 'expo-font';
@@ -11,27 +11,27 @@ import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Platform, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { type Account, resume, me, unreachable, sessionId, setPasswordHandler, setSignedOutHandler, signOut as apiSignOut } from './src/api';
-import { currentSite, loadSite } from './src/config';
-import { stopTransfers } from './src/background';
-import { watchDevice } from './src/device';
-import { t } from './src/i18n';
-import { connected, observeConnection } from './src/online';
-import * as live from './src/live';
-import { clearWaitingNotification, navigation as navRef, screensReady, type Stack } from './src/notify';
-import Brief, { canSeeBriefs } from './src/screens/Briefs';
-import Recovery from './src/Recovery';
-import Chat from './src/screens/Chat';
-import Home from './src/screens/Home';
-import Password from './src/screens/Password';
-import { offerUpdate, RequiredUpdate } from './src/screens/Me';
-import SignIn from './src/screens/SignIn';
-import Task from './src/screens/Task';
-import Waiting from './src/screens/Waiting';
-import { loadPlaces, type Places } from './src/shared';
-import { c, FONTS, type } from './src/theme';
-import { Empty, MenuHost } from './src/ui';
-import { automaticUpdates, type Check, checkUpdate, knownRequired, releaseLabel, setAutomaticUpdates, watchUpdates } from './src/update';
+import { type Account, resume, me, unreachable, sessionId, setPasswordHandler, setSignedOutHandler, signOut as apiSignOut } from './src/services/api';
+import { currentSite, loadSite } from './src/services/config';
+import { stopTransfers } from './src/services/background';
+import { watchDevice } from './src/services/device';
+import { t } from './src/services/i18n';
+import { connected, observeConnection } from './src/services/online';
+import * as live from './src/services/live';
+import { clearWaitingNotification, navigation as navRef, screensReady, type Stack } from './src/services/notify';
+import Brief, { canSeeBriefs } from './src/ui/screens/Briefs';
+import Recovery from './src/ui/Recovery';
+import Chat from './src/ui/screens/Chat';
+import Home from './src/ui/screens/Home';
+import Password from './src/ui/screens/Password';
+import { offerUpdate, RequiredUpdate } from './src/ui/screens/Me';
+import SignIn from './src/ui/screens/SignIn';
+import Task from './src/ui/screens/Task';
+import Waiting from './src/ui/screens/Waiting';
+import { loadPlaces, type Places } from './src/services/shared';
+import { c, FONTS, type } from './src/ui/theme';
+import { Empty, MenuHost } from './src/ui/components';
+import { automaticUpdates, type Check, checkUpdate, knownRequired, releaseLabel, setAutomaticUpdates, watchUpdates } from './src/services/update';
 
 const S = createNativeStackNavigator<Stack>();
 
