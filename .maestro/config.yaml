@@ -1,0 +1,12 @@
+# End-to-end flows for the synthetic UI preview (README: "Preview with synthetic data"). Run against the smoke build
+# (application ID cn.model3d.mobile.smoke) with `node tests/ui-site.cjs` running and `adb reverse tcp:18574 tcp:18574`.
+# Never point these at the real platform: the fixture accepts any sign-in.
+flows:
+  - "*.yaml"
+executionOrder:
+  continueOnFailure: false
+  flowsOrder:
+    - sign-in
+    - chat
+    - tabs
+    - sign-out

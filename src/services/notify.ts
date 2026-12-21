@@ -40,7 +40,13 @@ function routeId(value: string) {
   }
 }
 
-const WORK_TABS: Record<string, WorkTab> = { '': 'todo', fix: 'fix', review: 'review', approved: 'approved', final: 'final' };
+const WORK_TABS: Record<string, WorkTab> = {
+  '': 'todo',
+  fix: 'fix',
+  review: 'review',
+  approved: 'approved',
+  final: 'final',
+};
 
 /** The app's own screen for a page of the platform ("/briefs/b-1", "/g/work/fix#task-t1", "/chat/…"), or null */
 export function screenFor(rawPath: string): Route | null {
@@ -74,9 +80,17 @@ export function screenFor(rawPath: string): Route | null {
 /** The screen for a notification's data, or null if it names nothing the app knows */
 export function routeFor(data: Record<string, string> | null | undefined): Route | null {
   if (!data) return null;
-  if ((data.kind === 'chat' || data.kind === 'call') && typeof data.conversation === 'string' &&
-      routeId(data.conversation) === data.conversation && !/[?#%\s]/.test(data.conversation)) {
-    return { name: 'Chat', params: { id: String(data.conversation), title: data.kind === 'call' ? t.callTitle : t.chats }, call: data.kind === 'call' };
+  if (
+    (data.kind === 'chat' || data.kind === 'call') &&
+    typeof data.conversation === 'string' &&
+    routeId(data.conversation) === data.conversation &&
+    !/[?#%\s]/.test(data.conversation)
+  ) {
+    return {
+      name: 'Chat',
+      params: { id: String(data.conversation), title: data.kind === 'call' ? t.callTitle : t.chats },
+      call: data.kind === 'call',
+    };
   }
   if (data.kind === 'notice') return { name: 'Home', params: { tab: 'notices' } };
   if (data.kind === 'web') return screenFor(data.path);
@@ -96,7 +110,10 @@ export function go(r: Route) {
 export function openNotification(data: Record<string, string> | null | undefined) {
   const r = routeFor(data);
   if (!r) return;
-  if (!navigation.isReady()) { waiting = data || null; return; }
+  if (!navigation.isReady()) {
+    waiting = data || null;
+    return;
+  }
   go(r);
   if (r.name === 'Chat' && r.call) Alert.alert(t.callTitle, t.callOnComputer);
 }

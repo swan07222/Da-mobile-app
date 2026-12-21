@@ -11,9 +11,19 @@ import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Platform, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { type Account, resume, me, unreachable, sessionId, setPasswordHandler, setSignedOutHandler, signOut as apiSignOut } from './src/services/api';
+import {
+  type Account,
+  resume,
+  me,
+  unreachable,
+  sessionId,
+  setPasswordHandler,
+  setSignedOutHandler,
+  signOut as apiSignOut,
+} from './src/services/api';
 import { currentSite, loadSite } from './src/services/config';
 import { stopTransfers } from './src/services/background';
+import { forgetAccount } from './src/services/transfers';
 import { watchDevice } from './src/services/device';
 import { t } from './src/services/i18n';
 import { connected, observeConnection } from './src/services/online';
@@ -31,7 +41,15 @@ import Waiting from './src/ui/screens/Waiting';
 import { loadPlaces, type Places } from './src/services/shared';
 import { c, FONTS, type } from './src/ui/theme';
 import { Empty, MenuHost } from './src/ui/components';
-import { automaticUpdates, type Check, checkUpdate, knownRequired, releaseLabel, setAutomaticUpdates, watchUpdates } from './src/services/update';
+import {
+  automaticUpdates,
+  type Check,
+  checkUpdate,
+  knownRequired,
+  releaseLabel,
+  setAutomaticUpdates,
+  watchUpdates,
+} from './src/services/update';
 
 const S = createNativeStackNavigator<Stack>();
 
@@ -50,7 +68,10 @@ export default function App() {
     if (Platform.OS !== 'android' || !currentSite()) return;
     const mode = await automaticUpdates();
     const u = await checkUpdate();
-    if (u.update === 'required') { setRequired(u); return; }
+    if (u.update === 'required') {
+      setRequired(u);
+      return;
+    }
     setRequired(null);
     if (AppState.currentState !== 'active') return;
     if (mode === 'ask' && !asked.current) {
@@ -59,9 +80,12 @@ export default function App() {
         try {
           await setAutomaticUpdates(enable);
           if (!enable && u.latest && u.update === 'offer') offerUpdate(u.latest);
-        } catch { Alert.alert(t.updateFailed); }
+        } catch {
+          Alert.alert(t.updateFailed);
+        }
       };
-      const version = u.latest && u.update === 'offer' ? t.updateAvailable + ' · ' + releaseLabel(u.latest) + '\n\n' : '';
+      const version =
+        u.latest && u.update === 'offer' ? t.updateAvailable + ' · ' + releaseLabel(u.latest) + '\n\n' : '';
       Alert.alert(t.autoUpdates, version + t.autoHint, [
         { text: t.later, style: 'cancel', onPress: () => choose(false) },
         { text: t.enableUpdates, onPress: () => choose(true) },
@@ -91,9 +115,19 @@ export default function App() {
     stopTransfers();
     live.stop();
     setState('loading');
-    try { await apiSignOut(); }
-    catch { Alert.alert(t.error); }
-    finally { reset(); }
+    // A forced sign-out (an expired session) keeps them for the same person's next sign-in; this one is chosen.
+    try {
+      forgetAccount();
+    } catch {
+      /* nothing kept, or storage unavailable */
+    }
+    try {
+      await apiSignOut();
+    } catch {
+      Alert.alert(t.error);
+    } finally {
+      reset();
+    }
   };
 
   const restoring = useRef(false);
@@ -108,21 +142,26 @@ export default function App() {
       else reset();
     } catch (e) {
       if (id === sessionId()) setState(unreachable(e) ? 'retry' : 'out');
-    } finally { restoring.current = false; }
+    } finally {
+      restoring.current = false;
+    }
   }, [reset, signedIn]);
 
   useEffect(() => {
     const off = observeConnection(setReachable);
     setSignedOutHandler(reset);
-    setPasswordHandler(() => setAccount(a => a && !a.mustSetPassword ? { ...a, mustSetPassword: true } : a));
+    setPasswordHandler(() => setAccount(a => (a && !a.mustSetPassword ? { ...a, mustSetPassword: true } : a)));
     const check = () => askUpdate().catch(() => {});
     const stopUpdates = watchUpdates(check);
     (async () => {
       await loadSite();
-      if (Platform.OS === 'android' && await knownRequired()) setRequired({ update: 'required', latest: null });
+      if (Platform.OS === 'android' && (await knownRequired())) setRequired({ update: 'required', latest: null });
       await Promise.all([restore(), check()]);
     })().catch(() => setState('out'));
-    return () => { off(); stopUpdates(); };
+    return () => {
+      off();
+      stopUpdates();
+    };
   }, [askUpdate, reset, restore]);
 
   useEffect(() => {
@@ -131,17 +170,32 @@ export default function App() {
     const retry = () => {
       if (!active || AppState.currentState !== 'active') return;
       if (state === 'retry') restore();
-      else me().then(a => { if (active) signedIn(a); }).catch(() => {});
+      else
+        me()
+          .then(a => {
+            if (active) signedIn(a);
+          })
+          .catch(() => {});
     };
     const timer = setInterval(retry, 8000);
     const sub = AppState.addEventListener('change', retry);
-    return () => { active = false; clearInterval(timer); sub.remove(); };
+    return () => {
+      active = false;
+      clearInterval(timer);
+      sub.remove();
+    };
   }, [state, reachable, restore, signedIn]);
 
   // Only the active account owns menu requests, device registration and the live socket.
   useEffect(() => {
-    if (state !== 'in' || !account || required || account.mustSetPassword ||
-        (account.status && account.status !== 'active')) return;
+    if (
+      state !== 'in' ||
+      !account ||
+      required ||
+      account.mustSetPassword ||
+      (account.status && account.status !== 'active')
+    )
+      return;
     const session = sessionId();
     let disposed = false;
     const current = () => !disposed && session === sessionId();
@@ -164,7 +218,9 @@ export default function App() {
       }, 500);
     };
     const offs = ['open', 'notice', 'work'].map(e => live.on(e, lookPlaces));
-    const sub = AppState.addEventListener('change', s => { if (s === 'active') lookPlaces(); });
+    const sub = AppState.addEventListener('change', s => {
+      if (s === 'active') lookPlaces();
+    });
     const stopDevice = watchDevice();
     lookPlaces();
     live.start();
@@ -172,7 +228,9 @@ export default function App() {
       disposed = true;
       stopDevice();
       clearTimeout(timer);
-      offs.forEach(f => { f(); });
+      offs.forEach(f => {
+        f();
+      });
       sub.remove();
       live.stop();
     };
@@ -181,23 +239,77 @@ export default function App() {
   let body: React.ReactNode;
   if (!fontsLoaded && !fontError) body = null;
   else if (required) body = <RequiredUpdate rel={required.latest} retry={askUpdate} />;
-  else if (state === 'loading') body = <View style={{ flex: 1, backgroundColor: c.bg }}><Empty busy /></View>;
-  else if (state === 'retry') body = <View style={{ flex: 1, backgroundColor: c.bg }}><Empty title={t.network} action={t.retry} onAction={restore} /></View>;
+  else if (state === 'loading')
+    body = (
+      <View style={{ flex: 1, backgroundColor: c.bg }}>
+        <Empty busy />
+      </View>
+    );
+  else if (state === 'retry')
+    body = (
+      <View style={{ flex: 1, backgroundColor: c.bg }}>
+        <Empty title={t.network} action={t.retry} onAction={restore} />
+      </View>
+    );
   else if (state === 'out' || !account) body = <SignIn onSignedIn={signedIn} />;
-  else if (account.status && account.status !== 'active') body = <Waiting account={account} onChange={signedIn} signOut={signOut} />;
+  else if (account.status && account.status !== 'active')
+    body = <Waiting account={account} onChange={signedIn} signOut={signOut} />;
   else if (account.mustSetPassword) body = <Password account={account} done={signedIn} signOut={signOut} />;
   else {
     body = (
-      <NavigationContainer ref={navRef} onReady={screensReady}
-        theme={{ dark: false, colors: { primary: c.ink, background: c.bg, card: c.surface, text: c.text, border: c.line, notification: c.act }, fonts: NAV_FONTS }}>
-        <S.Navigator screenOptions={{
-          headerTintColor: c.ink, headerShadowVisible: false, headerStyle: { backgroundColor: c.surface },
-          headerTitleStyle: { ...type(700), color: c.text, fontSize: 16 }, contentStyle: { backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line },
-        }}>
-          <S.Screen name="Home" options={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>{(p) => <Home {...p} onRequired={setRequired} account={account} places={places} briefs={briefs} signOut={signOut} />}</S.Screen>
-          <S.Screen name="Chat" options={({ route }) => ({ title: route.params.title })}>{(p) => <Chat key={p.route.params.id} id={p.route.params.id} me={account.id} navigation={p.navigation} />}</S.Screen>
-          <S.Screen name="Task" options={({ route }) => ({ title: route.params.title })}>{(p) => <Task key={`${p.route.params.org}/${p.route.params.id}`} org={p.route.params.org} id={p.route.params.id} tab={p.route.params.tab} />}</S.Screen>
-          <S.Screen name="Brief" options={({ route }) => ({ title: route.params.title })}>{(p) => <Brief key={p.route.params.id} id={p.route.params.id} />}</S.Screen>
+      <NavigationContainer
+        ref={navRef}
+        onReady={screensReady}
+        theme={{
+          dark: false,
+          colors: {
+            primary: c.ink,
+            background: c.bg,
+            card: c.surface,
+            text: c.text,
+            border: c.line,
+            notification: c.act,
+          },
+          fonts: NAV_FONTS,
+        }}
+      >
+        <S.Navigator
+          screenOptions={{
+            headerTintColor: c.ink,
+            headerShadowVisible: false,
+            headerStyle: { backgroundColor: c.surface },
+            headerTitleStyle: { ...type(700), color: c.text, fontSize: 16 },
+            contentStyle: { backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line },
+          }}
+        >
+          <S.Screen name="Home" options={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
+            {p => (
+              <Home
+                {...p}
+                onRequired={setRequired}
+                account={account}
+                places={places}
+                briefs={briefs}
+                signOut={signOut}
+              />
+            )}
+          </S.Screen>
+          <S.Screen name="Chat" options={({ route }) => ({ title: route.params.title })}>
+            {p => <Chat key={p.route.params.id} id={p.route.params.id} me={account.id} navigation={p.navigation} />}
+          </S.Screen>
+          <S.Screen name="Task" options={({ route }) => ({ title: route.params.title })}>
+            {p => (
+              <Task
+                key={`${p.route.params.org}/${p.route.params.id}`}
+                org={p.route.params.org}
+                id={p.route.params.id}
+                tab={p.route.params.tab}
+              />
+            )}
+          </S.Screen>
+          <S.Screen name="Brief" options={({ route }) => ({ title: route.params.title })}>
+            {p => <Brief key={p.route.params.id} id={p.route.params.id} />}
+          </S.Screen>
         </S.Navigator>
       </NavigationContainer>
     );
@@ -209,7 +321,9 @@ export default function App() {
       {!required && state === 'in' && <MenuHost />}
       {!required && state === 'in' && !reachable && (
         <View style={{ paddingVertical: 8, paddingHorizontal: 12, backgroundColor: c.warnSoft }}>
-          <Text style={{ color: c.warn, textAlign: 'center' }}>{t.network} · {t.reconnecting}</Text>
+          <Text style={{ color: c.warn, textAlign: 'center' }}>
+            {t.network} · {t.reconnecting}
+          </Text>
         </View>
       )}
     </SafeAreaProvider>

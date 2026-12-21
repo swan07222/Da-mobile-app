@@ -1,0 +1,19 @@
+appId: cn.model3d.mobile.smoke
+name: sign-in
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Email or account name|邮箱或账号名"
+    timeout: 20000
+- tapOn: "Email or account name|邮箱或账号名"
+- inputText: "alex@example.test"
+- tapOn: "Password|密码"
+- inputText: "fixture-only"
+- hideKeyboard
+- tapOn:
+    text: "Sign in|登录"
+    index: -1
+- extendedWaitUntil:
+    visible: "Maya Lin"
+    timeout: 20000

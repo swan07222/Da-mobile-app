@@ -1,12 +1,13 @@
 // Release APKs are signed with the app's own key, never Android's shared test key: an APK signed with another key cannot
 // update the installed app (people would have to uninstall it and lose their sign-in). The key and its passwords live only
-// in the private folder (E:\Developing\Model3D\private\mobile-signing\signing.properties, never in git); another place can
-// be given in MODEL3D_ANDROID_SIGNING. Without it a release build stops with an error instead of falling back to the test key.
+// in the private folder beside this project (../private/mobile-signing/signing.properties, never in git); another place can
+// be given in MODEL3D_ANDROID_SIGNING (CI points it at a throwaway key). Without it a release build stops with an error
+// instead of falling back to the test key.
 const { withAppBuildGradle } = require('expo/config-plugins');
 
 const MARK = '// model3d release signing';
 const FIND = `${MARK}
-def m3dSigningFile = file(System.getenv('MODEL3D_ANDROID_SIGNING') ?: 'E:/Developing/Model3D/private/mobile-signing/signing.properties')
+def m3dSigningFile = System.getenv('MODEL3D_ANDROID_SIGNING') ? file(System.getenv('MODEL3D_ANDROID_SIGNING')) : rootProject.file('../../private/mobile-signing/signing.properties')
 def m3dSigning = new Properties()
 if (m3dSigningFile.exists()) m3dSigningFile.withInputStream { m3dSigning.load(it) }
 gradle.taskGraph.whenReady { graph ->
@@ -25,15 +26,17 @@ const CONFIG = `
             }
         }`;
 
-module.exports = (config) => withAppBuildGradle(config, (c) => {
-  let s = c.modResults.contents;
-  if (s.includes(MARK)) return c;
-  const debugCfg = /signingConfigs \{\n(\s*)debug \{[\s\S]*?\n\1\}/;
-  const releaseUse = /(buildTypes \{[\s\S]*?\n(\s*)release \{[^}]*?)signingConfig signingConfigs\.debug/;
-  if (!debugCfg.test(s) || !releaseUse.test(s)) throw new Error('release-signing: android/app/build.gradle has changed shape');
-  s = s.replace(/^android \{/m, `${FIND}\nandroid {`);
-  s = s.replace(debugCfg, (m) => m + CONFIG);
-  s = s.replace(releaseUse, '$1signingConfig signingConfigs.release');
-  c.modResults.contents = s;
-  return c;
-});
+module.exports = config =>
+  withAppBuildGradle(config, c => {
+    let s = c.modResults.contents;
+    if (s.includes(MARK)) return c;
+    const debugCfg = /signingConfigs \{\n(\s*)debug \{[\s\S]*?\n\1\}/;
+    const releaseUse = /(buildTypes \{[\s\S]*?\n(\s*)release \{[^}]*?)signingConfig signingConfigs\.debug/;
+    if (!debugCfg.test(s) || !releaseUse.test(s))
+      throw new Error('release-signing: android/app/build.gradle has changed shape');
+    s = s.replace(/^android \{/m, `${FIND}\nandroid {`);
+    s = s.replace(debugCfg, m => m + CONFIG);
+    s = s.replace(releaseUse, '$1signingConfig signingConfigs.release');
+    c.modResults.contents = s;
+    return c;
+  });

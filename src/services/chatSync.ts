@@ -20,7 +20,9 @@ export function mergeMessages<T extends { seq: number }>(current: T[], list: (T 
 }
 
 const page = z.object({
-  messages: z.array(z.looseObject({ seq: z.number().int().positive(), text: z.string(), at: z.string(), from: z.string() })),
+  messages: z.array(
+    z.looseObject({ seq: z.number().int().positive(), text: z.string(), at: z.string(), from: z.string() }),
+  ),
   conversation: z.looseObject({ seq: z.number().int().nonnegative().optional(), boundedReads: z.boolean().optional() }),
   hasMore: z.boolean(),
 });
@@ -35,8 +37,11 @@ export function parsePage(input: unknown, after = 0) {
 }
 
 // Only ordered pages advance this cursor. Edits and local sends can arrive out of order.
-export async function catchUp(after: number, fetchPage: (q: string) => Promise<unknown>,
-  apply: (data: ReturnType<typeof parsePage>, cursor: number) => void) {
+export async function catchUp(
+  after: number,
+  fetchPage: (q: string) => Promise<unknown>,
+  apply: (data: ReturnType<typeof parsePage>, cursor: number) => void,
+) {
   let target: number | undefined;
   for (;;) {
     const data = parsePage(await fetchPage(after ? '?after=' + after : ''), after);

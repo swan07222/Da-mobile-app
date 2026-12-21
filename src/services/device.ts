@@ -14,12 +14,18 @@ import { lang } from './i18n';
 const KEY = 'm3d.install';
 export const pushAvailable = Constants.expoConfig?.extra?.pushEnabled === true;
 export function pushEnabled() {
-  try { return pushAvailable && preference('push') === '1'; } catch { return false; }
+  try {
+    return pushAvailable && preference('push') === '1';
+  } catch {
+    return false;
+  }
 }
 
 let installing: Promise<string> | undefined;
 export function installId(): Promise<string> {
-  installing ??= loadId().finally(() => { installing = undefined; });
+  installing ??= loadId().finally(() => {
+    installing = undefined;
+  });
   return installing;
 }
 
@@ -39,9 +45,14 @@ function register(session: number, pushId: string) {
     const id = await installId();
     checkSession(session);
     const result = await post<{ pushConfigured?: boolean; device?: { muted: boolean } }>('/api/v1/app/devices', {
-      id, platform: Platform.OS, appVersion: installedVersion, muted: !pushId, lang,
+      id,
+      platform: Platform.OS,
+      appVersion: installedVersion,
+      muted: !pushId,
+      lang,
       name: [Device.manufacturer, Device.modelName].filter(Boolean).join(' ').slice(0, 80),
-      pushService: pushId ? 'jpush' : '', pushId,
+      pushService: pushId ? 'jpush' : '',
+      pushId,
     });
     if (pushId && result.pushConfigured !== true) throw new PushNotConfigured();
     if (pushId && result.device?.muted !== false) throw new Error('Device registration failed');
@@ -79,21 +90,28 @@ export function watchDevice() {
     const valid = () => subscribed && current();
     let resolve!: () => void;
     let reject!: (error: unknown) => void;
-    const ready = new Promise<void>((ok, fail) => { resolve = ok; reject = fail; });
+    const ready = new Promise<void>((ok, fail) => {
+      resolve = ok;
+      reject = fail;
+    });
     const timeout = setTimeout(() => reject(new Error('JPush registration timed out')), 20000);
     let sending = '';
-    const read = () => sdk.getRegistrationID(({ registerID }) => {
-      if (!valid() || !registerID || registerID === sending) return;
-      sending = registerID;
-      register(session, registerID).then(resolve, reject).finally(() => {
-        if (sending === registerID) sending = '';
+    const read = () =>
+      sdk.getRegistrationID(({ registerID }) => {
+        if (!valid() || !registerID || registerID === sending) return;
+        sending = registerID;
+        register(session, registerID)
+          .then(resolve, reject)
+          .finally(() => {
+            if (sending === registerID) sending = '';
+          });
       });
-    });
     const connect = ({ connectEnable }: { connectEnable: boolean }) => {
       if (connectEnable && valid()) read();
     };
     const tapped = (event: { notificationEventType: string; extras: Record<string, string> }) => {
-      if (valid() && pushEnabled() && event.notificationEventType === 'notificationOpened') openNotification(event.extras);
+      if (valid() && pushEnabled() && event.notificationEventType === 'notificationOpened')
+        openNotification(event.extras);
     };
     remove = () => {
       subscribed = false;
@@ -157,7 +175,9 @@ export function watchDevice() {
     request.catch(() => {});
   };
   retry();
-  const sub = AppState.addEventListener('change', s => { if (s === 'active') retry(); });
+  const sub = AppState.addEventListener('change', s => {
+    if (s === 'active') retry();
+  });
   return () => {
     active = false;
     if (change === update) change = undefined;

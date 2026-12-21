@@ -11,7 +11,7 @@ const count = 50;
 function percentiles(times) {
   const sorted = [...times].sort((a, b) => a - b);
   const ms = p => Math.round(sorted[Math.ceil(sorted.length * p) - 1]);
-  return { p50: ms(.50), p95: ms(.95), p99: ms(.99) };
+  return { p50: ms(0.5), p95: ms(0.95), p99: ms(0.99) };
 }
 
 async function phase(t, name, users, act) {
@@ -24,32 +24,44 @@ async function phase(t, name, users, act) {
   t.diagnostic(name + ' passed for ' + users.length);
 }
 
-test('50 mobile sessions with simultaneous foreground, background and reconnect activity', { timeout: 300000 }, async t => {
-  const times = [], statuses = {};
+test('50 mobile sessions with simultaneous foreground, background and reconnect activity', {
+  timeout: 300000,
+}, async t => {
+  const times = [],
+    statuses = {};
   const byOperation = new Map();
-  const { phone, base, password } = await localSite(t, { load: true, report(status, ms, operation) {
-    times.push(ms);
-    let samples = byOperation.get(operation);
-    if (!samples) {
-      samples = [];
-      byOperation.set(operation, samples);
-    }
-    samples.push(ms);
-    statuses[status] = (statuses[status] || 0) + 1;
-  } });
+  const { phone, base, password } = await localSite(t, {
+    load: true,
+    report(status, ms, operation) {
+      times.push(ms);
+      let samples = byOperation.get(operation);
+      if (!samples) {
+        samples = [];
+        byOperation.set(operation, samples);
+      }
+      samples.push(ms);
+      statuses[status] = (statuses[status] || 0) + 1;
+    },
+  });
   const users = Array.from({ length: count }, (_, i) => ({
-    id: 'scale-w' + (i + 1), api: phone(), events: [], device: 'device_mobile_' + i,
+    id: 'scale-w' + (i + 1),
+    api: phone(),
+    events: [],
+    device: 'device_mobile_' + i,
   }));
   async function connect(u) {
     const socket = new WebSocket(base.replace(/^http/, 'ws') + '/live/ws', {
-      headers: u.api.authHeaders(), handshakeTimeout: 15000,
+      headers: u.api.authHeaders(),
+      handshakeTimeout: 15000,
     });
     u.socket = socket;
     socket.on('message', raw => {
       const event = JSON.parse(String(raw));
       if (event.event === 'chat') u.events.push(event.data.id);
     });
-    socket.on('error', () => { u.socketError = true; });
+    socket.on('error', () => {
+      u.socketError = true;
+    });
     await once(socket, 'open');
   }
   async function close(u) {
@@ -69,13 +81,26 @@ test('50 mobile sessions with simultaneous foreground, background and reconnect 
     }
     await phase(t, 'Live connections and device ownership', users, async u => {
       await connect(u);
-      await u.api.post('/api/v1/app/devices', { id: u.device, platform: 'android', muted: true, pushService: '', pushId: '', lang: 'en' });
+      await u.api.post('/api/v1/app/devices', {
+        id: u.device,
+        platform: 'android',
+        muted: true,
+        pushService: '',
+        pushId: '',
+        lang: 'en',
+      });
       const devices = (await u.api.api('/api/v1/app/devices')).devices;
-      assert.deepEqual(devices.map(d => d.id), [u.device]);
+      assert.deepEqual(
+        devices.map(d => d.id),
+        [u.device],
+      );
     });
     await phase(t, 'Concurrent workbench, notices, profile and clocks', users, async u => {
       const [page, notices, person, clocks] = await Promise.all([
-        u.api.page('/scale-g1/work'), u.api.api('/notices/api'), u.api.me(), u.api.api('/scale-g1/work/api/v1/deadlines'),
+        u.api.page('/scale-g1/work'),
+        u.api.api('/notices/api'),
+        u.api.me(),
+        u.api.api('/scale-g1/work/api/v1/deadlines'),
       ]);
       assert.ok(Array.isArray(page.props.rows));
       assert.ok(Array.isArray(notices.items));
@@ -108,8 +133,12 @@ test('50 mobile sessions with simultaneous foreground, background and reconnect 
     await phase(t, 'Reconnect, missed message and unread counts', receivers, async (u, i) => {
       await connect(u);
       const page = parsePage(await u.api.api(u.path + '/messages?after=' + u.last), u.last);
-      assert.deepEqual(page.messages.map(m => m.text), ['Missed ' + i]);
-      const unread = async () => (await u.api.api('/chat/api/conversations')).conversations.find(c => c.id === u.chat).unread;
+      assert.deepEqual(
+        page.messages.map(m => m.text),
+        ['Missed ' + i],
+      );
+      const unread = async () =>
+        (await u.api.api('/chat/api/conversations')).conversations.find(c => c.id === u.chat).unread;
       await u.api.post(u.path + '/read', { readThroughSeq: u.last });
       assert.equal(await unread(), 1);
       await u.api.post(u.path + '/read', { readThroughSeq: page.messages[0].seq });
@@ -119,17 +148,24 @@ test('50 mobile sessions with simultaneous foreground, background and reconnect 
     // or lost receipts after each round, including a delayed receipt from an earlier screen.
     for (let round = 0; round < 5; round++) {
       await phase(t, 'Concurrent messages ' + (round + 1), users, async u => {
-        await u.api.post(u.path + '/messages', { text: 'Round ' + round + ' ' + u.id, cid: require('node:crypto').randomUUID() });
+        await u.api.post(u.path + '/messages', {
+          text: 'Round ' + round + ' ' + u.id,
+          cid: require('node:crypto').randomUUID(),
+        });
       });
       await phase(t, 'Conversation catch-up and receipts ' + (round + 1), users, async u => {
         const after = 2 + 2 * round;
         const page = parsePage(await u.api.api(u.path + '/messages?after=' + after), after);
-        assert.deepEqual(page.messages.map(m => m.seq), [after + 1, after + 2]);
+        assert.deepEqual(
+          page.messages.map(m => m.seq),
+          [after + 1, after + 2],
+        );
         assert.equal(new Set(page.messages.map(m => m.from)).size, 2);
         await u.api.post(u.path + '/read', { readThroughSeq: after + 2 });
         await u.api.post(u.path + '/read', { readThroughSeq: after });
         const [chats, deadlines] = await Promise.all([
-          u.api.api('/chat/api/conversations'), u.api.api('/scale-g1/work/api/v1/deadlines'),
+          u.api.api('/chat/api/conversations'),
+          u.api.api('/scale-g1/work/api/v1/deadlines'),
         ]);
         assert.equal(chats.conversations.find(c => c.id === u.chat).unread, 0);
         assert.equal(typeof deadlines.mine.open, 'number');
@@ -138,7 +174,7 @@ test('50 mobile sessions with simultaneous foreground, background and reconnect 
     await phase(t, 'Cross-account privacy', users, async (u, i) => {
       const other = users[(i + 2) % count];
       const res = await u.api.request(other.path + '/messages');
-      assert.ok([403,404].includes(res.status));
+      assert.ok([403, 404].includes(res.status));
       await res.arrayBuffer();
       assert.ok(u.events.every(id => id === u.chat));
       assert.ok(!u.socketError);
@@ -151,7 +187,7 @@ test('50 mobile sessions with simultaneous foreground, background and reconnect 
     });
     assert.equal(times.length, 2325, 'unexpected request count for the 50-session workload');
     assert.equal((statuses[403] || 0) + (statuses[404] || 0), count);
-    assert.ok(Object.keys(statuses).every(s => [200,201,204,403,404].includes(+s)));
+    assert.ok(Object.keys(statuses).every(s => [200, 201, 204, 403, 404].includes(+s)));
   } finally {
     for (const u of users) u.socket?.terminate();
     for (const [operation, samples] of byOperation) {

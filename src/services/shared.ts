@@ -6,13 +6,32 @@ import { page } from './api';
 export type NavItem = { key: string; href: string; name: string; icon: string; badge: number | string; hot: boolean };
 export type NavGroup = { key: string; name: string; href: string; items: NavItem[] };
 export type Shared = {
-  me: { id: string; name: string; initials: string; photo: string; email: string; active: boolean; roles: string; staff: boolean; tasker: boolean; admin: boolean } | null;
-  nav: NavGroup[]; chatUnread: number; lang: string;
+  me: {
+    id: string;
+    name: string;
+    initials: string;
+    photo: string;
+    email: string;
+    active: boolean;
+    roles: string;
+    staff: boolean;
+    tasker: boolean;
+    admin: boolean;
+  } | null;
+  nav: NavGroup[];
+  chatUnread: number;
+  lang: string;
 };
 
 /** A work group's workbench (/<org>/work) as the menu offers it: the group, its name and its to do + to fix count */
 export type WorkPlace = { org: string; group: string; name: string; badge: number };
-export type Places = { work: WorkPlace[]; briefs: NavItem | null; announcements: NavItem | null; me: Shared['me']; chatUnread: number };
+export type Places = {
+  work: WorkPlace[];
+  briefs: NavItem | null;
+  announcements: NavItem | null;
+  me: Shared['me'];
+  chatUnread: number;
+};
 
 const WORK_HREF = /^\/([A-Za-z0-9_-]+)\/work(?:\?|$)/;
 

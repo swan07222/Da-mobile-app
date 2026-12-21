@@ -32,7 +32,9 @@ export async function beginTransfer(ctrl: AbortController, upload: boolean, reco
   if (active) throw new Error(lang === 'zh' ? '已有传输正在进行' : 'A transfer is already running');
   const ticket = randomUUID();
   let release!: () => void;
-  const running = new Promise<void>(resolve => { release = resolve; });
+  const running = new Promise<void>(resolve => {
+    release = resolve;
+  });
   const cancel = () => ctrl.abort();
   active = { ticket, cancel, running };
   let last = -1;
@@ -54,7 +56,10 @@ export async function beginTransfer(ctrl: AbortController, upload: boolean, reco
       progress(value) {
         if (active?.ticket !== ticket || !Number.isFinite(value)) return;
         const pct = Math.max(0, Math.min(100, Math.floor(value)));
-        if (pct !== last) { last = pct; native.progress(ticket, pct); }
+        if (pct !== last) {
+          last = pct;
+          native.progress(ticket, pct);
+        }
       },
       finish,
     };
@@ -73,7 +78,9 @@ export function waitForForeground(signal: AbortSignal) {
       signal.removeEventListener('abort', done);
       resolve(!signal.aborted);
     };
-    const sub = AppState.addEventListener('change', state => { if (state === 'active') done(); });
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') done();
+    });
     signal.addEventListener('abort', done);
   });
 }

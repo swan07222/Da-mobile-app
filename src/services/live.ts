@@ -23,7 +23,9 @@ function setOnline(v: boolean) {
   if (online === v) return;
   online = v;
   if (!online) changed();
-  stateHandlers.forEach((f) => { f(v); });
+  stateHandlers.forEach(f => {
+    f(v);
+  });
 }
 
 function suspend() {
@@ -50,7 +52,9 @@ async function connect(renew = false) {
     const url = currentSite().replace(/^http/, 'ws') + '/live/ws';
     // React Native adds a third options argument to the browser constructor.
     const NativeSocket = WebSocket as unknown as new (
-      url: string, protocols: undefined, options: { headers: Record<string, string> }
+      url: string,
+      protocols: undefined,
+      options: { headers: Record<string, string> },
     ) => WebSocket;
     const sock = new NativeSocket(url, undefined, {
       headers: { ...clientHeaders, Authorization: `Bearer ${accessToken()}` },
@@ -62,17 +66,21 @@ async function connect(renew = false) {
       setOnline(true);
       emit('open', {});
     };
-    sock.onmessage = (e) => {
+    sock.onmessage = e => {
       if (ws !== sock) return;
       try {
         const m = JSON.parse(String(e.data));
         if (typeof m?.event !== 'string') return;
         const data = m.data || {};
         // Typing signals carry no persistent change. Keep them off the list and badge listeners.
-        const typing = m.event === 'chat' && typeof data.typing === 'boolean'
-          && Object.keys(data).every(k => k === 'id' || k === 'typing');
+        const typing =
+          m.event === 'chat' &&
+          typeof data.typing === 'boolean' &&
+          Object.keys(data).every(k => k === 'id' || k === 'typing');
         emit(typing ? 'chat.typing' : m.event, data);
-      } catch { /* not ours */ }
+      } catch {
+        /* not ours */
+      }
     };
     sock.onclose = () => {
       if (ws !== sock) return;
@@ -80,7 +88,9 @@ async function connect(renew = false) {
       setOnline(false);
       schedule();
     };
-    sock.onerror = () => { /* onclose follows */ };
+    sock.onerror = () => {
+      /* onclose follows */
+    };
   } catch {
     if (run === lifecycle) schedule();
   } finally {
@@ -98,7 +108,13 @@ function schedule() {
 }
 
 function emit(event: string, data: LiveData) {
-  handlers.get(event)?.forEach((h) => { try { h(data); } catch { /* one screen's error is not the socket's */ } });
+  handlers.get(event)?.forEach(h => {
+    try {
+      h(data);
+    } catch {
+      /* one screen's error is not the socket's */
+    }
+  });
 }
 
 export function on(event: string, h: Handler) {
@@ -118,10 +134,22 @@ export function onResync(refresh: () => void) {
     clearTimeout(timer);
     if (state === 'active') timer = setTimeout(refresh, 500);
   });
-  const off = on('open', () => { clearTimeout(timer); refresh(); });
-  return () => { clearTimeout(timer); sub.remove(); off(); };
+  const off = on('open', () => {
+    clearTimeout(timer);
+    refresh();
+  });
+  return () => {
+    clearTimeout(timer);
+    sub.remove();
+    off();
+  };
 }
-export function onState(f: (online: boolean) => void) { stateHandlers.add(f); return () => { stateHandlers.delete(f); }; }
+export function onState(f: (online: boolean) => void) {
+  stateHandlers.add(f);
+  return () => {
+    stateHandlers.delete(f);
+  };
+}
 export const isOnline = () => online;
 
 export function start() {
@@ -133,8 +161,11 @@ export function stop() {
   suspend();
 }
 
-AppState.addEventListener('change', (s) => {
+AppState.addEventListener('change', s => {
   foreground = s === 'active';
   if (!foreground) suspend();
-  else if (wanted) { tries = 0; connect(); }
+  else if (wanted) {
+    tries = 0;
+    connect();
+  }
 });

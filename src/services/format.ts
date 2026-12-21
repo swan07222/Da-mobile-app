@@ -57,7 +57,10 @@ const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 export function fmtBytes(bytes: unknown) {
   let n = Number(bytes) || 0;
   let i = 0;
-  while (n >= 1024 && i < UNITS.length - 1) { n /= 1024; i += 1; }
+  while (n >= 1024 && i < UNITS.length - 1) {
+    n /= 1024;
+    i += 1;
+  }
   if (!i) return `${n} B`;
   return `${n.toFixed(i >= 3 ? 2 : 1)} ${UNITS[i]}`;
 }

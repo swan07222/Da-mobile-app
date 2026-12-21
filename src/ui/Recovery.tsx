@@ -12,13 +12,22 @@ export default class Recovery extends React.Component<React.PropsWithChildren, {
   state = { failed: false };
   private incident = '';
 
-  static getDerivedStateFromError() { return { failed: true }; }
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
 
   componentDidCatch(error: Error) {
-    const kind = ['TypeError', 'RangeError', 'ReferenceError', 'SyntaxError'].includes(error?.name) ? error.name : 'Error';
+    const kind = ['TypeError', 'RangeError', 'ReferenceError', 'SyntaxError'].includes(error?.name)
+      ? error.name
+      : 'Error';
     reportFailure('render', error);
-    this.incident = [new Date().toISOString(), 'Model3D ' + installedVersion,
-      Platform.OS + ' ' + Platform.Version, lang, 'Render ' + kind].join(' · ');
+    this.incident = [
+      new Date().toISOString(),
+      'Model3D ' + installedVersion,
+      Platform.OS + ' ' + Platform.Version,
+      lang,
+      'Render ' + kind,
+    ].join(' · ');
   }
 
   render() {
@@ -27,9 +36,16 @@ export default class Recovery extends React.Component<React.PropsWithChildren, {
       <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 16, backgroundColor: c.bg }}>
         <Text style={{ fontSize: 20, color: c.ink }}>{t.screenError}</Text>
         <Button title={t.retry} onPress={() => this.setState({ failed: false })} />
-        <Button title={t.diagnostics} kind="ghost" onPress={() => {
-          Clipboard.setStringAsync(this.incident).then(() => Alert.alert(t.copiedInfo), () => Alert.alert(t.error));
-        }} />
+        <Button
+          title={t.diagnostics}
+          kind="ghost"
+          onPress={() => {
+            Clipboard.setStringAsync(this.incident).then(
+              () => Alert.alert(t.copiedInfo),
+              () => Alert.alert(t.error),
+            );
+          }}
+        />
       </View>
     );
   }

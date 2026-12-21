@@ -3,9 +3,14 @@
 // the app's theme says no to that (android:forceDarkAllowed, Android 10 and later).
 const { withAndroidStyles, AndroidConfig } = require('expo/config-plugins');
 
-module.exports = (config) => withAndroidStyles(config, (c) => {
-  c.modResults = AndroidConfig.Styles.assignStylesValue(c.modResults, {
-    add: true, parent: AndroidConfig.Styles.getAppThemeGroup(), name: 'android:forceDarkAllowed', value: 'false', targetApi: '29',
+module.exports = config =>
+  withAndroidStyles(config, c => {
+    c.modResults = AndroidConfig.Styles.assignStylesValue(c.modResults, {
+      add: true,
+      parent: AndroidConfig.Styles.getAppThemeGroup(),
+      name: 'android:forceDarkAllowed',
+      value: 'false',
+      targetApi: '29',
+    });
+    return c;
   });
-  return c;
-});

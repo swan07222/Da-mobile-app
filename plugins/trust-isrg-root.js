@@ -23,16 +23,22 @@ const XML = `<?xml version="1.0" encoding="utf-8"?>
 </network-security-config>
 `;
 
-module.exports = (config) => {
-  config = withDangerousMod(config, ['android', (c) => {
-    const res = path.join(c.modRequest.platformProjectRoot, 'app', 'src', 'main', 'res');
-    fs.mkdirSync(path.join(res, 'raw'), { recursive: true });
-    fs.mkdirSync(path.join(res, 'xml'), { recursive: true });
-    fs.copyFileSync(path.join(c.modRequest.projectRoot, 'assets', 'certs', 'isrg-root-x1.pem'), path.join(res, 'raw', 'isrg_root_x1.pem'));
-    fs.writeFileSync(path.join(res, 'xml', 'network_security_config.xml'), XML);
-    return c;
-  }]);
-  return withAndroidManifest(config, (c) => {
+module.exports = config => {
+  config = withDangerousMod(config, [
+    'android',
+    c => {
+      const res = path.join(c.modRequest.platformProjectRoot, 'app', 'src', 'main', 'res');
+      fs.mkdirSync(path.join(res, 'raw'), { recursive: true });
+      fs.mkdirSync(path.join(res, 'xml'), { recursive: true });
+      fs.copyFileSync(
+        path.join(c.modRequest.projectRoot, 'assets', 'certs', 'isrg-root-x1.pem'),
+        path.join(res, 'raw', 'isrg_root_x1.pem'),
+      );
+      fs.writeFileSync(path.join(res, 'xml', 'network_security_config.xml'), XML);
+      return c;
+    },
+  ]);
+  return withAndroidManifest(config, c => {
     c.modResults.manifest.application[0].$['android:networkSecurityConfig'] = '@xml/network_security_config';
     return c;
   });

@@ -178,17 +178,18 @@ The current source targets version 1.0.6 (build 13). Version 1.0.5 (build 12) wa
    sources: `App.tsx`, `app.json`, `app.config.js`, `react-native.config.js`, `package*.json`, `src/`, `assets/`, `plugins/`; keep its `android/`, and when permissions in
    app.json change, mirror them in `android/app/src/main/AndroidManifest.xml` or prebuild again); `plugins/short-native-build-path.js`
    stages the native part in `C:\b` by default. Set `MODEL3D_CMAKE_DIR` to a short, separate directory such as `E:/b` for an isolated build. Needs `JAVA_HOME` = JDK 17 (here `C:\Users\Administrator\.jdks\jdk-17.0.21.1+2`)
-   and `android/local.properties` with `sdk.dir`.
+   and `android/local.properties` with `sdk.dir`. The signing plugin looks for `../private/mobile-signing/signing.properties`
+   beside the project, so a short copy such as `E:\m3a` needs `MODEL3D_ANDROID_SIGNING=E:/Developing/Model3D/private/mobile-signing/signing.properties`.
    `npx expo prebuild -p android` (the signing plugin wires the key in), then
    `cd android && ./gradlew assembleRelease` → `android/app/build/outputs/apk/release/app-release.apk`.
-4. Build version 1.0.6 with Android versionCode 13. On Windows use `MODEL3D_CMAKE_DIR=E:/b`. The packaging plugin compresses the native libraries, which Android extracts at installation, and shrinks unused resources.
+4. Build version 1.0.6 with Android versionCode 13. Both live only in `package.json` (`version`, `androidVersionCode`); bump them there for a release. On Windows use `MODEL3D_CMAKE_DIR=E:/b`. The packaging plugin compresses the native libraries, which Android extracts at installation, and shrinks unused resources.
 5. After verifying the signing certificate, versionCode and checksum, copy the APK to the server. Publish using `node backend/scripts/app-release.js android model3d-1.0.6-build13.apk --version 1.0.6 --build 13 --percent 100 --en "Hold the microphone to record, release to send or slide up to cancel" --zh "按住麦克风录音，松开发送，上滑取消"`. Verify that 1.0.4 receives an optional offer and 1.0.6 receives none.
 
 ## Mobile interface checks
 
 The mobile screens use the platform wordmark, yellow for primary actions, and dark ink for titles and selected filters. Keep the bottom labels short in both languages. Preserve the workgroup name on the workbench. Long contact roles and setting values move to a separate line on narrow screens or at larger text sizes.
 
-To inspect the interface with synthetic data, use a separate build directory. Change the test copy's `expo.extra.siteUrl` to `http://127.0.0.1:18574`, generate Android, then change only the application ID to `cn.model3d.mobile.smoke` and use debug signing for the preview. Keep the original namespace and app entry point. Run `node tests/ui-site.cjs`, forward the port with `adb reverse tcp:18574 tcp:18574` and sign in with fictitious values. The fixture returns a sample account and static lists. It does not test authentication or persist writes. Never distribute the preview.
+To inspect the interface with synthetic data, use a separate build directory. Change the test copy's `expo.extra.siteUrl` to `http://127.0.0.1:18574`, generate Android, then change only the application ID to `cn.model3d.mobile.smoke` and use debug signing for the preview. Keep the original namespace and app entry point. Run `node tests/ui-site.cjs`, forward the port with `adb reverse tcp:18574 tcp:18574` and sign in with fictitious values. With that preview installed and the fixture running, `npm run test:e2e` runs the [Maestro](https://maestro.dev) flows in `.maestro/` (sign in, open a chat and long-press a message, switch tabs, sign out); install the Maestro CLI first. The fixture returns a sample account and static lists. It does not test authentication or persist writes. Never distribute the preview.
 
 - Check sign-in with the keyboard open, code entry, application and error states. Verify that switching modes clears the password.
 - Check all five tabs with one-digit and two-digit counts, long names and 130% text. Scroll task status tabs and verify the selected tab stays visible.

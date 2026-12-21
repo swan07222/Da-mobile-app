@@ -17,12 +17,20 @@ export function onlineRead<T>(session: number, path: string, page: boolean, fetc
   const key = `${session}:${revision}:${page}:${path}`;
   const current = pending.get(key);
   if (current) return current as Promise<T>;
-  const request = fetcher().finally(() => { pending.delete(key); });
+  const request = fetcher().finally(() => {
+    pending.delete(key);
+  });
   pending.set(key, request);
   return request;
 }
-export function changed() { revision++; }
-export function clearQueries() { changed(); pending.clear(); queries.clear(); }
+export function changed() {
+  revision++;
+}
+export function clearQueries() {
+  changed();
+  pending.clear();
+  queries.clear();
+}
 
 let reachable = true;
 const listeners = new Set<(v: boolean) => void>();
@@ -31,9 +39,13 @@ export function setConnected(value: boolean) {
   if (value === reachable) return;
   reachable = value;
   changed();
-  listeners.forEach(fn => { fn(value); });
+  listeners.forEach(fn => {
+    fn(value);
+  });
 }
 export function observeConnection(fn: (v: boolean) => void) {
   listeners.add(fn);
-  return () => { listeners.delete(fn); };
+  return () => {
+    listeners.delete(fn);
+  };
 }

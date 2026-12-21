@@ -1,0 +1,13 @@
+appId: cn.model3d.mobile.smoke
+name: sign-out
+---
+- tapOn: "Me|我的"
+- scrollUntilVisible:
+    element: "Sign out|退出登录"
+- tapOn: "Sign out|退出登录"
+- tapOn:
+    text: "Sign out|退出登录"
+    optional: true
+- extendedWaitUntil:
+    visible: "Sign in|登录"
+    timeout: 15000

@@ -1,0 +1,12 @@
+appId: cn.model3d.mobile.smoke
+name: tabs
+---
+- tapOn: "Tasks|任务"
+- extendedWaitUntil:
+    visible: "North Studio.*"
+    timeout: 15000
+- tapOn: "Notices|通知"
+- tapOn: "Me|我的"
+- assertVisible: "Alex Chen"
+- tapOn: "Chats|消息"
+- assertVisible: "Maya Lin"

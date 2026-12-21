@@ -22,15 +22,19 @@ const server = http.createServer(async (req, res) => {
   const parts = [];
   for await (const part of req) parts.push(part);
   const data = Buffer.concat(parts);
-  if (path.pathname === '/api/v1/auth/login') return reply({ ok: true, account: { id: 'test' }, accessToken: 'fixture', refreshToken: 'fixture' });
+  if (path.pathname === '/api/v1/auth/login')
+    return reply({ ok: true, account: { id: 'test' }, accessToken: 'fixture', refreshToken: 'fixture' });
   if (path.pathname.endsWith('/uploads')) {
     received = 0;
     return reply({ id: 'receipt', received, chunk: 524288 });
   }
   if (path.pathname.endsWith('/pack')) {
-    if (+path.searchParams.get('offset') !== received || data.length !== 524288 ||
-        !data.equals(source.subarray(received, received + data.length)) ||
-        req.headers['x-piece-sha256'] !== crypto.createHash('sha256').update(data).digest('hex')) {
+    if (
+      +path.searchParams.get('offset') !== received ||
+      data.length !== 524288 ||
+      !data.equals(source.subarray(received, received + data.length)) ||
+      req.headers['x-piece-sha256'] !== crypto.createHash('sha256').update(data).digest('hex')
+    ) {
       console.log('invalid chunk');
       res.writeHead(400);
       return res.end();

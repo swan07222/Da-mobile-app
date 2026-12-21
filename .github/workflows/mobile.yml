@@ -41,3 +41,37 @@ jobs:
           for cls in androidx.work.impl.WorkDatabase androidx.work.impl.WorkDatabase_Impl cn.model3d.mobile.RecoveryWorker cn.model3d.mobile.TransferModule cn.model3d.mobile.UpdateJob cn.model3d.mobile.UpdateModule; do
             grep -Fx -- "-keep class $cls { *; }" android/app/proguard-rules.pro
           done
+
+  # The Kotlin plugins (updates, transfers) and the Gradle changes made by the config plugins are only compiled here:
+  # a release-variant compile signed with a throwaway key, never the real one.
+  android-compile:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      MODEL3D_ANDROID_SIGNING: ${{ github.workspace }}/../ci-signing/signing.properties
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - name: Make a throwaway signing key
+        run: |
+          dir="$(dirname "$MODEL3D_ANDROID_SIGNING")"
+          mkdir -p "$dir"
+          pass="$(openssl rand -hex 16)"
+          keytool -genkeypair -noprompt -keystore "$dir/ci.keystore" -alias ci -keyalg RSA -keysize 2048 -validity 1 \
+            -storepass "$pass" -keypass "$pass" -dname "CN=CI throwaway"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=ci\nkeyPassword=%s\n' "$dir/ci.keystore" "$pass" "$pass" > "$MODEL3D_ANDROID_SIGNING"
+      - name: Compile the release variant
+        working-directory: android
+        run: ./gradlew --no-daemon :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac

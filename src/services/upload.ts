@@ -18,20 +18,23 @@ const MAX_TRIES = WAITS.length;
 export class Stopped extends Error {}
 
 /** Answers that sending the same piece again cannot change (as the website: core/upload.ts finalStatus) */
-const finalStatus = (status: number) => status === 507 || status === 413 || (status >= 400 && status < 500 && status !== 408 && status !== 429);
+const finalStatus = (status: number) =>
+  status === 507 || status === 413 || (status >= 400 && status < 500 && status !== 408 && status !== 429);
 
-const hex = (buf: ArrayBuffer) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
-const sha256 = async (bytes: Uint8Array<ArrayBuffer>) => hex(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes));
-const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
-  if (signal.aborted) return resolve();
-  const complete = () => {
-    clearTimeout(timer);
-    signal.removeEventListener('abort', complete);
-    resolve();
-  };
-  const timer = setTimeout(complete, ms);
-  signal.addEventListener('abort', complete);
-});
+const hex = (buf: ArrayBuffer) => Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+const sha256 = async (bytes: Uint8Array<ArrayBuffer>) =>
+  hex(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes));
+const sleep = (ms: number, signal: AbortSignal) =>
+  new Promise<void>(resolve => {
+    if (signal.aborted) return resolve();
+    const complete = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', complete);
+      resolve();
+    };
+    const timer = setTimeout(complete, ms);
+    signal.addEventListener('abort', complete);
+  });
 
 export type Pick = { uri: string; name: string; size: number; modified: number };
 export type Progress = { received: number; total: number; retryIn?: number; resumedFrom?: number };
@@ -41,7 +44,14 @@ export type Result = { state: string; ok?: boolean; text?: string };
  * Sends the picked ZIP as the shot's result. Resolves with the server's answer at finish ('queued' / 'checking': the check
  * runs on the server; 'done' with ok). Throws Stopped (signal aborted) or ApiError (refused, with the server's reason).
  */
-export async function uploadResult(org: string, taskId: string, pick: Pick, signal: AbortSignal, onProgress: (p: Progress) => void, beforeFinish?: (id: string) => void): Promise<Result & { id: string }> {
+export async function uploadResult(
+  org: string,
+  taskId: string,
+  pick: Pick,
+  signal: AbortSignal,
+  onProgress: (p: Progress) => void,
+  beforeFinish?: (id: string) => void,
+): Promise<Result & { id: string }> {
   const base = `/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(taskId)}/uploads`;
   const session = sessionId();
   const active = () => {
@@ -51,7 +61,8 @@ export async function uploadResult(org: string, taskId: string, pick: Pick, sign
   active();
   const file = new File(pick.uri);
   const size = pick.size || file.size;
-  if (!Number.isSafeInteger(size) || size < 1 || (file.size !== undefined && file.size !== size)) throw new ApiError(409, 'invalid-file');
+  if (!Number.isSafeInteger(size) || size < 1 || (file.size !== undefined && file.size !== size))
+    throw new ApiError(409, 'invalid-file');
   const handle = file.open();
   const read = async (length: number) => {
     const bytes = await handle.readBytes(length);
@@ -61,15 +72,32 @@ export async function uploadResult(org: string, taskId: string, pick: Pick, sign
   try {
     handle.offset = 0;
     const head = await sha256(await read(Math.min(HEAD_BYTES, size)));
-    const form = { packName: pick.name, packSize: String(size), packModified: String(pick.modified || 0), packHead: head };
-    const body = Object.entries(form).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+    const form = {
+      packName: pick.name,
+      packSize: String(size),
+      packModified: String(pick.modified || 0),
+      packHead: head,
+    };
+    const body = Object.entries(form)
+      .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+      .join('&');
     active();
     const start = await api<{ id: string; received: number; chunk: number }>(base, {
-      method: 'POST', signal, body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      method: 'POST',
+      signal,
+      body,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     });
     active();
     let done = start.received;
-    if (typeof start.id !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(start.id) || !Number.isSafeInteger(done) || done < 0 || done > size) throw new ApiError(409, 'invalid-upload');
+    if (
+      typeof start.id !== 'string' ||
+      !/^[a-zA-Z0-9_-]+$/.test(start.id) ||
+      !Number.isSafeInteger(done) ||
+      done < 0 ||
+      done > size
+    )
+      throw new ApiError(409, 'invalid-upload');
     const chunk = Math.max(256 * 1024, Math.min(Math.floor(Number(start.chunk) || 8 * MIB), 32 * MIB));
     onProgress({ received: done, total: size, resumedFrom: done || undefined });
     let tries = 0;
@@ -87,7 +115,10 @@ export async function uploadResult(org: string, taskId: string, pick: Pick, sign
       let said = '';
       try {
         const r = await request(`${base}/${start.id}/pack?offset=${from}`, {
-          method: 'PUT', signal, body: piece, timeoutMs: 5 * 60e3,
+          method: 'PUT',
+          signal,
+          body: piece,
+          timeoutMs: 5 * 60e3,
           headers: { 'Content-Type': 'application/octet-stream', 'X-Piece-SHA256': sum },
         });
         status = r.status;
@@ -101,8 +132,14 @@ export async function uploadResult(org: string, taskId: string, pick: Pick, sign
       }
       active();
       if (status === 200 || status === 409) {
-        if (received === undefined || !Number.isSafeInteger(received) || received < 0 || received > size ||
-            (status === 200 && received !== from + piece.length)) throw new ApiError(409, 'invalid-offset');
+        if (
+          received === undefined ||
+          !Number.isSafeInteger(received) ||
+          received < 0 ||
+          received > size ||
+          (status === 200 && received !== from + piece.length)
+        )
+          throw new ApiError(409, 'invalid-offset');
         stalled = received > highest ? 0 : stalled + 1;
         if (stalled > 3) throw new ApiError(409, 'piece', said || undefined);
         highest = Math.max(highest, received);
@@ -127,13 +164,20 @@ export async function uploadResult(org: string, taskId: string, pick: Pick, sign
     if (signal.aborted) throw new Stopped();
     throw error;
   } finally {
-    try { handle.close(); } catch { /* closed */ }
+    try {
+      handle.close();
+    } catch {
+      /* closed */
+    }
   }
 }
 
 /** Where a finished upload's check stands (polled while the screen is open) */
 export const uploadState = (org: string, taskId: string, id: string, signal?: AbortSignal) =>
-  uploadResponse<Result>(`/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(taskId)}/uploads/${encodeURIComponent(id)}`, { signal });
+  uploadResponse<Result>(
+    `/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(taskId)}/uploads/${encodeURIComponent(id)}`,
+    { signal },
+  );
 
 const POLL_INTERVAL_MS = 5000;
 const MAX_POLLS = 120;
@@ -146,7 +190,7 @@ export async function pollReceipt(org: string, task: string, id: string, signal:
     checkSession(session);
     return uploadState(org, task, id, signal);
   };
-  let result = initial ?? await read();
+  let result = initial ?? (await read());
   for (let i = 0; i < MAX_POLLS && (result.state === 'checking' || result.state === 'queued'); i++) {
     await sleep(POLL_INTERVAL_MS, signal);
     result = await read();

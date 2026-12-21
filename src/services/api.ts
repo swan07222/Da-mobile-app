@@ -12,19 +12,38 @@ import { lang } from './i18n';
 const REFRESH_KEY = 'm3d.refresh';
 const REFRESH_SITE_KEY = 'm3d.refreshSite';
 const ACCOUNT_KEY = 'm3d.account'; // legacy profile removed on sign-out
-export const appVersion = Application.nativeApplicationVersion || '1.0.6';
+// No native version (a test or an unusual host): never claim a real release, so update checks offer the latest.
+export const appVersion = Application.nativeApplicationVersion || '0.0.0';
 export const appBuild = Platform.OS === 'android' ? Application.nativeBuildVersion || '' : '';
 export const installedVersion = appBuild ? `${appVersion} (${appBuild})` : appVersion;
-const os = Platform.OS === 'android' ? `Android ${Device.osVersion || ''}` : `${Device.osName || 'iOS'} ${Device.osVersion || ''}`;
+const os =
+  Platform.OS === 'android'
+    ? `Android ${Device.osVersion || ''}`
+    : `${Device.osName || 'iOS'} ${Device.osVersion || ''}`;
 export const clientHeaders: Record<string, string> = {
   'X-M3D-Client': `mobile/${appVersion}`,
   'User-Agent': `Model3D-Mobile/${appVersion} (${os.trim()}; ${Device.modelName || 'phone'})`,
   'Accept-Language': lang === 'zh' ? 'zh-CN' : 'en',
 };
 
-export type Account = { id: string; name: string; email: string; status?: string; roles: string[]; orgId: string; teamId?: string; mustSetPassword: boolean };
+export type Account = {
+  id: string;
+  name: string;
+  email: string;
+  status?: string;
+  roles: string[];
+  orgId: string;
+  teamId?: string;
+  mustSetPassword: boolean;
+};
 export class ApiError extends Error {
-  constructor(public status: number, public code: string, message?: string) { super(message || code); }
+  constructor(
+    public status: number,
+    public code: string,
+    message?: string,
+  ) {
+    super(message || code);
+  }
 }
 
 let generation = 0;
@@ -52,8 +71,12 @@ let onSignedOut: () => void = () => {};
 /** No answer, or the server's own failure (5xx): not a refused sign-in */
 export const unreachable = (e: unknown) => e instanceof ApiError && (e.status === 0 || e.status >= 500);
 let onPasswordRequired: () => void = () => {};
-export const setPasswordHandler = (fn: () => void) => { onPasswordRequired = fn; };
-export const setSignedOutHandler = (fn: () => void) => { onSignedOut = fn; };
+export const setPasswordHandler = (fn: () => void) => {
+  onPasswordRequired = fn;
+};
+export const setSignedOutHandler = (fn: () => void) => {
+  onSignedOut = fn;
+};
 export const accessToken = () => access;
 
 type Options = RequestInit & { timeoutMs?: number };
@@ -69,8 +92,15 @@ async function raw(path: string, init: Options = {}, site = currentSite(), beare
     // fetch for forms so native networking streams local files, including retries.
     const send: typeof fetch = init.body instanceof FormData ? require('whatwg-fetch').fetch : fetch;
     const response = await send(site + path, {
-      ...init, signal: ctrl.signal, credentials: 'omit',
-      headers: { ...clientHeaders, Accept: 'application/json', ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}), ...(init.headers as Record<string, string>) },
+      ...init,
+      signal: ctrl.signal,
+      credentials: 'omit',
+      headers: {
+        ...clientHeaders,
+        Accept: 'application/json',
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+        ...(init.headers as Record<string, string>),
+      },
     });
     if (session === generation && site === currentSite() && response.status < 500) setConnected(true);
     return response;
@@ -91,7 +121,12 @@ async function json<T>(r: Response, uploadStatus = false): Promise<T> {
   });
   // { ok:false, error, message } from the API; the workbench answers { error: '<the reason in words>' }
   if (!r.ok || (body?.ok === false && !(uploadStatus && typeof body.state === 'string'))) {
-    const said = typeof body?.message === 'string' ? body.message : typeof body?.error === 'string' && !/^[a-z0-9_.-]+$/i.test(body.error) ? body.error : undefined;
+    const said =
+      typeof body?.message === 'string'
+        ? body.message
+        : typeof body?.error === 'string' && !/^[a-z0-9_.-]+$/i.test(body.error)
+          ? body.error
+          : undefined;
     throw new ApiError(r.status, body?.error || `http-${r.status}`, said);
   }
   return body as T;
@@ -110,13 +145,22 @@ export function errorText(e: unknown, network: string, generic = network): strin
 type Tokens = { accessToken: string; expiresIn?: number; refreshToken?: string; account: Account };
 async function keep(t: Tokens, id: number, login = false) {
   checkSession(id);
-  if (typeof t?.accessToken !== 'string' || !t.accessToken || typeof t.account?.id !== 'string' || !t.account.id ||
-      (login && !t.refreshToken) || (t.refreshToken && typeof t.refreshToken !== 'string')) {
+  if (
+    typeof t?.accessToken !== 'string' ||
+    !t.accessToken ||
+    typeof t.account?.id !== 'string' ||
+    !t.account.id ||
+    (login && !t.refreshToken) ||
+    (t.refreshToken && typeof t.refreshToken !== 'string')
+  ) {
     throw new ApiError(502, 'invalid-session');
   }
   if (!login && owner && owner !== t.account.id) throw new ApiError(502, 'account-changed');
   const site = currentSite();
-  if (login) { invalidate(); id = generation; }
+  if (login) {
+    invalidate();
+    id = generation;
+  }
   await persist(async () => {
     checkSession(id);
     if (login) {
@@ -141,7 +185,8 @@ export function refresh(): Promise<boolean> {
     await writes;
     checkSession(id);
     const [token, site] = await Promise.all([
-      SecureStore.getItemAsync(REFRESH_KEY), SecureStore.getItemAsync(REFRESH_SITE_KEY),
+      SecureStore.getItemAsync(REFRESH_KEY),
+      SecureStore.getItemAsync(REFRESH_SITE_KEY),
     ]);
     checkSession(id);
     // Older installs have no origin marker. Bind them on successful renewal.
@@ -163,7 +208,9 @@ export function refresh(): Promise<boolean> {
       if (e instanceof ApiError && !unreachable(e)) return false;
       throw e;
     }
-  })().finally(() => { if (generation === id) refreshing = null; });
+  })().finally(() => {
+    if (generation === id) refreshing = null;
+  });
   return refreshing;
 }
 
@@ -171,7 +218,11 @@ export function refresh(): Promise<boolean> {
 export async function freshToken(): Promise<string> {
   const id = generation;
   if (!access || Date.now() >= accessUntil) {
-    if (!(await refresh())) { checkSession(id); onSignedOut(); throw new ApiError(401, 'signed-out'); }
+    if (!(await refresh())) {
+      checkSession(id);
+      onSignedOut();
+      throw new ApiError(401, 'signed-out');
+    }
   }
   checkSession(id);
   return access;
@@ -217,7 +268,10 @@ export async function request(path: string, init: Options = {}): Promise<Respons
 /** A signed-in request: JSON in and out (or FormData) */
 export async function api<T = unknown>(path: string, init: Options = {}): Promise<T> {
   const body = init.body;
-  const headers = body && typeof body === 'string' ? { 'Content-Type': 'application/json', ...(init.headers as object) } : init.headers;
+  const headers =
+    body && typeof body === 'string'
+      ? { 'Content-Type': 'application/json', ...(init.headers as object) }
+      : init.headers;
   const id = generation;
   const read = async () => {
     checkSession(id);
@@ -238,8 +292,12 @@ export async function uploadResponse<T>(path: string, init?: RequestInit) {
 }
 
 /** One of the site's pages as data (X-M3D-Page: 1 answers { page, title, props }): the same page the website shows */
-export async function page<P = unknown>(path: string): Promise<{ page: string; title: string; props: P; shared?: unknown }> {
-  const out = await api<{ page: string; title: string; props: P; shared?: unknown }>(path, { headers: { 'X-M3D-Page': '1' } });
+export async function page<P = unknown>(
+  path: string,
+): Promise<{ page: string; title: string; props: P; shared?: unknown }> {
+  const out = await api<{ page: string; title: string; props: P; shared?: unknown }>(path, {
+    headers: { 'X-M3D-Page': '1' },
+  });
   if (out.page === 'auth') throw new ApiError(401, 'signed-out');
   if (out.page === 'no-access') throw new ApiError(403, 'no-access');
   // A reply that is not a page (an older server, a proxy's page) is a failed load the screen can retry, not data.
@@ -251,25 +309,44 @@ export async function page<P = unknown>(path: string): Promise<{ page: string; t
  * A form the site's pages post (urlencoded fields or FormData with a file). The site answers with a redirect back to its page,
  * which carries the result in the address: ?ok= / ?msg= (done, with what it said) or ?err= (refused, the reason in words).
  */
-export async function postForm(path: string, fields: Record<string, string> | FormData, timeoutMs = 30000): Promise<{ ok: string }> {
-  const body = fields instanceof FormData ? fields : Object.entries(fields).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+export async function postForm(
+  path: string,
+  fields: Record<string, string> | FormData,
+  timeoutMs = 30000,
+): Promise<{ ok: string }> {
+  const body =
+    fields instanceof FormData
+      ? fields
+      : Object.entries(fields)
+          .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+          .join('&');
   const headers = fields instanceof FormData ? undefined : { 'Content-Type': 'application/x-www-form-urlencoded' };
   const r = await request(path, { method: 'POST', body, headers, timeoutMs });
   const q = (r.url || '').split('#')[0].split('?')[1] || '';
   const params: Record<string, string> = {};
   for (const part of q.split('&')) {
     const i = part.indexOf('=');
-    if (i > 0) { try { params[part.slice(0, i)] = decodeURIComponent(part.slice(i + 1).replace(/\+/g, ' ')); } catch { /* not ours */ } }
+    if (i > 0) {
+      try {
+        params[part.slice(0, i)] = decodeURIComponent(part.slice(i + 1).replace(/\+/g, ' '));
+      } catch {
+        /* not ours */
+      }
+    }
   }
   if (params.err) throw new ApiError(r.status === 200 ? 400 : r.status, 'refused', params.err);
   if (!r.ok) {
-    const said = await r.json().then((b) => (typeof b?.error === 'string' ? b.error : b?.message), () => undefined);
+    const said = await r.json().then(
+      b => (typeof b?.error === 'string' ? b.error : b?.message),
+      () => undefined,
+    );
     throw new ApiError(r.status, `http-${r.status}`, said);
   }
   return { ok: params.ok || params.msg || '' };
 }
 
-export const post = <T = unknown>(path: string, data?: unknown) => api<T>(path, { method: 'POST', body: JSON.stringify(data ?? {}) });
+export const post = <T = unknown>(path: string, data?: unknown) =>
+  api<T>(path, { method: 'POST', body: JSON.stringify(data ?? {}) });
 
 /** Is there a Model3D platform at the current address? */
 export async function probe(site = currentSite()): Promise<boolean> {
@@ -284,7 +361,9 @@ export async function probe(site = currentSite()): Promise<boolean> {
 export type SignInResult = { account: Account } | { pendingToken: string };
 function authRequest(step: string, data: unknown) {
   return raw('/api/v1/auth/' + step, {
-    method: 'POST', body: JSON.stringify(data), headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+    body: JSON.stringify(data),
+    headers: { 'Content-Type': 'application/json' },
   });
 }
 
@@ -317,7 +396,8 @@ async function codeStep(step: string, data: unknown) {
   return result;
 }
 export const codeStart = (email: string, verifyToken?: string) => codeStep('code', { email, verifyToken });
-export const joinStart = (name: string, email: string, note: string, verifyToken?: string) => codeStep('join', { name, email, note, verifyToken });
+export const joinStart = (name: string, email: string, note: string, verifyToken?: string) =>
+  codeStep('join', { name, email, note, verifyToken });
 export const codeResend = (verifyToken: string) => codeStep('code/resend', { verifyToken });
 
 /** Who is signed in now (an account waiting for approval asks this until an admin decides) */
@@ -355,9 +435,38 @@ export async function resume(): Promise<Account | null> {
   return me();
 }
 
-export async function signOut() {
-  // Capture the outgoing bearer before invalidating all in-flight work.
-  const logout = raw('/api/v1/auth/logout', { method: 'POST', timeoutMs: 8000 }, currentSite(), access).catch(() => {});
-  await forget();
-  await logout;
+// The server voids a session only through a live access token (website auth.clearAccountSession). After a while in the
+// background the kept one has run out, so renew it once with the stored refresh token just for the logout call.
+async function logoutBearer(bearer: string, until: number, token: string | null, site: string): Promise<string> {
+  if (bearer && Date.now() < until) return bearer;
+  if (!token) return '';
+  const r = await raw(
+    '/api/v1/auth/refresh',
+    {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken: token }),
+      headers: { 'Content-Type': 'application/json' },
+      timeoutMs: 8000,
+    },
+    site,
+  );
+  const body = await r.json().catch(() => null);
+  return r.ok && typeof body?.accessToken === 'string' ? body.accessToken : '';
 }
+
+export async function signOut() {
+  // Capture the outgoing credentials before invalidating all in-flight work and deleting the stored token.
+  const site = currentSite();
+  const [bearer, until] = [access, accessUntil];
+  const token = await writes.then(() => SecureStore.getItemAsync(REFRESH_KEY)).catch(() => null);
+  // The server call runs on its own: the phone is signed out locally whether or not it is answered.
+  lastLogout = logoutBearer(bearer, until, token, site)
+    .then(async b => {
+      if (b) await raw('/api/v1/auth/logout', { method: 'POST', timeoutMs: 8000 }, site, b);
+    })
+    .catch(() => {});
+  await forget();
+}
+let lastLogout: Promise<void> = Promise.resolve();
+/** The server side of the last sign-out (tests wait for it) */
+export const serverLogout = () => lastLogout;

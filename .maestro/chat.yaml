@@ -1,0 +1,17 @@
+appId: cn.model3d.mobile.smoke
+name: chat
+---
+# Opens a conversation, checks the message rows render (src/ui/chatRow.tsx) and that a long press opens the actions.
+- tapOn: "Maya Lin"
+- extendedWaitUntil:
+    visible: "Are the harbor shots ready?"
+    timeout: 15000
+- assertVisible: "Yes, I just uploaded the revised lighting."
+- longPressOn: "Are the harbor shots ready?"
+- assertVisible: "Reply|回复"
+- tapOn: "Cancel|取消"
+- tapOn: "Write a message.*|输入消息.*"
+- inputText: "Typing does not redraw the list"
+- assertVisible: "Are the harbor shots ready?"
+- back
+- back

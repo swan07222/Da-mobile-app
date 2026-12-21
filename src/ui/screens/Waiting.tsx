@@ -10,7 +10,15 @@ import { Avatar, Button, Flash } from '../components';
 
 const EVERY_MS = 30000;
 
-export default function Waiting({ account, onChange, signOut }: { account: Account; onChange: (a: Account) => void; signOut: () => void }) {
+export default function Waiting({
+  account,
+  onChange,
+  signOut,
+}: {
+  account: Account;
+  onChange: (a: Account) => void;
+  signOut: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const mounted = useRef(true);
@@ -23,24 +31,42 @@ export default function Waiting({ account, onChange, signOut }: { account: Accou
     try {
       const a = await me();
       if (mounted.current && a.status !== account.status) latest.current(a);
-    } catch { setError(t.network); }
+    } catch {
+      setError(t.network);
+    }
     if (mounted.current) setBusy(false);
   }, [account.status]);
 
   useEffect(() => {
     mounted.current = true;
     const timer = setInterval(check, EVERY_MS);
-    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') check(); });
-    return () => { mounted.current = false; clearInterval(timer); sub.remove(); };
+    const sub = AppState.addEventListener('change', s => {
+      if (s === 'active') check();
+    });
+    return () => {
+      mounted.current = false;
+      clearInterval(timer);
+      sub.remove();
+    };
   }, [check]);
 
-  const text = account.status === 'suspended' ? t.suspended : account.status === 'rejected' ? t.rejected : t.waitingText;
+  const text =
+    account.status === 'suspended' ? t.suspended : account.status === 'rejected' ? t.rejected : t.waitingText;
   const pending = account.status === 'pending';
-  const steps = [w('page.auth.verifyYourEmailAndSubmit'), w('page.auth.waitForAnAdministratorTo'), w('page.auth.setYourPasswordAndOpen')];
+  const steps = [
+    w('page.auth.verifyYourEmailAndSubmit'),
+    w('page.auth.waitForAnAdministratorTo'),
+    w('page.auth.setYourPasswordAndOpen'),
+  ];
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView contentContainerStyle={st.wrap}>
-        <Image source={require('../../../assets/logo-wordmark.png')} style={st.logo} resizeMode="contain" accessibilityLabel={t.appName} />
+        <Image
+          source={require('../../../assets/logo-wordmark.png')}
+          style={st.logo}
+          resizeMode="contain"
+          accessibilityLabel={t.appName}
+        />
         <View style={st.card}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
             <Avatar name={account.name} size={44} />
@@ -54,7 +80,15 @@ export default function Waiting({ account, onChange, signOut }: { account: Accou
             <View style={st.steps}>
               {steps.map((x, i) => (
                 <View key={x} style={st.step}>
-                  <Text style={[st.stepN, i === 1 && { backgroundColor: c.act }, i === 0 && { backgroundColor: c.ink, color: '#fff' }]}>{i === 0 ? '✓' : i + 1}</Text>
+                  <Text
+                    style={[
+                      st.stepN,
+                      i === 1 && { backgroundColor: c.act },
+                      i === 0 && { backgroundColor: c.ink, color: '#fff' },
+                    ]}
+                  >
+                    {i === 0 ? '✓' : i + 1}
+                  </Text>
                   <Text style={[st.stepText, i === 1 && type(700)]}>{x}</Text>
                 </View>
               ))}
@@ -79,7 +113,18 @@ const st = StyleSheet.create({
   h1: { fontSize: 24, lineHeight: 30, color: c.text, marginBottom: 12 },
   steps: { gap: 8, marginBottom: 14 },
   step: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  stepN: { minWidth: 24, minHeight: 24, lineHeight: 24, textAlign: 'center', backgroundColor: c.subtle, color: c.text, borderRadius: radius, fontSize: fs.sm, overflow: 'hidden', ...type(800, true) },
+  stepN: {
+    minWidth: 24,
+    minHeight: 24,
+    lineHeight: 24,
+    textAlign: 'center',
+    backgroundColor: c.subtle,
+    color: c.text,
+    borderRadius: radius,
+    fontSize: fs.sm,
+    overflow: 'hidden',
+    ...type(800, true),
+  },
   stepText: { flex: 1, fontSize: fs.sm, color: c.text2, ...type(400) },
   text: { fontSize: fs.base, color: c.text2, lineHeight: 21, marginBottom: 16, ...type(400) },
 });

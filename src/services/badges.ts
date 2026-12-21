@@ -14,11 +14,14 @@ export function useBadgeSync(event: 'chat' | 'notice', enabled: boolean, update:
       clearTimeout(timer);
       timer = setTimeout(async () => {
         try {
-          const count = event === 'chat'
-            ? (await api<{ total: number }>('/chat/api/unread')).total
-            : (await api<{ unread: number }>('/notices/api?limit=1')).unread;
+          const count =
+            event === 'chat'
+              ? (await api<{ total: number }>('/chat/api/unread')).total
+              : (await api<{ unread: number }>('/notices/api?limit=1')).unread;
           if (ticket === revision) update(Number(count) || 0);
-        } catch { /* keep the last count until the next refresh */ }
+        } catch {
+          /* keep the last count until the next refresh */
+        }
       }, 300);
     };
     schedule();
@@ -26,8 +29,17 @@ export function useBadgeSync(event: 'chat' | 'notice', enabled: boolean, update:
     const offOpen = live.on('open', schedule);
     const sub = AppState.addEventListener('change', state => {
       if (state === 'active') schedule();
-      else { revision++; clearTimeout(timer); }
+      else {
+        revision++;
+        clearTimeout(timer);
+      }
     });
-    return () => { revision++; clearTimeout(timer); offEvent(); offOpen(); sub.remove(); };
+    return () => {
+      revision++;
+      clearTimeout(timer);
+      offEvent();
+      offOpen();
+      sub.remove();
+    };
   }, [event, enabled, update]);
 }

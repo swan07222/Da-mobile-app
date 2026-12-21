@@ -3,15 +3,21 @@
 import { randomUUID } from 'expo-crypto';
 import { File } from 'expo-file-system';
 import { checkSession, sessionId } from './api';
-import { getTransfer, listTransfers, migrateJournal, putTransfer, removeTransfer } from './database';
-import { localFile } from './files';
+import { clearTransfers, getTransfer, listTransfers, migrateJournal, putTransfer, removeTransfer } from './database';
+import { forgetAccountFiles, localFile } from './files';
 import type { WorkTab } from './notify';
 import type { Pick } from './upload';
 
 export type TaskRef = { org: string; id: string; tab: WorkTab; title: string };
 export type Transfer = TaskRef & {
-  key: string; kind: 'upload' | 'download'; name: string; size: number; modified: number;
-  updated: number; received: number; checking?: string;
+  key: string;
+  kind: 'upload' | 'download';
+  name: string;
+  size: number;
+  modified: number;
+  updated: number;
+  received: number;
+  checking?: string;
 };
 
 const journal = () => localFile(['transfers'], 'pending.json', true);
@@ -26,7 +32,11 @@ function migrate() {
     return file.exists ? file.textSync() : null;
   });
   if (imported) {
-    try { journal().delete(); } catch { /* committed marker prevents a second import */ }
+    try {
+      journal().delete();
+    } catch {
+      /* committed marker prevents a second import */
+    }
   }
 }
 export function pending(): Transfer[] {
@@ -48,6 +58,15 @@ export function discard(entry: Transfer) {
   }
 }
 
+/** An explicit sign-out: this account's unfinished transfers, staged copies and downloaded files leave the phone */
+export function forgetAccount() {
+  try {
+    clearTransfers();
+  } finally {
+    forgetAccountFiles();
+  }
+}
+
 export function lookup(task: TaskRef, kind: Transfer['kind']) {
   migrate();
   return getTransfer(task.org, task.id, kind);
@@ -55,8 +74,16 @@ export function lookup(task: TaskRef, kind: Transfer['kind']) {
 
 export function startDownload(task: TaskRef, name: string) {
   const previous = lookup(task, 'download');
-  const entry: Transfer = { ...task, key: previous?.key || randomUUID(), kind: 'download', name,
-    size: 0, modified: 0, updated: Date.now(), received: 0 };
+  const entry: Transfer = {
+    ...task,
+    key: previous?.key || randomUUID(),
+    kind: 'download',
+    name,
+    size: 0,
+    modified: 0,
+    updated: Date.now(),
+    received: 0,
+  };
   record(entry);
   return entry;
 }
@@ -81,11 +108,24 @@ export async function prepare(task: TaskRef, pick: Pick) {
     await source.copy(copy);
     checkSession(session);
     if (copy.size !== source.size) throw new Error('Incomplete ZIP');
-    const entry: Transfer = { ...task, key, kind: 'upload', name: pick.name,
-      size: copy.size, modified: pick.modified, updated: Date.now(), received: 0 };
+    const entry: Transfer = {
+      ...task,
+      key,
+      kind: 'upload',
+      name: pick.name,
+      size: copy.size,
+      modified: pick.modified,
+      updated: Date.now(),
+      received: 0,
+    };
     putTransfer(entry);
     if (old) {
-      try { const previous = staged(old.key); if (previous.exists) previous.delete(); } catch { /* best effort */ }
+      try {
+        const previous = staged(old.key);
+        if (previous.exists) previous.delete();
+      } catch {
+        /* best effort */
+      }
     }
     return entry;
   } catch (error) {

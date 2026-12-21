@@ -33,3 +33,20 @@ test('Expo and Android autolinking agree on push, and the mobile build rejects s
     delete require.cache[native];
   }
 });
+
+test('the version and Android versionCode come only from package.json', () => {
+  const pkg = require('../package.json');
+  assert.equal(config.version, undefined);
+  assert.equal(config.android.versionCode, undefined);
+  for (const key of ['', '0'.repeat(24)]) {
+    const env = process.env;
+    try {
+      process.env = { ...env, MODEL3D_JPUSH_APP_KEY: key, MODEL3D_JPUSH_MASTER_SECRET: '' };
+      const out = configure({ config });
+      assert.equal(out.version, pkg.version);
+      assert.equal(out.android.versionCode, pkg.androidVersionCode);
+    } finally {
+      process.env = env;
+    }
+  }
+});

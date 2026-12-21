@@ -3,20 +3,43 @@ import type { TextStyle } from 'react-native';
 import { lang } from '../services/i18n';
 
 export const c = {
-  bg: '#f4f5f8', surface: '#ffffff', subtle: '#f5f6f9', hover: '#e9ecf2',
-  line: '#dde1e9', lineStrong: '#a4aebe',
-  text: '#151d2c', text2: '#344054', muted: '#586477', faint: '#606c7e',
-  ink: '#172135', onInk: '#ffffff',
-  act: '#ffda43', actHover: '#f0c522', actInk: '#171f2e',
-  work: '#8995a6', workSoft: '#edf0f4', workLine: '#cfd6de',
-  brandSoft: '#eaf1ff', brandLine: '#cfdcf7',
+  bg: '#f4f5f8',
+  surface: '#ffffff',
+  subtle: '#f5f6f9',
+  hover: '#e9ecf2',
+  line: '#dde1e9',
+  lineStrong: '#a4aebe',
+  text: '#151d2c',
+  text2: '#344054',
+  muted: '#586477',
+  faint: '#606c7e',
+  ink: '#172135',
+  onInk: '#ffffff',
+  act: '#ffda43',
+  actHover: '#f0c522',
+  actInk: '#171f2e',
+  work: '#8995a6',
+  workSoft: '#edf0f4',
+  workLine: '#cfd6de',
+  brandSoft: '#eaf1ff',
+  brandLine: '#cfdcf7',
   online: '#16835e',
-  red: '#c8202b', bad: '#c8202b', badSoft: '#fbecec', badLine: '#eebabd',
-  warn: '#95560a', warnSoft: '#faf1e3', warnLine: '#e8cfa3',
-  okSoft: '#e7f6ee', okLine: '#bde4d1',
+  red: '#c8202b',
+  bad: '#c8202b',
+  badSoft: '#fbecec',
+  badLine: '#eebabd',
+  warn: '#95560a',
+  warnSoft: '#faf1e3',
+  warnLine: '#e8cfa3',
+  okSoft: '#e7f6ee',
+  okLine: '#bde4d1',
   // the test and sample tags (base.css .test-tag)
-  testBg: '#fff4dc', testText: '#8a4b00', testLine: '#f5c26b',
-  sampleBg: '#e8f1fc', sampleText: '#164f8f', sampleLine: '#9cc3f0',
+  testBg: '#fff4dc',
+  testText: '#8a4b00',
+  testLine: '#f5c26b',
+  sampleBg: '#e8f1fc',
+  sampleText: '#164f8f',
+  sampleLine: '#9cc3f0',
   dark: '#15171b',
 };
 
@@ -31,7 +54,15 @@ export const FONTS = {
   'Archivo-SemiBold': require('../../assets/fonts/Archivo-SemiBold.ttf'),
   'Archivo-Bold': require('../../assets/fonts/Archivo-Bold.ttf'),
 };
-const FAMILY: Record<number, string> = { 400: 'Archivo-Regular', 500: 'Archivo-Medium', 600: 'Archivo-SemiBold', 650: 'Archivo-SemiBold', 700: 'Archivo-Bold', 800: 'Archivo-Bold', 900: 'Archivo-Bold' };
+const FAMILY: Record<number, string> = {
+  400: 'Archivo-Regular',
+  500: 'Archivo-Medium',
+  600: 'Archivo-SemiBold',
+  650: 'Archivo-SemiBold',
+  700: 'Archivo-Bold',
+  800: 'Archivo-Bold',
+  900: 'Archivo-Bold',
+};
 
 /**
  * Type at a weight. Latin text (English, and numbers, codes and times in either language) is set in Archivo at that weight;

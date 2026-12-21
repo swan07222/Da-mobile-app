@@ -5,7 +5,8 @@ const localSite = require('./localSite.cjs');
 
 test('mobile client signs in, reads tasks, sends chat once, restores then logs out', { timeout: 100000 }, async t => {
   const { phone, password } = await localSite(t);
-  const worker = phone(), boss = phone();
+  const worker = phone(),
+    boss = phone();
   assert.equal((await worker.signIn('scale-w1@x.test', password)).account.id, 'scale-w1');
   assert.equal((await boss.signIn('boss@x.test', password)).account.id, 'boss');
   const work = await worker.page('/scale-g1/work');
