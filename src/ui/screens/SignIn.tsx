@@ -1,4 +1,5 @@
 // Sign-in, email verification and tasker applications share a single responsive form.
+import { FestivalBanner } from '../FestivalBanner';
 import type React from 'react';
 import { useRef, useState } from 'react';
 import { Svg, Path } from 'react-native-svg';
@@ -376,6 +377,7 @@ export default function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => voi
                 </Svg>
               </View>
             </View>
+            <FestivalBanner />
             {body}
           </View>
         </ScrollView>

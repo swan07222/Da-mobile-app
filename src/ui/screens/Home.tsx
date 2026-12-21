@@ -1,3 +1,4 @@
+import { FestivalBanner } from '../FestivalBanner';
 import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useState } from 'react';
@@ -124,6 +125,7 @@ export default function Home({ navigation, route, account, places, briefs, signO
       <TopBar
         heading={shown === 'briefs' ? p?.briefs?.name || t.briefsTab : shown === 'me' ? t.profile : selected.label}
       />
+      <FestivalBanner compact />
       {work.length > 0 && shown !== 'tasks' && (
         <DeadlineReminder
           groups={work}
