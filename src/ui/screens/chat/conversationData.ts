@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { ApiError, api, post, sessionId } from '../../../services/api';
 import { type Conv, type Directory, type Last, type Person, systemLabel } from '../../../services/chat/directory';
+import { unsentChats, watchOutbox } from '../../../services/chat/outbox';
 import { preference, savePreference } from '../../../services/database';
 import { t, w } from '../../../services/i18n';
 import { useFocusRefresh } from '../../hooks/useFocusRefresh';
@@ -66,6 +67,18 @@ export function usePins(me: string) {
     }
   };
   return { pins, toggle };
+}
+
+/** Chats with a draft or a message that was not sent, for their rows */
+export function useUnsent() {
+  const [chats, setChats] = useState(unsentChats);
+  useEffect(() => {
+    const read = () => setChats(unsentChats());
+    const stop = watchOutbox(read);
+    read();
+    return stop;
+  }, []);
+  return chats;
 }
 
 const RESYNC = ['resync'] as const;

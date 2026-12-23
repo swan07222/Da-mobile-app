@@ -63,7 +63,9 @@ What is done for each of them (in the code, so later builds keep it):
   Android release builds require HTTPS. Only debug builds allow local HTTP for Metro and emulator tests.
 - Signing out records a non-secret SQLite marker before deleting credentials. A restart retries interrupted deletion
   and skips automatic sign-in until an explicit login succeeds. Signing out also clears Android JPush alerts and temporary
-  uploads. Failed chat uploads retain their retry copy until discarded or the conversation closes.
+  uploads. Unsent chat messages, their files and drafts stay in the account's private
+  documents until sent, discarded or an explicit sign-out (`src/services/chat/outbox.ts`). They are not separately encrypted.
+  The chat list marks them, and a person taps to send a failed message again.
 - Dark mode: the app is light only; `plugins/light-only.js` stops Huawei / Xiaomi / OPPO / vivo "dark mode for all apps"
   from inverting its colours, and `expo-system-ui` keeps the system light.
 - The Back key on Android goes back to Chats from another tab before it leaves the app.
@@ -109,7 +111,7 @@ index.ts                 Expo entry point
 App.tsx                  Startup and which screen shows: sign-in, waiting, required update or the app
 src/
   services/              Logic and data: no React components, never imports from ui/
-    chat/                Messages, catch-up and merging, chat list and contact grouping, hold to record
+    chat/                Messages, unsent messages and drafts, catch-up and merging, chat list and contact grouping, hold to record
     tasks/               Workbench requests, list filtering, wording, deadlines, resumable upload and transfer journal
     platform/            iOS action sheet and Android notification permission
     api.ts, online.ts, form.ts

@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { type Conv, peerOf } from '../../../services/chat/directory';
 import { shortTime } from '../../../services/format';
+import { t, w } from '../../../services/i18n';
 import { Avatar, Badge, Icon } from '../../components';
 import { c, fs, type } from '../../theme';
 import { previewOf } from './conversationData';
@@ -11,6 +12,8 @@ export const ConversationRow = memo(function ConversationRow({
   cv,
   me,
   tag,
+  draft,
+  failed,
   pinned,
   stacked,
   open,
@@ -19,12 +22,19 @@ export const ConversationRow = memo(function ConversationRow({
   cv: Conv;
   me: string;
   tag: string;
+  /** Typed here and not sent yet */
+  draft?: string;
+  /** My last message that was not sent; '' for a voice message */
+  failed?: string;
   pinned: boolean;
   stacked: boolean;
   open: (cv: Conv) => void;
   menu: (cv: Conv) => void;
 }) {
-  const pre = previewOf(cv.last, me);
+  const unsent = failed !== undefined;
+  const mine = unsent ? failed || w('chat.Messages.voiceMessage') : draft;
+  const pre = mine ? { text: mine.split('\n')[0] } : previewOf(cv.last, me);
+  const mark = unsent ? t.notSent : draft ? t.draft : '';
   return (
     <Pressable
       accessibilityRole="button"
@@ -64,6 +74,7 @@ export const ConversationRow = memo(function ConversationRow({
             ]}
             numberOfLines={stacked ? 2 : 1}
           >
+            {!!mark && <Text style={{ color: unsent ? c.bad : c.warn, fontStyle: 'normal' }}>{mark} · </Text>}
             {pre.text}
           </Text>
           <Badge n={cv.unread} />

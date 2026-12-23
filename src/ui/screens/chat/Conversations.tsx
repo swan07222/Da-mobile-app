@@ -18,7 +18,7 @@ import { t, w } from '../../../services/i18n';
 import { Button, Empty, Icon } from '../../components';
 import { c, fs, r, type } from '../../theme';
 import { ConversationRow } from './ConversationRow';
-import { isListed, loadConvs, loadPeople, roleTag, useLoad, usePins, useSearch } from './conversationData';
+import { isListed, loadConvs, loadPeople, roleTag, useLoad, usePins, useSearch, useUnsent } from './conversationData';
 import { People } from './People';
 import { Suggest } from './Suggest';
 
@@ -39,6 +39,7 @@ export function Conversations({
   useBadgeSync('chat', focused && convs.failed, onUnread);
   const byId = useMemo(() => new Map(people.data?.people.map(p => [p.id, p])), [people.data]);
   const { pins, toggle } = usePins(me);
+  const unsent = useUnsent();
   const [filter, setFilter] = useState('');
   const [picking, setPicking] = useState(false);
   const found = useSearch(filter);
@@ -117,6 +118,8 @@ export function Conversations({
             cv={cv}
             me={me}
             tag={roleTag(byId.get(peerOf(cv, me)))}
+            draft={unsent.get(cv.id)?.draft}
+            failed={unsent.get(cv.id)?.failed}
             pinned={section.key === 'pinned'}
             stacked={stacked}
             open={openRow}

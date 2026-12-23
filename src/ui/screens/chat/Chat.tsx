@@ -20,7 +20,7 @@ import {
   readersBy,
   rowsOf,
 } from '../../../services/chat/messages';
-import { appendFile, discardUpload, download, localFile, share } from '../../../services/files';
+import { discardUpload, download, localFile, share } from '../../../services/files';
 import { lang, t, w } from '../../../services/i18n';
 import { Button, confirm, Empty, Icon, KeyboardScreen, type MenuItem, menu } from '../../components';
 import { useAlive } from '../../hooks/useAlive';
@@ -34,6 +34,7 @@ import { QuickReplies } from './QuickReplies';
 import { replyLine } from './Quote';
 import { ReactBar } from './Reactions';
 import { useConversation } from './useConversation';
+import { useDraft, useOutbox } from './useOutbox';
 
 const MAX_FILE = 50 * 1024 * 1024;
 const VIEWED = { itemVisiblePercentThreshold: 50, minimumViewTime: 250 };
@@ -44,12 +45,13 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
   const conversation = useConversation(id);
   const { msgs, more, state, gone, peerRead, readBy, group, focused, visible, merge, loadOlder } = conversation;
   const path = `/chat/api/c/${id}`;
-  const [pending, setPending] = useState<Pending[]>([]);
-  const [text, setText] = useState('');
+  const { box, saved, pending, discard } = useOutbox(id, merge);
+  const [text, setText] = useState(saved.draft);
   const [editing, setEditing] = useState<{ seq: number; saved: string } | null>(null);
   const [replies, setReplies] = useState<string[]>([]);
   const [tr, setTr] = useState<Record<number, string>>({});
-  const [replying, setReplying] = useState<Reply | null>(null);
+  const [replying, setReplying] = useState<Reply | null>(saved.reply ?? null);
+  useDraft(box, editing ? editing.saved : text, replying);
   const [reacting, setReacting] = useState<Msg | null>(null);
   const [forwarding, setForwarding] = useState<Msg | null>(null);
   const [info, setInfo] = useState(false);
@@ -85,47 +87,23 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
     });
   }, [group, navigation]);
 
-  // An in-flight upload can finish after navigation. Only failed uploads need a retry copy.
-  const retries = useRef(new Set<string>());
   const downloads = useRef(new Set<AbortController>());
   const alive = useAlive();
   useEffect(() => {
-    const files = retries.current;
     const active = downloads.current;
     return () => {
-      files.forEach(discardUpload);
-      files.clear();
       for (const ctrl of active) ctrl.abort();
     };
   }, []);
 
+  /** Goes on when the chat is left; a message that was not sent is there again when it is opened (services/chat/outbox.ts) */
   async function send(p: Pending) {
-    if (p.upload) retries.current.delete(p.upload.uri);
-    setPending(old => [...old.filter(x => x.cid !== p.cid), { ...p, failed: false }]);
     try {
-      let body: FormData | string;
-      if (p.upload) {
-        const f = new FormData();
-        appendFile(f, 'file', { uri: p.upload.uri, name: p.upload.name, type: p.upload.type });
-        f.append('cid', p.cid);
-        if (p.reply) f.append('replyTo', String(p.reply.seq));
-        if (p.voice) f.append('voice', String(p.voice));
-        body = f;
-      } else body = JSON.stringify({ text: p.text, cid: p.cid, ...(p.reply ? { replyTo: p.reply.seq } : {}) });
-      const d = await api<{ message: Msg }>(`${path}/messages`, {
-        method: 'POST',
-        body,
-        timeoutMs: p.upload ? 600000 : 20000,
-      });
-      discardUpload(p.upload?.uri);
-      dropPending(p);
-      merge([d.message]);
+      await box.send(p);
     } catch (e) {
-      if (!alive.current) return discardUpload(p.upload?.uri);
-      if (p.upload) retries.current.add(p.upload.uri);
+      if (!alive.current) return;
       if (e instanceof ApiError && e.status === 413) Alert.alert(w('chat.store.fileTooLargeMax50'));
       else if (e instanceof ApiError && e.status === 429) Alert.alert(w('chat.store.youAreSendingTooFast'));
-      setPending(old => old.map(x => (x.cid === p.cid ? { ...x, failed: true } : x)));
     }
   }
   /** Sends something new, as the answer to the quoted message if there is one */
@@ -160,6 +138,7 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
     }
     setText('');
     answer({ text: v });
+    box.saveDraft('');
   }
   function sendVoice(uri: string, ms: number) {
     if (!visible.current || AppState.currentState !== 'active') return discardUpload(uri);
@@ -278,9 +257,6 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
       t.cancel,
     );
   }
-  function dropPending(p: Pending) {
-    setPending(old => old.filter(x => x.cid !== p.cid));
-  }
   function unsent(p: Pending) {
     menu(
       w('chat.Messages.notSentRetry'),
@@ -293,7 +269,7 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
               {
                 text: w('chat.Messages.edit'),
                 onPress: () => {
-                  dropPending(p);
+                  discard(p);
                   setText(p.text);
                   if (p.reply) setReplying(p.reply);
                 },
@@ -302,13 +278,7 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
         {
           text: w('chat.Messages.discard'),
           destructive: true,
-          onPress: () => {
-            if (p.upload) {
-              retries.current.delete(p.upload.uri);
-              discardUpload(p.upload.uri);
-            }
-            dropPending(p);
-          },
+          onPress: () => discard(p),
         },
       ],
       t.cancel,

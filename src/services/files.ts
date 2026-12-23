@@ -49,7 +49,7 @@ export function discardUpload(uri?: string) {
   }
 }
 
-// Pending chat retries and sample selections live only in the mounted UI.
+// Sample selections live only in the mounted UI. Unsent chat files have their own copy (chat/outbox.ts).
 export function clearUploadCache() {
   for (const name of uploadFolders) {
     try {
