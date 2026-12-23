@@ -7,8 +7,9 @@ import * as SecureStore from 'expo-secure-store';
 import storage from 'expo-sqlite/kv-store';
 import { Platform } from 'react-native';
 import { currentSite } from './config';
-import { changed, clearQueries, connected, onlineRead, setConnected } from './online';
+import { encodeForm, FORM_TYPE } from './form';
 import { lang } from './i18n';
+import { changed, clearQueries, connected, onlineRead, setConnected } from './online';
 
 const REFRESH_KEY = 'm3d.refresh';
 const REFRESH_SITE_KEY = 'm3d.refreshSite';
@@ -245,6 +246,8 @@ export async function freshToken(): Promise<string> {
   return access;
 }
 export const authHeaders = () => ({ ...clientHeaders, Authorization: `Bearer ${access}` });
+/** An <Image> source for a picture of the site that only signed-in people may see */
+export const siteImage = (path: string) => ({ uri: currentSite() + path, headers: authHeaders() });
 
 // A signed-out request to one of the site's pages is sent on to the sign-in page instead of a 401
 const atSignIn = (r: Response) => /^https?:\/\/[^/]+\/login(?:[/?#]|$)/.test(r.url || '');
@@ -331,13 +334,9 @@ export async function postForm(
   fields: Record<string, string> | FormData,
   timeoutMs = 30000,
 ): Promise<{ ok: string }> {
-  const body =
-    fields instanceof FormData
-      ? fields
-      : Object.entries(fields)
-          .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
-          .join('&');
-  const headers = fields instanceof FormData ? undefined : { 'Content-Type': 'application/x-www-form-urlencoded' };
+  const multipart = fields instanceof FormData;
+  const body = multipart ? fields : encodeForm(fields);
+  const headers = multipart ? undefined : FORM_TYPE;
   const r = await request(path, { method: 'POST', body, headers, timeoutMs });
   const q = (r.url || '').split('#')[0].split('?')[1] || '';
   const params: Record<string, string> = {};
@@ -376,12 +375,12 @@ export async function probe(site = currentSite()): Promise<boolean> {
 }
 
 export type SignInResult = { account: Account } | { pendingToken: string };
-function authRequest(step: string, data: unknown) {
-  return raw('/api/v1/auth/' + step, {
-    method: 'POST',
-    body: JSON.stringify(data),
-    headers: { 'Content-Type': 'application/json' },
-  });
+function authRequest(step: string, data: unknown, site = currentSite(), timeoutMs?: number) {
+  return raw(
+    '/api/v1/auth/' + step,
+    { method: 'POST', body: JSON.stringify(data), headers: { 'Content-Type': 'application/json' }, timeoutMs },
+    site,
+  );
 }
 
 async function authenticate(step: 'login' | 'code/verify', data: unknown): Promise<SignInResult> {
@@ -406,7 +405,7 @@ export async function twoFactor(pendingToken: string, code: string): Promise<Acc
 
 // Sign-in by a code sent to the email address, and joining (a new account waits for an admin). Each step answers with the
 // verifyToken the next one sends back; the code itself is checked by /code/verify, which signs in as /login does.
-export type CodeStep = { verifyToken: string; sentTo: string };
+type CodeStep = { verifyToken: string; sentTo: string };
 async function codeStep(step: string, data: unknown) {
   const result = await json<CodeStep>(await authRequest(step, data));
   if (typeof result?.verifyToken !== 'string' || !result.verifyToken) throw new ApiError(502, 'invalid-response');
@@ -476,16 +475,7 @@ export async function resume(): Promise<Account | null> {
 async function logoutBearer(bearer: string, until: number, token: string | null, site: string): Promise<string> {
   if (bearer && Date.now() < until) return bearer;
   if (!token) return '';
-  const r = await raw(
-    '/api/v1/auth/refresh',
-    {
-      method: 'POST',
-      body: JSON.stringify({ refreshToken: token }),
-      headers: { 'Content-Type': 'application/json' },
-      timeoutMs: 8000,
-    },
-    site,
-  );
+  const r = await authRequest('refresh', { refreshToken: token }, site, 8000);
   const body = await r.json().catch(() => null);
   return r.ok && typeof body?.accessToken === 'string' ? body.accessToken : '';
 }

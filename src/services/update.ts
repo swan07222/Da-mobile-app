@@ -3,7 +3,7 @@
 // iPhone: updates come from TestFlight or the App Store, not from here.
 import * as SecureStore from 'expo-secure-store';
 import { AppState, Linking, NativeModules, Platform } from 'react-native';
-import { appVersion, appBuild, clientHeaders } from './api';
+import { appBuild, appVersion, clientHeaders } from './api';
 import { currentSite } from './config';
 import { installId } from './device';
 

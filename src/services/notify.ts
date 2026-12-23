@@ -25,7 +25,7 @@ let waiting: Record<string, string> | null = null;
 /** Only a path on the platform itself: "/briefs/b-1", never "//host" or "https://…" */
 export const safePath = (p: unknown) => (typeof p === 'string' && /^\/(?!\/)[^\s\\]*$/.test(p) ? p : '');
 
-export type Route =
+type Route =
   | { name: 'Home'; params: { tab: HomeTab; work?: WorkTab; org?: string } }
   | { name: 'Chat'; params: { id: string; title: string }; call?: boolean }
   | { name: 'Task'; params: Stack['Task'] }

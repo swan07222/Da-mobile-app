@@ -1,7 +1,7 @@
 appId: cn.model3d.mobile.smoke
 name: chat
 ---
-# Opens a conversation, checks the message rows render (src/ui/chatRow.tsx) and that a long press opens the actions.
+# Opens a conversation, checks the message rows render (src/ui/screens/chat/ChatRow.tsx) and that a long press opens the actions.
 - tapOn: "Maya Lin"
 - extendedWaitUntil:
     visible: "Are the harbor shots ready?"

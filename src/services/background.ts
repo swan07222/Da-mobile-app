@@ -1,7 +1,7 @@
-import { allowNotifications } from './platform/notifications';
-import { AppRegistry, AppState, DeviceEventEmitter, NativeModules, Platform } from 'react-native';
 import { randomUUID } from 'expo-crypto';
+import { AppRegistry, AppState, DeviceEventEmitter, NativeModules, Platform } from 'react-native';
 import { lang } from './i18n';
+import { allowNotifications } from './platform/notifications';
 
 const native = Platform.OS === 'android' ? NativeModules.Model3DTransfer : undefined;
 type Lease = { progress: (percent: number) => void; finish: (recoverable?: boolean) => void };

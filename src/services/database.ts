@@ -4,7 +4,7 @@ import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
 import { z } from 'zod';
 import { accountId } from './api';
 import { currentSite } from './config';
-import type { Transfer } from './transfers';
+import type { Transfer } from './tasks/transfers';
 
 let connection: SQLiteDatabase | undefined;
 function db() {

@@ -40,7 +40,9 @@ export const c = {
   sampleBg: '#e8f1fc',
   sampleText: '#164f8f',
   sampleLine: '#9cc3f0',
-  dark: '#15171b',
+  // on ink: a reply quote inside my own message
+  onInkMuted: '#c9c9c6',
+  inkSoft: '#1e1f22',
 };
 
 export const r = 12;

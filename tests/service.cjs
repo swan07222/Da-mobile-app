@@ -1,8 +1,12 @@
 const fs = require('node:fs');
+const path = require('node:path');
 const assert = require('node:assert/strict');
 const ts = require('typescript');
 
 const compiled = new Map();
+
+// Helpers with no imports and no state are always real; everything else a test must supply.
+const PURE = new Set(['form']);
 
 // Run the real TS services without a native runtime. Each test supplies its own dependencies.
 function service(name, dependencies, globals = {}) {
@@ -28,6 +32,8 @@ function service(name, dependencies, globals = {}) {
   }
   const exports = {};
   const load = k => {
+    const pure = path.posix.join(path.posix.dirname(name), k);
+    if (!(k in dependencies) && k.startsWith('.') && PURE.has(pure)) return service(pure, {});
     assert.ok(k in dependencies, 'Unexpected dependency ' + k);
     return dependencies[k];
   };

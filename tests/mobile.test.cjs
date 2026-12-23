@@ -328,7 +328,7 @@ for (const stop of [true, false])
   test(stop ? 'stop during final chunk prevents finish' : 'successful upload finishes once', async () => {
     const ctrl = new AbortController();
     let finishes = 0;
-    const upload = service('upload', {
+    const upload = service('tasks/upload', {
       'expo-crypto': { CryptoDigestAlgorithm: {}, digest: async () => new ArrayBuffer(1) },
       'expo-file-system': {
         File: class {
@@ -337,7 +337,7 @@ for (const stop of [true, false])
           }
         },
       },
-      './api': {
+      '../api': {
         sessionId: () => 1,
         checkSession() {},
         api: async () => ({ id: 'u', received: 0 }),
@@ -716,12 +716,12 @@ test('a pending ZIP survives restart and cannot be submitted again while awaitin
   }
   const database = sqliteService(() => user);
   const boot = () =>
-    service('transfers', {
-      './database': database,
+    service('tasks/transfers', {
+      '../database': database,
       'expo-file-system': { File },
       'expo-crypto': { randomUUID: require('node:crypto').randomUUID },
-      './api': { sessionId: () => 1, checkSession() {} },
-      './files': { localFile: (_, name) => new File(user + '/' + name) },
+      '../api': { sessionId: () => 1, checkSession() {} },
+      '../files': { localFile: (_, name) => new File(user + '/' + name) },
     });
   const task = { org: 'studio', id: 'shot', tab: 'todo', title: 'Shot 1' };
   const pick = { name: 'shot.zip', uri: 'original.zip', modified: 1, size: 8 };
@@ -756,7 +756,7 @@ test('64 MiB transfer resumes at the confirmed offset and records a receipt befo
   const offsets = [],
     events = [];
   let maxRead = 0;
-  const upload = service('upload', {
+  const upload = service('tasks/upload', {
     'expo-crypto': { CryptoDigestAlgorithm: {}, digest: async () => new ArrayBuffer(32) },
     'expo-file-system': {
       File: class {
@@ -771,7 +771,7 @@ test('64 MiB transfer resumes at the confirmed offset and records a receipt befo
         }
       },
     },
-    './api': {
+    '../api': {
       sessionId: () => 1,
       checkSession() {},
       api: async () => ({ id: 'receipt', received: chunk * 10, chunk }),
@@ -806,7 +806,7 @@ test('64 MiB transfer resumes at the confirmed offset and records a receipt befo
 });
 
 test('deadline reminders select only the nearest upcoming clock across workgroups', () => {
-  const { nextReminder } = service('deadlines', {});
+  const { nextReminder } = service('tasks/deadlines', {});
   const now = 100000;
   const groups = { a: { halfPayAt: now - 1, releaseAt: now + 60000 }, b: { fixAt: now + 1000 }, c: null };
   assert.deepEqual(nextReminder(groups, now), { org: 'b', kind: 'fixAt', at: now + 1000 });
@@ -1048,7 +1048,7 @@ test('SQLite journal migration rolls back a conflict and imports once per accoun
 });
 
 test('catch-up walks all 800 messages and refuses a repeated cursor', async () => {
-  const { catchUp } = service('chatSync', { zod: require('zod') });
+  const { catchUp } = service('chat/sync', { zod: require('zod') });
   const calls = [],
     seen = [];
   const page = (start, length) => ({
@@ -1325,6 +1325,121 @@ test('push waits for consent and the registration ID, ignores delivery events an
   assert.equal(registrations.at(-1).muted, true);
 });
 
+test('push is on by default: asked once, a refusal or the switch keeps it off, a failure is tried again', async () => {
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const setup = (saved, configured = true) => {
+    const state = { saved, configured, asked: 0, changes: 0, registrations: [] };
+    const device = service('device', {
+      './platform/notifications': {
+        allowNotifications: () => {
+          state.asked++;
+          return new Promise(resolve => {
+            state.answer = resolve;
+          });
+        },
+      },
+      './api': {
+        installedVersion: '1.0.8 (15)',
+        post: async (_, body) => {
+          state.registrations.push(body);
+          return { pushConfigured: state.configured, device: { muted: body.muted } };
+        },
+        sessionId: () => 1,
+        checkSession() {},
+      },
+      './database': {
+        preference: () => state.saved,
+        savePreference: (_, value) => {
+          state.saved = value;
+        },
+      },
+      './i18n': { lang: 'en' },
+      './notify': { openNotification() {} },
+      './badges': { setAppBadge() {} },
+      'expo-crypto': {},
+      'expo-device': {},
+      'expo-secure-store': { getItemAsync: async () => '0123456789abcdef' },
+      'expo-constants': { expoConfig: { extra: { pushEnabled: true } } },
+      'react-native': {
+        Platform: { OS: 'android', Version: 35 },
+        AppState: {
+          addEventListener: (_, cb) => {
+            state.changed = cb;
+            return { remove() {} };
+          },
+        },
+      },
+      'jpush-react-native': {
+        default: {
+          clearAllNotifications() {},
+          addNotificationListener() {},
+          addConnectEventListener() {},
+          getRegistrationID: cb => cb({ registerID: 'id' }),
+          removeListener() {},
+          setBackgroundEnable() {},
+          init() {},
+          resumePush() {},
+          stopPush() {},
+        },
+      },
+    });
+    device.onPushChange(() => state.changes++);
+    state.device = device;
+    state.stop = device.watchDevice();
+    return state;
+  };
+
+  const on = setup(undefined);
+  on.changed('active'); // the system's question itself sends the app to the background and back
+  assert.equal(on.asked, 1);
+  assert.equal(on.device.pushEnabled(), false, 'the switch is not on before the server accepts the phone');
+  on.answer(true);
+  await settle();
+  await settle();
+  assert.equal(on.device.pushEnabled(), true);
+  assert.equal(on.changes, 1);
+  assert.equal(on.registrations.at(-1).pushId, 'id');
+  assert.equal(on.registrations.at(-1).muted, false);
+  on.stop();
+
+  const refused = setup(undefined);
+  refused.answer(false);
+  await settle();
+  assert.equal(refused.saved, '0');
+  assert.equal(refused.registrations.at(-1).muted, true);
+  refused.changed('active');
+  await settle();
+  assert.equal(refused.asked, 1, 'a refusal is not asked again');
+  refused.stop();
+
+  const off = setup('0');
+  await settle();
+  assert.equal(off.asked, 0);
+  assert.equal(off.registrations.at(-1).muted, true);
+  off.stop();
+
+  const failed = setup(undefined, false);
+  failed.answer(true);
+  await settle();
+  await settle();
+  assert.equal(failed.saved, undefined);
+  assert.equal(failed.registrations.at(-1).muted, true);
+  failed.configured = true;
+  failed.changed('active');
+  failed.answer(true);
+  await settle();
+  await settle();
+  assert.equal(failed.saved, '1');
+  failed.stop();
+
+  const left = setup(undefined);
+  left.stop();
+  left.answer(true);
+  await settle();
+  assert.equal(left.saved, undefined, 'an answer after signing out changes nothing');
+  assert.equal(left.registrations.length, 0);
+});
+
 test('interrupted reads, impossible offsets and oscillating conflicts never finalize an upload', async () => {
   const chunk = 256 * 1024;
   for (const scenario of ['short file', 'missing offset', 'skip piece', 'oscillate', 'invalid ID']) {
@@ -1353,7 +1468,7 @@ test('interrupted reads, impossible offsets and oscillating conflicts never fina
         return {};
       },
     };
-    const svc = service('upload', {
+    const svc = service('tasks/upload', {
       'expo-crypto': { CryptoDigestAlgorithm: {}, digest: async () => new ArrayBuffer(32) },
       'expo-file-system': {
         File: class {
@@ -1362,7 +1477,7 @@ test('interrupted reads, impossible offsets and oscillating conflicts never fina
           }
         },
       },
-      './api': serviceApi,
+      '../api': serviceApi,
     });
     await assert.rejects(
       svc.uploadResult('g', 'task', { name: 'zip', size: 2 * chunk }, new AbortController().signal, () => {}),

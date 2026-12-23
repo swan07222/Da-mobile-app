@@ -18,7 +18,7 @@ test('mobile client signs in, reads tasks, sends chat once, restores then logs o
   const send = () => boss.post(url + '/messages', { text: 'Test delivery', cid: 'mobile-retry-1' });
   const sent = await send();
   assert.equal((await send()).message.seq, sent.message.seq);
-  const { parsePage } = service('chatSync', { zod: require('zod') });
+  const { parsePage } = service('chat/sync', { zod: require('zod') });
   const page = parsePage(await worker.api(url + '/messages'));
   assert.equal(page.conversation.boundedReads, true);
   assert.equal(page.messages.filter(m => m.text === 'Test delivery').length, 1);

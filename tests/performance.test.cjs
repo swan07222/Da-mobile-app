@@ -183,7 +183,7 @@ test('typing causes zero badge/list reads, mixed events still refresh, and inact
 });
 
 test('ordered message merges preserve edits, old history and out-of-order local sends', () => {
-  const { mergeMessages } = service('chatSync', { zod: require('zod') });
+  const { mergeMessages } = service('chat/sync', { zod: require('zod') });
   const old = [3, 5, 8].map(seq => ({ seq, text: 'old' }));
   assert.equal(mergeMessages(old, []), old);
   for (const seqs of [[1, 2], [9, 10], [3], [2, 3, 4, 5, 7, 8, 10], [6]]) {
@@ -201,7 +201,7 @@ test('ordered message merges preserve edits, old history and out-of-order local 
 });
 
 test('a send or edit reply without a message leaves the conversation unchanged', () => {
-  const { mergeMessages } = service('chatSync', { zod: require('zod') });
+  const { mergeMessages } = service('chat/sync', { zod: require('zod') });
   const old = [3, 5].map(seq => ({ seq, text: 'old' }));
   for (const bad of [[undefined], [null], [{ text: 'no seq' }], [{ seq: '4' }]])
     assert.equal(mergeMessages(old, bad), old);

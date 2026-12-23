@@ -50,11 +50,11 @@ test('leaving an upload receipt screen cancels its timer and prevents follow-up 
   const timers = new Set();
   let calls = 0;
   const upload = service(
-    'upload',
+    'tasks/upload',
     {
       'expo-file-system': {},
       'expo-crypto': {},
-      './api': {
+      '../api': {
         sessionId: () => 1,
         checkSession() {},
         uploadResponse: async (_path, options) => {

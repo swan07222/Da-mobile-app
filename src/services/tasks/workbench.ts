@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { api, ApiError, page } from '../api';
+import { ApiError, api, page } from '../api';
 import type { WorkTab } from '../notify';
 
 export type NotePart = { text: string; sec?: number; t?: number };
@@ -88,7 +88,7 @@ export type Mine = {
   halfPayAt: number | null;
   fixAt: number | null;
 };
-export type WorkTabItem = { key: WorkTab; href: string; label: string; n: number };
+type WorkTabItem = { key: WorkTab; href: string; label: string; n: number };
 export type WorkPage = {
   org: { id: string; name: string };
   tab: WorkTab;
@@ -107,8 +107,7 @@ export type WorkPage = {
 };
 
 export const TAB_ORDER: WorkTab[] = ['todo', 'fix', 'review', 'approved', 'final'];
-export const tabPath = (org: string, tab: WorkTab) =>
-  `/${encodeURIComponent(org)}/work${tab === 'todo' ? '' : `/${tab}`}`;
+const tabPath = (org: string, tab: WorkTab) => `/${encodeURIComponent(org)}/work${tab === 'todo' ? '' : `/${tab}`}`;
 /** One tab of the workbench page, as data (extra: ?page= / ?q= / ?find=) */
 export async function loadWork(org: string, tab: WorkTab, extra = ''): Promise<WorkPage> {
   return (await page<WorkPage>(tabPath(org, tab) + extra)).props;

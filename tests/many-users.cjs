@@ -5,7 +5,7 @@ const WebSocket = require('ws');
 const { once } = require('node:events');
 const { setTimeout: pause } = require('node:timers/promises');
 const localSite = require('./localSite.cjs');
-const { parsePage } = require('./service.cjs')('chatSync', { zod: require('zod') });
+const { parsePage } = require('./service.cjs')('chat/sync', { zod: require('zod') });
 
 const count = 50;
 function percentiles(times) {

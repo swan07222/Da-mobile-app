@@ -96,3 +96,35 @@ export function suggestions({ people, ownTeam }: Directory) {
   }
   return [...result.values()];
 }
+
+const GROUP_RANK = { team: 1, org: 2, staff: 3, client: 4 };
+const groupName = (g: Person['groups'][number]) =>
+  g.name ||
+  (g.kind === 'client'
+    ? w('chat.dialogs.clients')
+    : g.kind === 'staff'
+      ? w('chat.dialogs.staff')
+      : w('chat.dialogs.otherTaskers'));
+
+/** The people picker's sections: own team first, then groups, staff, clients; leaders first. have: people to leave out */
+export function peopleGroups({ people, ownTeam }: Directory, query: string, have: string[] = []) {
+  const needle = query.trim().toLowerCase();
+  const members = new Set(have);
+  const groups = new Map<string, { key: string; title: string; rank: number; data: { p: Person; lead: boolean }[] }>();
+  for (const p of people) {
+    if (members.has(p.id)) continue;
+    for (const g of p.groups) {
+      const title = groupName(g);
+      if (needle && !p.name.toLowerCase().includes(needle) && !title.toLowerCase().includes(needle)) continue;
+      let group = groups.get(g.key);
+      if (!group) {
+        group = { key: g.key, title, rank: g.key === ownTeam ? 0 : GROUP_RANK[g.kind], data: [] };
+        groups.set(g.key, group);
+      }
+      group.data.push({ p, lead: Boolean(g.lead) });
+    }
+  }
+  const list = [...groups.values()];
+  for (const g of list) g.data.sort((a, b) => Number(b.lead) - Number(a.lead) || a.p.name.localeCompare(b.p.name));
+  return list.sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
+}

@@ -21,7 +21,7 @@ it never shows the website (no web view). Pages it shows come from the site as d
   (dispatch, review…) are offered in the phone's browser.
 - **Tasks** (online taskers, repairers of a work group): the workbench tabs (To do, Needs fix, In review, Approved…) from
   `/<org>/work…`; a shot shows its clocks, review reasons, notes and marked frames; take it, download its task ZIP to the
-  phone (then open or share it), upload the finished result ZIP (resumable, in pieces, as the website: `src/services/upload.ts`), appeal.
+  phone (then open or share it), upload the finished result ZIP (resumable, in pieces, as the website: `src/services/tasks/upload.ts`), appeal.
 - **Briefs** (team leads; the tab shows when the site lets the account open `/briefs`): read briefs and their attachments,
   leave feedback, upload the team's sample. Publishing briefs stays on the website (dispatch only).
 - **Android updates** use the public `/api/v1/app/release` endpoint. Checks run on launch, on return to the app, when opening Me and every four hours while active. Android JobScheduler schedules background checks every four hours with a network constraint. Android may delay jobs during sleep, battery restrictions or after a force-stop.
@@ -30,7 +30,8 @@ it never shows the website (no web view). Pages it shows come from the site as d
   - Only the built-in HTTPS origin can serve automatic updates. The worker follows server rollout eligibility and verifies the size, SHA-256, package ID, version, increasing versionCode and installed signing certificates before committing a PackageInstaller session.
   - **Me → Preferences → Check for updates** can also offer a public staged APK for manual download. A required update blocks normal use until installed. iOS uses the App Store or TestFlight.
 - **Phone notifications**: the install registers with the platform; notifications go through JPush (Google's service does
-  not reach phones in mainland China). The default build has push disabled until configured with a JPush AppKey (below).
+  not reach phones in mainland China). In builds with a JPush AppKey (below) they are on by default: the app asks for
+  permission after sign-in. Refusing, or turning the switch off under Me, keeps them off for that account.
 - **Holiday banners** appear on sign-in and Home for 21 observances. Bundled illustrations and dates work offline. Banners refresh at Beijing midnight and when the app resumes. The lunar and solar term calendar covers 2025–2050.
 - Tabs follow the account's roles (`/api/v1/auth/me`): Chats, Notices, Tasks (work group members), Briefs (leads), Me.
 
@@ -50,10 +51,10 @@ Server side: `website/docs/specs/apps/spec.md` (branch `apps-backend`).
 
 What is done for each of them (in the code, so later builds keep it):
 - Keyboard: Android draws edge to edge, so the screen no longer shrinks for the keyboard; the chat composer, the task notes
-  and the brief feedback sit in `KeyboardScreen` (`src/ui/components.tsx`), which lifts them above the keyboard on both systems. The
+  and the brief feedback sit in `KeyboardScreen` (`src/ui/components/KeyboardScreen.tsx`), which lifts them above the keyboard on both systems. The
   composer and long pages keep clear of the iPhone home bar and the Android gesture bar.
 - Menus: Android dialogs show at most three buttons (a fourth is dropped silently), so message, attach and task menus use
-  `menu()` (`src/ui/components.tsx`): the iOS action sheet on iPhone, a bottom sheet on Android. Long-press a message → Copy,
+  `menu()` (`src/ui/components/Menu.tsx`): the iOS action sheet on iPhone, a bottom sheet on Android. Long-press a message → Copy,
   Translate, Edit, Recall.
 - Photos: iPhone HEIC photos are sent as JPEG. Sample uploads accept any file and check it is a video or ZIP (Huawei and
   Xiaomi file pickers grey out ZIPs when asked for them by type).
@@ -105,24 +106,29 @@ No environment file is required for a non-push build. See [the example](.env.exa
 
 ```text
 index.ts                 Expo entry point
-App.tsx                  Startup, account state, update gate and navigation
+App.tsx                  Startup and which screen shows: sign-in, waiting, required update or the app
 src/
   services/              Logic and data: no React components, never imports from ui/
-    chat/                Directory grouping, pin order, contact suggestions and labels
-    tasks/               Workbench response types, task lookup and deadline requests
+    chat/                Messages, catch-up and merging, chat list and contact grouping, hold to record
+    tasks/               Workbench requests, list filtering, wording, deadlines, resumable upload and transfer journal
     platform/            iOS action sheet and Android notification permission
-    api.ts, online.ts    Session, HTTP, connectivity and bounded read reuse
+    api.ts, online.ts, form.ts
+                         Session, HTTP, connectivity, bounded read reuse and form encoding
     live.ts, badges.ts   WebSocket lifecycle and foreground unread counts
-    chatSync.ts          Message validation, catch-up and ordered merges
+    places.ts, briefs.ts The website's menu and the briefs, read as data
     database.ts          SQLite preferences and transfer journal
-    files.ts, transfers.ts, upload.ts, background.ts
-                         Private files, recovery, resumable upload and service lifetime
+    files.ts, background.ts
+                         Private files and the Android transfer service
     i18n.ts, site-words.ts, format.ts
                          Translations and date, size and money formatting
   ui/                    Screens and components: import services, never the other way round
-    screens/             Home, authentication, conversation, notice, work and brief screens
-    components.tsx, theme.ts, icons.tsx, work.tsx, chatParts.tsx, Recovery.tsx
-                         Native components and styles
+    app/                 Session, places and update hooks used by App.tsx, and the navigator
+    components/          Shared controls, one per file; import them from components/index.ts
+    hooks/               Focus refresh, clock, keyboard and mounted state
+    screens/             One folder per feature: account, briefs, chat, home, notices, tasks
+    theme.ts             Colours, sizes and fonts
+    festivals.ts, festivalDates.json
+                         Holiday banner data, copied from the website
 assets/                  Branding, fonts and public root certificate
 plugins/                 Expo native configuration and Android transfer service
 scripts/                 Build checks, translation generation and alert rules
@@ -132,7 +138,7 @@ tests/                   Node tests, local fixtures and synthetic benchmark
 
 - Keep domain operations in TypeScript services. Pass typed results to screens. Use `api` for authenticated JSON, `page` for site pages and `postForm` for website forms. Check session identity across asynchronous work that touches local files or preferences.
 - Keep two-space indentation, single quotes and explicit types at API boundaries. Biome lints hand-written JS and TS. The formatter check covers the newly separated modules, screens and their tests. Run `npx biome format --write <file>` when editing those files.
-- Edit mobile translations in `src/services/i18n.ts`. Regenerate `src/services/site-words.ts` with `node scripts/site-words.mjs` when the sibling website's dictionaries change. Change generated native code through `plugins/` and prebuild in a fresh directory.
+- Edit mobile translations in `src/services/i18n.ts`. Regenerate `src/services/site-words.ts` with `node scripts/site-words.mjs` when the sibling website's dictionaries change or a screen starts to use another of its words; `tests/words.test.cjs` fails when one is missing. Change generated native code through `plugins/` and prebuild in a fresh directory.
 - Run `npm run benchmark` to time grouping and suggestions for 5,000 synthetic contacts and 1,000 pins. It also measures client overhead for 1,100 uncached reads across 50 simulated sessions without network traffic. It reports Node medians after warm-up. See **Checking a release** for the separate database and device tests.
 
 ## Android release 1.0.8
@@ -157,7 +163,7 @@ The current source targets version 1.0.8 (build 15), released 2026-12-22 to 100%
 - Start a task file transfer while the app is visible. After it starts, switching apps or locking the phone keeps the transfer running subject to Android limits. Allow notifications to see progress and the Stop action. The app waits for you to return before opening the share sheet or checking a submitted result.
 - Only one transfer runs at a time. Leaving the task screen, signing out, removing the app from Recents or hitting the two-hour service limit can interrupt it. Check pending ZIPs under Me. Recovery requires an online account check and user action.
 - WorkManager schedules a network-dependent reminder for the latest recoverable transfer after at least two minutes. It checks an opaque ticket and retries while that transfer is active. Android can delay the reminder. Successful completion, explicit cancellation, viewing pending transfers and signing out clear it. The worker never uploads files.
-- The server checks deadlines and groups alerts by workgroup and deadline type. Remote alerts require a configured server, a push-enabled build and user opt-in. Local transfer notifications work independently of JPush.
+- The server checks deadlines and groups alerts by workgroup and deadline type. Remote alerts require a configured server, a push-enabled build and notifications left on. Local transfer notifications work independently of JPush.
 - iOS has no equivalent native transfer service in this build. Keep the app visible during transfers on iOS.
 
 ## Session and transfer behavior
@@ -213,9 +219,9 @@ To inspect the interface with synthetic data, use a separate build directory. Ch
 
 1. Sign in at [Jiguang](https://www.jiguang.cn/). Check 应用管理 for an existing Model3D app. If needed, choose 创建应用 and enter Model3D. Under 消息推送 select Android. Check the package carefully before saving it. It must be `cn.model3d.mobile`. See the [JPush setup guide](https://docs.jiguang.cn/jpush/quickstart/creat_app).
 2. Copy the AppKey into `.env.local` in the **mobile build directory** as `MODEL3D_JPUSH_APP_KEY=your_app_key`. Alternatively, set that environment variable for both prebuild and Gradle. Use Node 22 or newer. Without a key the app omits JPush. Keep the Master Secret out of the mobile project, build process, source control and chat.
-3. In the **website server's private environment**, set `MODEL3D_JPUSH_APP_KEY` to the same AppKey and `MODEL3D_JPUSH_MASTER_SECRET` to the matching Master Secret. Keep `MODEL3D_PUSH_PREVIEW=0` for generic notifications. The updated backend defaults to generic text and sends routing identifiers to JPush. Only `MODEL3D_PUSH_PREVIEW=1` enables detailed previews, including names and message text. Deploy the matching website backend and restart it. The device registration response must report `pushConfigured: true` and `device.muted: false` for opt-in. This checks credential presence only.
+3. In the **website server's private environment**, set `MODEL3D_JPUSH_APP_KEY` to the same AppKey and `MODEL3D_JPUSH_MASTER_SECRET` to the matching Master Secret. Keep `MODEL3D_PUSH_PREVIEW=0` for generic notifications. The updated backend defaults to generic text and sends routing identifiers to JPush. Only `MODEL3D_PUSH_PREVIEW=1` enables detailed previews, including names and message text. Deploy the matching website backend and restart it. The device registration response must report `pushConfigured: true` and `device.muted: false` before the app shows push as on. This checks credential presence only.
 4. From a fresh build directory run `npx expo prebuild -p android --no-install`, then `npm run push:check`. Regenerate the native project whenever you change the key or switch between push and non-push builds. Use the signing steps above for the current build. Existing build 7 cannot gain push via a server change.
-5. On a physical phone, sign in to a test account, enable **Me → Background notifications (JPush)** and allow notifications. Press Home and lock the phone. From another test account send a test chat message. Verify one notification arrives and tapping opens the conversation. Repeat with the recipient app open, then with notifications disabled and after logout. Expect no remote alert in those cases.
+5. On a physical phone, sign in to a test account and allow notifications when asked. Check that **Me → Background notifications (JPush)** is on. Press Home and lock the phone. From another test account send a test chat message. Verify one notification arrives and tapping opens the conversation. Repeat with the recipient app open, then with notifications disabled and after logout. Expect no remote alert in those cases.
 
 Android may stop the process under battery restrictions. Test each supported phone brand. Delivery after process termination can require separate manufacturer channel credentials and native integrations. For iOS configure APNs signing and credentials. Set `MODEL3D_JPUSH_PRODUCTION=0` on both sides for APNs sandbox builds.
 

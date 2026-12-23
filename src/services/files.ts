@@ -1,13 +1,14 @@
 // Files from the platform: downloaded with the sign-in into the app's own storage, then handed to the phone's share sheet,
 // where the person opens them with an app or saves them (Files, a cloud drive, a chat app…)
+
+import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { randomUUID } from 'expo-crypto';
-import { accountId, authHeaders, freshToken, sessionId, checkSession } from './api';
+import { accountId, authHeaders, checkSession, freshToken, sessionId } from './api';
 import { currentSite } from './config';
 
 /** A file name that is safe on the phone */
-export function safeName(name: string) {
+function safeName(name: string) {
   const cleaned = String(name || 'file').replace(/[\\/:*?"<>|%#]/g, '_');
   return (
     Array.from(cleaned, ch => (ch.charCodeAt(0) < 32 ? '_' : ch))

@@ -1,16 +1,16 @@
-import { allowNotifications } from './platform/notifications';
-import { setAppBadge } from './badges';
+import Constants from 'expo-constants';
 // One install per device. Only the signed-in account can enable push for this session.
 import * as Crypto from 'expo-crypto';
 import * as Device from 'expo-device';
 import * as SecureStore from 'expo-secure-store';
-import { AppState, Platform } from 'react-native';
-import Constants from 'expo-constants';
-import { preference, savePreference } from './database';
-import { openNotification } from './notify';
 import type JPush from 'jpush-react-native';
-import { installedVersion, post, sessionId, checkSession } from './api';
+import { AppState, Platform } from 'react-native';
+import { checkSession, installedVersion, post, sessionId } from './api';
+import { setAppBadge } from './badges';
+import { preference, savePreference } from './database';
 import { lang } from './i18n';
+import { openNotification } from './notify';
+import { allowNotifications } from './platform/notifications';
 
 const KEY = 'm3d.install';
 export const pushAvailable = Constants.expoConfig?.extra?.pushEnabled === true;
@@ -32,6 +32,30 @@ export function pushEnabled() {
   } catch {
     return false;
   }
+}
+
+// On by default: an account that never used the switch is set up at sign-in. Turning it off is remembered.
+function pushUndecided() {
+  try {
+    return pushAvailable && preference('push') == null;
+  } catch {
+    return false;
+  }
+}
+
+const pushHandlers = new Set<() => void>();
+/** The saved setting changed, perhaps by the default setup while the settings screen is open */
+export function onPushChange(f: () => void) {
+  pushHandlers.add(f);
+  return () => {
+    pushHandlers.delete(f);
+  };
+}
+function savePush(value: '0' | '1') {
+  savePreference('push', value);
+  pushHandlers.forEach(f => {
+    f();
+  });
 }
 
 let installing: Promise<string> | undefined;
@@ -161,7 +185,7 @@ export function watchDevice() {
   const update = async (enabled: boolean) => {
     if (!current()) return;
     if (!enabled) {
-      savePreference('push', '0');
+      savePush('0');
       remove?.();
       clearPushNotifications();
       return register(session, '');
@@ -171,7 +195,7 @@ export function watchDevice() {
     enabling = true;
     try {
       await start();
-      if (current()) savePreference('push', '1');
+      if (current()) savePush('1');
     } catch (error) {
       if (current() && !pushEnabled()) {
         remove?.();
@@ -183,9 +207,24 @@ export function watchDevice() {
     }
   };
   change = update;
+  // The system asks once. A refusal turns the switch off; any other failure is tried again when the app returns.
+  let asking = false;
+  const setUpDefault = async () => {
+    asking = true;
+    try {
+      const allowed = await allowNotifications();
+      // Signed out, or decided with the switch, while the system was asking
+      if (!current() || !pushUndecided()) return;
+      if (allowed) return await update(true);
+      savePush('0');
+      await register(session, '');
+    } finally {
+      asking = false;
+    }
+  };
   const retry = () => {
-    if (!current() || enabling) return;
-    const request = pushEnabled() ? update(true) : register(session, '');
+    if (!current() || enabling || asking) return;
+    const request = pushUndecided() ? setUpDefault() : pushEnabled() ? update(true) : register(session, '');
     request.catch(() => {});
   };
   retry();
