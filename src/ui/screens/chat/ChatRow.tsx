@@ -201,7 +201,7 @@ function Body({ m, p, mine, conv }: { m?: Msg; p?: Pending; mine: boolean; conv:
           <Text style={[st.fileName, fg]} numberOfLines={1}>
             {file.name}
           </Text>
-          <Text style={st.fileSize}>{w('chat.Messages.fileExpired')}</Text>
+          <Text style={[st.fileSize, mine && { color: c.onInkMuted }]}>{w('chat.Messages.fileExpired')}</Text>
         </View>
       )}
       {file && !expired && m?.voice && <Voice conv={conv} seq={m.seq} ms={m.voice.ms} mine={mine} />}
@@ -243,22 +243,29 @@ function FileCard({
       </Text>
       {downloadable ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <Text style={st.fileSize}>
+          <Text style={[st.fileSize, mine && { color: c.onInkMuted }]}>
             {fmtBytes(file.size)} · {w('chat.Messages.download')}
           </Text>
-          <Icon name="download" size={13} color={c.faint} />
+          <Icon name="download" size={13} color={mine ? c.onInkMuted : c.faint} />
         </View>
       ) : (
-        <Text style={st.fileSize}>{fmtBytes(file.size)}</Text>
+        <Text style={[st.fileSize, mine && { color: c.onInkMuted }]}>{fmtBytes(file.size)}</Text>
       )}
     </View>
   );
 }
 
 const st = StyleSheet.create({
-  day: { alignSelf: 'center', marginVertical: 12, padding: 4 },
+  day: {
+    alignSelf: 'center',
+    marginVertical: 12,
+    paddingVertical: 4,
+    paddingHorizontal: 12,
+    backgroundColor: c.hover,
+    borderRadius: 12,
+  },
   dayText: { color: c.muted, fontSize: fs.xs, ...type(400) },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, marginBottom: 2 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14, marginBottom: 3 },
   headName: { flexShrink: 1, color: c.text2, fontSize: fs.xs, ...type(600) },
   row: { flexDirection: 'row', marginTop: 3 },
   bubble: {
@@ -268,14 +275,15 @@ const st = StyleSheet.create({
     paddingBottom: 8,
     borderWidth: 1,
     borderColor: c.line,
-    borderRadius: r,
+    borderRadius: 14,
+    borderTopLeftRadius: 4,
     backgroundColor: c.surface,
   },
-  mine: { backgroundColor: c.ink, borderColor: c.ink },
+  mine: { backgroundColor: c.ink, borderColor: c.ink, borderTopLeftRadius: 14, borderTopRightRadius: 4 },
   photoBubble: { padding: 4 },
   recalled: { borderStyle: 'dashed', borderColor: c.lineStrong, backgroundColor: 'transparent' },
   recalledText: { fontStyle: 'italic', fontSize: fs.sm, color: c.muted, ...type(400) },
-  text: { fontSize: fs.md - 1, color: c.text, lineHeight: 22, ...type(400) },
+  text: { fontSize: fs.md, color: c.text, lineHeight: 23, ...type(400) },
   meta: { fontSize: fs.xs, color: c.faint, ...type(400, true) },
   tick: { fontSize: fs.xs, color: c.work, letterSpacing: -2, ...type(700, true) },
   readers: { letterSpacing: 0, textDecorationLine: 'underline', textDecorationStyle: 'dotted' },

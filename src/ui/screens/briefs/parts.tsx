@@ -9,9 +9,10 @@ export function Section({ title, sub, children }: { title: string; sub: string; 
   return (
     <View style={st.section}>
       <View style={st.sectionHead}>
-        <Text style={st.sectionTitle}>
-          {title} <Text style={st.sectionSub}>{sub}</Text>
+        <Text accessibilityRole="header" style={st.sectionTitle}>
+          {title}
         </Text>
+        {!!sub && <Text style={st.sectionSub}>{sub}</Text>}
       </View>
       <View style={{ padding: 14, gap: 10 }}>{children}</View>
     </View>
@@ -33,12 +34,13 @@ export const st = StyleSheet.create({
     borderRadius: radius,
   },
   sectionHead: {
+    gap: 4,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: c.line,
     backgroundColor: c.subtle,
   },
-  sectionTitle: { fontSize: fs.base, color: c.text, ...type(700) },
-  sectionSub: { fontSize: fs.xs, color: c.muted, ...type(400) },
+  sectionTitle: { fontSize: fs.md, color: c.text, ...type(700) },
+  sectionSub: { fontSize: 13, lineHeight: 18, color: c.muted, ...type(400) },
 });

@@ -63,6 +63,7 @@ const rows = ['Harbor approach', 'Lighthouse close-up', 'Wide shot of the bay'].
   id: 's' + i,
   name: name + ' · SH0' + (18 + i),
   code: 'SH0' + (18 + i),
+  pkg: `North_Shore_SH0${i + 18}`,
   file: 'harbor_' + (18 + i) + '.mp4',
   project: 'North Shore',
   folder: 'Sequence 03',
@@ -138,6 +139,54 @@ function fixture(url) {
         paged: { page: 1, pages: 1 },
         summary: { approved: 7, total: 12, review: 2 },
         message: '',
+      },
+    };
+  }
+  if (path === '/notices')
+    return {
+      page: 'notices',
+      props: {
+        openCount: 0,
+        rows: [
+          {
+            id: 'n1',
+            title: 'Lighting review',
+            body: 'Bring the latest harbor shots to the morning review.',
+            at: at(20),
+            by: 'Alex Chen',
+            audience: '',
+            teams: [],
+            withdrawn: false,
+            canAck: false,
+            ackedAt: null,
+            ackedBy: null,
+          },
+        ],
+      },
+    };
+  if (path === '/briefs/b0' || path === '/briefs/b1') {
+    const id = path.slice(-2);
+    return {
+      page: 'brief',
+      props: {
+        brief: {
+          id,
+          title: id === 'b0' ? 'North Shore · Lighting and render tests' : 'Above the Clouds · Environment studies',
+          client: 'Studio 12',
+          publishedAt: at(1400),
+          feedbackUntil: '',
+          note: 'Compare the lighting with the reference and send a test render.',
+        },
+        docs: [],
+        videos: [],
+        results: [],
+        feedback: [],
+        samples: [],
+        open: true,
+        team: 'North Studio',
+        maxUploadMB: 100,
+        message: '',
+        error: '',
       },
     };
   }

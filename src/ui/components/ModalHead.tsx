@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { w } from '../../services/i18n';
-import { c, fs, type } from '../theme';
+import { c, title as heading } from '../theme';
 import { Icon } from './Icon';
 
 /** The title and close button at the top of a full-screen dialog */
@@ -22,8 +22,10 @@ const st = StyleSheet.create({
     justifyContent: 'space-between',
     paddingLeft: 16,
     paddingRight: 4,
-    minHeight: 56,
+    minHeight: 60,
+    borderBottomWidth: 1,
+    borderBottomColor: c.line,
   },
-  title: { flex: 1, fontSize: fs.md, color: c.text, ...type(700) },
+  title: { flex: 1, fontSize: 24, color: c.text, ...heading },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });

@@ -180,6 +180,7 @@ export function outbox(id: string) {
           const f = new FormData();
           appendFile(f, 'file', { uri: item.upload.uri, name: item.upload.name, type: item.upload.type });
           f.append('cid', item.cid);
+          if (item.text) f.append('text', item.text);
           if (item.reply) f.append('replyTo', String(item.reply.seq));
           if (item.voice) f.append('voice', String(item.voice));
           body = f;

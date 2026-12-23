@@ -47,6 +47,22 @@ export function WorkHeader({
     <>
       <View style={st.titlebar}>
         <Text style={[st.h1, titleType]}>{w('workbench.parts.workbench', { org: data.org.name })}</Text>
+        {data.summary.total > 0 && (
+          <View style={st.meter} accessible={false}>
+            <View
+              style={{
+                backgroundColor: c.ink,
+                width: `${Math.min(100, (100 * data.summary.approved) / data.summary.total)}%`,
+              }}
+            />
+            <View
+              style={{
+                backgroundColor: c.act,
+                width: `${Math.min(100, (100 * data.summary.review) / data.summary.total)}%`,
+              }}
+            />
+          </View>
+        )}
         <View style={st.summary}>
           <Text style={st.sum}>
             <Text style={st.sumB}>{data.summary.approved}</Text> / {data.summary.total} {w('common.approved')}
@@ -172,8 +188,17 @@ function MineLine({ text, late, link }: { text: string; late?: boolean; link?: b
 }
 
 const st = StyleSheet.create({
-  titlebar: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12, backgroundColor: c.bg },
-  h1: { fontSize: 19, lineHeight: 25, color: c.text },
+  titlebar: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6, backgroundColor: c.surface },
+  meter: {
+    height: 5,
+    backgroundColor: c.hover,
+    flexDirection: 'row',
+    borderRadius: 3,
+    overflow: 'hidden',
+    marginTop: 12,
+    marginBottom: 3,
+  },
+  h1: { fontSize: 23, lineHeight: 28, color: c.text },
   summary: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 2, marginTop: 6 },
   sum: { fontSize: fs.sm, color: c.muted, ...type(400) },
   sumB: { color: c.text, ...type(700, true) },

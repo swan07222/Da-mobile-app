@@ -91,7 +91,8 @@ export function TaskActions({
             />
           )}
           <Button
-            kind={take ? 'primary' : 'ghost'}
+            kind={take ? 'primary' : 'ink'}
+            icon="download"
             disabled={!!dl}
             title={
               take
@@ -117,7 +118,7 @@ export function TaskActions({
       )}
       {canRelease && r.state === 'todo' && (
         <Button
-          kind="ghost"
+          kind="link"
           title={w('workbench.Row.release')}
           busy={busy === 'release'}
           onPress={() =>

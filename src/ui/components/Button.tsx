@@ -37,7 +37,7 @@ export function Button({
         small && s.btnSmall,
         k.box,
         pressed && k.pressed,
-        off && { opacity: 0.55 },
+        disabled && !busy && { opacity: 0.55 },
         style,
       ]}
     >
@@ -45,8 +45,11 @@ export function Button({
         <ActivityIndicator color={kind === 'ink' ? c.onInk : c.ink} size="small" />
       ) : (
         <View style={s.btnRow}>
-          {icon && <Icon name={icon} size={small ? 15 : 17} color={(k.text.color as string) || c.ink} />}
+          {icon && icon !== 'arrow' && (
+            <Icon name={icon} size={small ? 15 : 17} color={(k.text.color as string) || c.ink} />
+          )}
           <Text style={[s.btnText, small && { fontSize: fs.sm }, k.text]}>{title}</Text>
+          {icon === 'arrow' && <Icon name={icon} size={19} color={c.actInk} />}
         </View>
       )}
     </Pressable>
@@ -93,5 +96,5 @@ const s = StyleSheet.create({
   },
   btnSmall: { minHeight: 44, paddingHorizontal: 12 },
   btnRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  btnText: { flexShrink: 1, fontSize: fs.md, textAlign: 'center', ...type(600) },
+  btnText: { flexShrink: 1, fontSize: fs.md, textAlign: 'center', ...type(700) },
 });

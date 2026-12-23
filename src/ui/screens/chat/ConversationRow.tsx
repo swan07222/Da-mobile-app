@@ -40,14 +40,18 @@ export const ConversationRow = memo(function ConversationRow({
       accessibilityRole="button"
       onPress={() => open(cv)}
       onLongPress={() => menu(cv)}
-      style={({ pressed }) => [st.item, pressed && { backgroundColor: c.hover }]}
+      style={({ pressed }) => [
+        st.item,
+        pinned && { backgroundColor: c.subtle },
+        pressed && { backgroundColor: c.hover },
+      ]}
     >
       <Avatar
         id={peerOf(cv, me) || cv.id}
         name={cv.title}
         initials={cv.initials}
         photo={cv.photo}
-        size={48}
+        size={46}
         online={Boolean(cv.online)}
       />
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -90,16 +94,17 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 16,
-    paddingVertical: 13,
+    paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: c.line,
   },
   itemTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  itemTitle: { flex: 1, fontSize: fs.md, color: c.text, ...type(600) },
+  itemTitle: { flex: 1, fontSize: 17, color: c.text, ...type(600) },
   role: {
     maxWidth: '30%',
+    paddingVertical: 2,
     paddingHorizontal: 6,
-    backgroundColor: c.subtle,
+    backgroundColor: c.bg,
     borderRadius: 5,
     color: c.muted,
     fontSize: fs.xs,

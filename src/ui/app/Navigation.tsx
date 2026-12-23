@@ -1,9 +1,11 @@
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { t } from '../../services/i18n';
 import type { Account } from '../../services/api';
 import { navigation as navRef, type Stack, screensReady } from '../../services/notify';
 import type { Places } from '../../services/places';
 import type { Check } from '../../services/update';
+import { useMotion } from '../components/Motion';
 import Brief from '../screens/briefs/Brief';
 import Chat from '../screens/chat/Chat';
 import Home from '../screens/home/Home';
@@ -43,14 +45,16 @@ export function Navigation({
   signOut: () => void;
   onRequired: (check: Check) => void;
 }) {
+  const motion = useMotion();
   return (
     <NavigationContainer ref={navRef} onReady={screensReady} theme={THEME}>
       <S.Navigator
         screenOptions={{
+          animation: motion ? 'default' : 'none',
           headerTintColor: c.ink,
           headerShadowVisible: false,
           headerStyle: { backgroundColor: c.surface },
-          headerTitleStyle: { ...type(700), color: c.text, fontSize: 16 },
+          headerTitleStyle: { ...type(700), color: c.text, fontSize: 18 },
           contentStyle: { backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line },
         }}
       >
@@ -72,7 +76,7 @@ export function Navigation({
             />
           )}
         </S.Screen>
-        <S.Screen name="Brief" options={({ route }) => ({ title: route.params.title })}>
+        <S.Screen name="Brief" options={{ title: t.briefsTab }}>
           {p => <Brief key={p.route.params.id} id={p.route.params.id} />}
         </S.Screen>
       </S.Navigator>

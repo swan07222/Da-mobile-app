@@ -117,6 +117,39 @@ test('a chat opened again during a send shows it as being sent and hears how it 
   assert.deepEqual(again.load().items, []);
 });
 
+test('a captioned GIF keeps its bytes, reply and id when retried after a restart', async () => {
+  const { disk, state, boot } = phone();
+  const gif = require('../assets/gifs.json')[0];
+  const upload = {
+    uri: 'cache/hello.gif',
+    name: 'hello.gif',
+    type: 'image/gif',
+    size: Buffer.from(gif.gif, 'base64').length,
+  };
+  disk.set(upload.uri, gif.gif);
+  state.answer = offline;
+  const reply = { seq: 9, from: 'sam', fromName: 'Sam', text: 'Hi', file: '' };
+  await assert.rejects(
+    boot()
+      .outbox('c1')
+      .send({ ...text('message-2', 'Hello 👋'), upload, reply }),
+    /network/,
+  );
+  const box = boot().outbox('c1');
+  const [item] = box.load().items;
+  assert.equal(item.upload.type, 'image/gif');
+  assert.equal(item.upload.name, 'hello.gif');
+  state.answer = async form => {
+    assert.equal(form.get('cid'), 'message-2');
+    assert.equal(form.get('text'), 'Hello 👋');
+    assert.equal(form.get('replyTo'), '9');
+    assert.equal(disk.get(form.get('file')), gif.gif);
+    return { message: { seq: 10 } };
+  };
+  await box.send(item);
+  assert.deepEqual(box.load().items, []);
+});
+
 test('an unsent file keeps its own copy until it is sent or discarded', async () => {
   const { disk, state, boot } = phone();
   disk.set('cache/voice.m4a', 'sound');

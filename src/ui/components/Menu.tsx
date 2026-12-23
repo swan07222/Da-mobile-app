@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { showNativeMenu } from '../../services/platform/menu';
 import type { MenuItem, MenuRequest } from '../../services/platform/menuTypes';
 import { c, fs, type } from '../theme';
+import { useMotion } from './Motion';
 
 export type { MenuItem };
 
@@ -20,6 +21,7 @@ export function menu(title: string, message: string | undefined, items: MenuItem
 
 /** Android's menu sheet (see menu) */
 export function MenuHost() {
+  const motion = useMotion();
   const [m, setM] = useState<MenuRequest | null>(null);
   const insets = useSafeAreaInsets();
   useEffect(() => {
@@ -35,7 +37,7 @@ export function MenuHost() {
     <Modal
       visible={!!m}
       transparent
-      animationType="fade"
+      animationType={motion ? 'fade' : 'none'}
       onRequestClose={close}
       statusBarTranslucent
       navigationBarTranslucent

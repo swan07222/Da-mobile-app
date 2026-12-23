@@ -1,28 +1,79 @@
 // What a screen says about its own state: loading, nothing here, a result line, how far along
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Image, StyleSheet, Text, View } from 'react-native';
+import { t } from '../../services/i18n';
 import { c, fs, r, type } from '../theme';
 import { Button } from './Button';
+import { Icon } from './Icon';
+import { useMotion } from './Motion';
+
+/** Match the native splash logo and background while fonts and the saved session load. */
+export function Launch() {
+  const enabled = useMotion();
+  const position = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!enabled) return;
+    const run = Animated.loop(
+      Animated.timing(position, {
+        toValue: 1,
+        duration: 1250,
+        easing: Easing.inOut(Easing.quad),
+        isInteraction: false,
+        useNativeDriver: true,
+      }),
+    );
+    run.start();
+    return () => run.stop();
+  }, [position, enabled]);
+  return (
+    <View style={s.launch} accessibilityRole="progressbar" accessibilityLabel={t.loading}>
+      <Image
+        source={require('../../../assets/logo.png')}
+        style={{ width: 88, height: 88 }}
+        fadeDuration={0}
+        resizeMode="contain"
+      />
+      <View style={s.signature}>
+        <Text style={s.product}>{t.appName}</Text>
+        <View style={s.track}>
+          <Animated.View
+            style={{
+              width: 40,
+              height: 4,
+              backgroundColor: c.act,
+              transform: [
+                { translateX: enabled ? position.interpolate({ inputRange: [0, 1], outputRange: [-40, 112] }) : 36 },
+              ],
+            }}
+          />
+        </View>
+      </View>
+    </View>
+  );
+}
 
 /** The site's loader (.m3d-loader): the logo with an ink arc and a yellow arc going round it */
 function Loader({ size = 56 }: { size?: number }) {
   const spin = useRef(new Animated.Value(0)).current;
+  const enabled = useMotion();
   useEffect(() => {
+    if (!enabled) return;
     const a = Animated.loop(
       Animated.timing(spin, {
         toValue: 1,
         duration: 1100,
+        isInteraction: false,
         easing: Easing.bezier(0.55, 0.15, 0.45, 0.85),
         useNativeDriver: true,
       }),
     );
     a.start();
     return () => a.stop();
-  }, [spin]);
+  }, [spin, enabled]);
   const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   const inset = Math.round(size * 0.23);
   return (
-    <View style={{ width: size, height: size }} accessibilityRole="progressbar">
+    <View style={{ width: size, height: size }} accessibilityRole="progressbar" accessibilityLabel={t.loading}>
       <Image
         source={require('../../../assets/logo.png')}
         style={{ position: 'absolute', left: inset, top: inset, width: size - inset * 2, height: size - inset * 2 }}
@@ -44,7 +95,7 @@ function Loader({ size = 56 }: { size?: number }) {
   );
 }
 
-/** Nothing here (.og-empty: a dashed box), loading (the loader) or an error with Try again */
+/** Nothing here (a bordered panel), loading (the loader) or an error with Try again */
 export function Empty({
   text,
   title,
@@ -69,6 +120,11 @@ export function Empty({
     );
   return (
     <View style={plain ? s.emptyPlain : s.empty}>
+      {!plain && (
+        <View style={s.symbol}>
+          <Icon name={action === t.retry ? 'retry' : 'inbox'} size={24} color={c.ink} />
+        </View>
+      )}
       {!!title && <Text style={s.emptyTitle}>{title}</Text>}
       {!!text && <Text style={[s.muted, { textAlign: 'center' }]}>{text}</Text>}
       {!!action && onAction && (
@@ -124,6 +180,19 @@ export function Progress({ pct, warn }: { pct: number; warn?: boolean }) {
 }
 
 const s = StyleSheet.create({
+  launch: { flex: 1, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
+  signature: { position: 'absolute', top: '50%', marginTop: 50, alignItems: 'center', gap: 20 },
+  track: { height: 4, width: 112, backgroundColor: c.hover, overflow: 'hidden', borderRadius: 2 },
+  product: { fontSize: 24, fontWeight: '800', letterSpacing: -0.7, color: c.ink },
+  symbol: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: c.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
   empty: {
     margin: 16,

@@ -38,7 +38,13 @@ function Row({
   return (
     <View style={[st.row, last && { borderBottomWidth: 0 }]}>
       <Text style={st.label}>{label}</Text>
-      <Switch value={value} accessibilityLabel={label} onValueChange={onChange} />
+      <Switch
+        trackColor={{ false: c.line, true: c.act }}
+        thumbColor={c.ink}
+        value={value}
+        accessibilityLabel={label}
+        onValueChange={onChange}
+      />
     </View>
   );
 }

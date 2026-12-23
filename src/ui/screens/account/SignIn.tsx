@@ -1,11 +1,22 @@
 // Sign-in, email verification and tasker applications share a single responsive form.
 import type React from 'react';
 import { useRef, useState } from 'react';
-import { Image, Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  Keyboard,
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   type Account,
   ApiError,
+  appVersion,
   codeResend,
   codeStart,
   codeVerify,
@@ -19,12 +30,17 @@ import { builtInSite, cleanSite, currentSite, saveSite } from '../../../services
 import { lang, t, w } from '../../../services/i18n';
 import { Button, Field, Flash, JoinSteps } from '../../components';
 import { FestivalBanner } from '../../components/FestivalBanner';
+import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 import { c, fs, title as titleType, type } from '../../theme';
-import { CubeDrawing } from './CubeDrawing';
+import { Showcase } from './Showcase';
 
 type Mode = 'password' | 'code' | 'join';
 
 export default function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => void }) {
+  const keyboard = useKeyboardOpen();
+  const { height, fontScale } = useWindowDimensions();
+  // Keep the primary action above the fold on short displays and at larger type sizes.
+  const compact = height < 680 * Math.max(fontScale, 1);
   const [mode, setMode] = useState<Mode>('password');
   const [site, setSite] = useState(currentSite());
   const [email, setEmail] = useState('');
@@ -227,7 +243,7 @@ export default function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => voi
     body = (
       <>
         <Text style={[st.h1, titleType]}>{w('page.auth.applyAsATasker')}</Text>
-        <JoinSteps />
+        <JoinSteps current={0} />
         {messages}
         {serverField}
         <Field
@@ -312,7 +328,13 @@ export default function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => voi
         ) : (
           <Text style={st.sub}>{w('page.auth.enterYourEmailAndWell')}</Text>
         )}
-        <Button title={mode === 'password' ? t.signIn : t.sendCode} onPress={go} busy={busy} style={{ marginTop: 6 }} />
+        <Button
+          title={mode === 'password' ? t.signIn : t.sendCode}
+          onPress={go}
+          busy={busy}
+          icon="arrow"
+          style={{ marginTop: 4 }}
+        />
         <View style={st.apply}>
           <Text style={st.applyLabel}>{lang === 'zh' ? '还没有账号？' : 'New here?'}</Text>
           <Pressable accessibilityRole="button" disabled={busy} onPress={() => switchTo('join')} style={st.join}>
@@ -341,13 +363,18 @@ export default function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => voi
                 source={require('../../../../assets/logo-wordmark.png')}
                 style={st.logo}
                 resizeMode="contain"
-                accessibilityLabel={t.appName}
+                accessibilityLabel={w('ui.Shell.siteName')}
               />
-              <View pointerEvents="none" accessible={false} style={st.drawing}>
-                <CubeDrawing />
+              <View style={st.product}>
+                <Text style={st.productName}>{t.appName}</Text>
+                <Text style={st.version}>v{appVersion}</Text>
               </View>
             </View>
-            <FestivalBanner />
+            {!pending && !verify && mode !== 'join' && (
+              <View style={{ marginBottom: compact ? 0 : 14, display: keyboard ? 'none' : 'flex' }}>
+                <FestivalBanner>{!compact && <Showcase />}</FestivalBanner>
+              </View>
+            )}
             {body}
           </View>
         </ScrollView>
@@ -357,24 +384,48 @@ export default function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => voi
 }
 
 const st = StyleSheet.create({
-  wrap: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  wrap: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 22, paddingVertical: 18 },
   form: { maxWidth: 440, width: '100%' },
-  brand: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  logo: { width: '46%', maxWidth: 158, height: 40 },
-  drawing: { width: '46%', maxWidth: 160, aspectRatio: 152 / 120 },
-  tabs: { flexDirection: 'row', padding: 4, borderRadius: 14, backgroundColor: c.hover, marginBottom: 24 },
-  tab: { flex: 1, minHeight: 44, padding: 6, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  tabOn: { backgroundColor: c.surface },
+  brand: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    rowGap: 6,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  logo: { width: 122, height: 36 },
+  product: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'baseline' },
+  productName: { fontSize: 15, letterSpacing: -0.4, color: c.ink, ...type(700, true) },
+  version: { fontSize: 12, color: c.muted, ...type(400, true) },
+  tabs: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 26,
+    borderBottomWidth: 1,
+    borderBottomColor: c.line,
+    marginBottom: 20,
+  },
+  tab: {
+    minHeight: 44,
+    paddingHorizontal: 1,
+    borderBottomWidth: 3,
+    borderBottomColor: 'transparent',
+    marginBottom: -1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabOn: { borderBottomColor: c.act },
   tabText: { fontSize: fs.base, color: c.muted, textAlign: 'center', ...type(500) },
   tabTextOn: { color: c.text, ...type(700) },
-  h1: { fontSize: 32, color: c.text, marginBottom: 20 },
+  h1: { fontSize: 34, color: c.text, marginBottom: 6 },
   sub: { fontSize: fs.base, color: c.muted, lineHeight: 21, marginBottom: 14, ...type(400) },
   note: {
-    fontSize: fs.sm,
+    fontSize: 13,
     color: c.muted,
-    lineHeight: 21,
+    lineHeight: 19,
     textAlign: 'center',
-    paddingTop: 18,
+    paddingTop: 14,
     borderTopWidth: 1,
     borderColor: c.line,
     ...type(400),
@@ -386,7 +437,7 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     columnGap: 6,
-    marginVertical: 12,
+    marginVertical: 6,
   },
   applyLabel: { fontSize: fs.base, color: c.muted, ...type(400) },
   join: { justifyContent: 'center', minHeight: 48 },

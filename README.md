@@ -143,6 +143,12 @@ tests/                   Node tests, local fixtures and synthetic benchmark
 - Edit mobile translations in `src/services/i18n.ts`. Regenerate `src/services/site-words.ts` with `node scripts/site-words.mjs` when the sibling website's dictionaries change or a screen starts to use another of its words; `tests/words.test.cjs` fails when one is missing. Change generated native code through `plugins/` and prebuild in a fresh directory.
 - Run `npm run benchmark` to time grouping and suggestions for 5,000 synthetic contacts and 1,000 pins. It also measures client overhead for 1,100 uncached reads across 50 simulated sessions without network traffic. It reports Node medians after warm-up. See **Checking a release** for the separate database and device tests.
 
+## Mobile appearance
+
+- The native splash uses `assets/logo.png` on white. Keep its size and colour in `app.json` aligned with `Launch` in `src/ui/components/Feedback.tsx`. Regenerate the native project for changes to the splash configuration.
+- The sign-in comparison uses the website’s two `soundstage-*.webp` files from `frontend/public/img/home3d`. Both frames have the same crop. The display face is the site's Archivo at width 70 and weight 800. These assets are bundled so launch and sign-in work without a connection to an asset host.
+- For visual checks, use a separate debug application ID and the synthetic server in `tests/ui-site.cjs`. Check Chinese and English, short screens, keyboard focus, and the system's reduced-motion setting. The comparison should still respond to touch with animations disabled.
+
 ## Android release 1.0.8
 
 The current source targets version 1.0.8 (build 15), released 2026-12-22 to 100% of installs; it shows the unread count on the app icon. Version 1.0.5 (build 12) was published without push and withdrawn within minutes; never reuse that version. Version 1.0.3 (build 10) introduced automatic updates. Earlier releases need manual installation. Version 1.0.1 build 8 was released to a 10% cohort. Older servers omit the build number, so increase the public version for every rollout on those servers. Build 7 is the previous non-push beta. Signed builds 1–4 of 1.0.1 omit the build parameter. The new release endpoint treats these as build 4. Build 5 and later report the native versionCode. Always increase it and give each APK a unique filename.

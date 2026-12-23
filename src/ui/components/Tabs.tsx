@@ -99,7 +99,7 @@ export function Tabs<K extends string>({
 
 const s = StyleSheet.create({
   chip: {
-    minHeight: 42,
+    minHeight: 44,
     paddingHorizontal: 14,
     borderWidth: 1,
     borderColor: c.line,
@@ -116,11 +116,11 @@ const s = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     minHeight: 46,
-    borderBottomWidth: 2,
+    borderBottomWidth: 3,
     borderBottomColor: 'transparent',
     marginBottom: -1,
   },
-  tabOn: { borderBottomColor: c.ink },
+  tabOn: { borderBottomColor: c.act },
   tabText: { fontSize: fs.base, color: c.muted, ...type(600) },
   count: {
     minWidth: 20,

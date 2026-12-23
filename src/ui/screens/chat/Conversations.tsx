@@ -76,6 +76,9 @@ export function Conversations({
         <View style={st.searchBox}>
           <Icon name="search" size={20} color={c.muted} />
           <TextInput
+            cursorColor={c.ink}
+            selectionColor={c.act}
+            selectionHandleColor={c.ink}
             style={st.search}
             placeholder={label}
             accessibilityLabel={label}
@@ -227,7 +230,7 @@ const st = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 6,
+    paddingBottom: 4,
     alignItems: 'center',
     backgroundColor: c.surface,
   },
@@ -236,7 +239,7 @@ const st = StyleSheet.create({
     alignItems: 'center',
     flex: 1,
     paddingLeft: 12,
-    backgroundColor: c.subtle,
+    backgroundColor: c.bg,
     borderRadius: r,
     gap: 6,
   },
@@ -253,10 +256,11 @@ const st = StyleSheet.create({
   secHead: {
     paddingHorizontal: 16,
     paddingTop: 16,
-    paddingBottom: 4,
+    paddingBottom: 7,
     color: c.muted,
-    fontSize: 13,
-    letterSpacing: 0.2,
+    fontSize: 12,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
     ...type(650),
   },
   itemTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },

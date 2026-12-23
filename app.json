@@ -44,6 +44,15 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#ffffff",
+          "image": "./assets/logo.png",
+          "imageWidth": 88,
+          "resizeMode": "contain"
+        }
+      ],
       "expo-secure-store",
       "expo-sharing",
       [

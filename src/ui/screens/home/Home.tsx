@@ -12,7 +12,8 @@ import type { Places, WorkPlace } from '../../../services/places';
 import type { Check } from '../../../services/update';
 import { Badge, confirm, Icon, type IconName, openOnSite } from '../../components';
 import { FestivalBanner } from '../../components/FestivalBanner';
-import { c, type } from '../../theme';
+import { Enter } from '../../components/Motion';
+import { c, title, type } from '../../theme';
 import Me from '../account/Me';
 import { Briefs } from '../briefs/Briefs';
 import { Conversations } from '../chat/Conversations';
@@ -131,7 +132,7 @@ export default function Home({ navigation, route, account, places, briefs, signO
           }}
         />
       )}
-      <View style={{ flex: 1 }}>
+      <Enter key={shown}>
         {shown === 'chats' && (
           <Conversations
             me={account.id}
@@ -156,20 +157,24 @@ export default function Home({ navigation, route, account, places, briefs, signO
         )}
         {shown === 'briefs' && <Briefs open={(id, title) => navigation.navigate('Brief', { id, title })} />}
         {shown === 'me' && <Me onRequired={onRequired} account={account} me={p?.me || null} signOut={signOut} />}
-      </View>
+      </Enter>
       <View style={[st.tabs, { paddingBottom: insets.bottom }]} accessibilityRole="tablist">
         {tabs.map(x => {
           const on = shown === x.key;
           return (
             <Pressable
               key={x.key}
-              style={({ pressed }) => [st.tab, pressed && { backgroundColor: c.subtle }]}
+              style={({ pressed }) => [
+                st.tab,
+                on && { backgroundColor: c.subtle },
+                pressed && { backgroundColor: c.hover },
+              ]}
               onPress={() => setTab(x.key)}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               accessibilityLabel={x.badge ? x.label + ', ' + x.badge : x.label}
             >
-              <Icon name={tabIcons[x.key]} size={24} color={on ? c.ink : c.muted} />
+              <Icon name={tabIcons[x.key]} size={23} color={on ? c.ink : c.muted} />
               {!!x.badge && (
                 <View style={st.tabBadge}>
                   <Badge n={x.badge} kind={x.badgeKind} />
@@ -201,23 +206,22 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
   },
   heading: {
     flex: 1,
     paddingVertical: 13,
     marginRight: 12,
     color: c.text,
-    fontSize: 25,
-    letterSpacing: -0.5,
-    ...type(700),
+    fontSize: 29,
+    ...title,
   },
   brand: { height: 26, width: 96 },
   reconnect: { maxWidth: '44%', fontSize: 12, color: c.warn, ...type(600) },
   tabs: { flexDirection: 'row', backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line },
   tab: {
     flex: 1,
-    minHeight: 66,
+    minHeight: 64,
     gap: 2,
     paddingTop: 8,
     paddingBottom: 6,
@@ -225,14 +229,14 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 2,
   },
-  mark: { position: 'absolute', top: -1, width: 36, height: 3, backgroundColor: c.act, borderRadius: 3 },
+  mark: { position: 'absolute', top: -1, width: '72%', height: 3, backgroundColor: c.act, borderRadius: 2 },
   tabText: { fontSize: 12, color: c.muted, ...type(600) },
   tabOn: { color: c.ink, ...type(800) },
   tabBadge: {
     position: 'absolute',
-    top: 3,
+    top: 2,
     left: '50%',
-    marginLeft: 2,
+    marginLeft: 6,
     borderRadius: 13,
     borderWidth: 1,
     borderColor: c.surface,

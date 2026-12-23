@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { errorText, post } from '../../../services/api';
 import { t, w } from '../../../services/i18n';
 import { Avatar, Button, confirm, Flash, Icon, Input, ModalHead } from '../../components';
+import { useMotion } from '../../components/Motion';
 import { c, fs, r, type } from '../../theme';
 import { People } from './People';
 
@@ -31,6 +32,7 @@ export function GroupInfo({
   onChanged: () => void;
   onLeft: () => void;
 }) {
+  const motion = useMotion();
   const [adding, setAdding] = useState(false);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState(conv.title);
@@ -69,7 +71,7 @@ export function GroupInfo({
   );
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} animationType={motion ? 'slide' : 'none'} onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: c.surface }}>
         <ModalHead title={w('chat.dialogs.groupInfo')} close={onClose} />
         <View style={st.top}>

@@ -1,14 +1,14 @@
 import { Path, Svg } from 'react-native-svg';
 import { c } from '../../theme';
 
-/** The cube beside the logo on the sign-in screen */
+/** Isometric detail for the profile and account screens */
 export const CubeDrawing = () => (
   <Svg width="100%" height="100%" viewBox="0 0 152 120" fill="none">
     <Path
       d="M0 79 135 1M18 91 151 14M37 102 152 36M56 113 152 58M80 120 152 79M20 51 138 119M38 40 152 106M56 29 152 84M74 18 152 63M92 7 152 41"
-      stroke="#e2e6ec"
+      stroke="#dededa"
     />
-    <Path d="m45 58 35-20 35 20v40l-35 20-35-20zM45 58l35 20 35-20M80 78v40" stroke="#adb8ca" strokeDasharray="3 3" />
+    <Path d="m45 58 35-20 35 20v40l-35 20-35-20zM45 58l35 20 35-20M80 78v40" stroke="#aeaeaa" strokeDasharray="3 3" />
     <Path d="m45 38 35-20 35 20v40L80 98 45 78z" fill="#fff1ad" />
     <Path d="m45 38 35 20v40L45 78z" fill={c.act} />
     <Path d="m80 58 35-20v40L80 98z" fill="#e5b633" />

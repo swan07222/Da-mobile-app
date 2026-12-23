@@ -169,16 +169,21 @@ export default function Brief({ id }: { id: string }) {
         keyboardShouldPersistTaps="handled"
       >
         <View style={{ gap: 6 }}>
-          <Text style={[st.h1, titleType]}>{d.brief.title}</Text>
+          <Text accessibilityRole="header" style={[st.h1, titleType]}>
+            {d.brief.title}
+          </Text>
           <View style={shared.pills}>
             <Pill tone={d.open ? 'info' : 'closed'} text={d.open ? w('common.open2') : w('common.closed')} />
           </View>
           <Text style={shared.lead}>
             {w('common.client2')}
-            {d.brief.client || noClient()} · {w('page.brief.published')}
+            {d.brief.client || noClient()}
+            {d.team ? ` · ${w('page.brief.myTeam')}${d.team}` : ''}
+          </Text>
+          <Text style={shared.meta}>
+            {w('page.brief.published')}
             {fmtTimeFull(d.brief.publishedAt)}
             {d.brief.feedbackUntil ? ` · ${w('common.due')}${d.brief.feedbackUntil}` : ''}
-            {d.team ? ` · ${w('page.brief.myTeam')}${d.team}` : ''}
           </Text>
         </View>
         {!!msg && <Flash kind={msg.ok ? 'ok' : 'bad'} text={msg.text} />}

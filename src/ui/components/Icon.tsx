@@ -3,6 +3,11 @@
 import { type JsxAST, parse, SvgAst } from 'react-native-svg';
 
 const ICONS = {
+  smile: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><path d='M9 10v.5m6-.5v.5M8.5 14a4 4 0 0 0 7 0'/></svg>`,
+  quick: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M6 3.5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-7L6 21v-3.5a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3ZM13 7l-3 4h4l-3 3.5'/></svg>`,
+  retry: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 10a8 8 0 1 1 1 6M4 4v6h6'/></svg>`,
+  inbox: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M3 13l4-8h10l4 8v6H3zM3 13h6l1 2h4l1-2h6'/></svg>`,
+  arrow: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 12h16m-7-7 7 7-7 7'/></svg>`,
   bell: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20q2 2 4 0'/></svg>`,
   tasks: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><rect x='4' y='4.5' width='16' height='17' rx='3'/><rect x='8' y='2' width='8' height='5' rx='2' fill='white'/><path d='m8 14 3 3 5-6'/></svg>`,
   user: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='8' r='4'/><path d='M4 21a8 7 0 0 1 16 0'/></svg>`,

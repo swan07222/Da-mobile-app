@@ -5,7 +5,7 @@ import { api, post } from '../../../services/api';
 import { useBadgeSync } from '../../../services/badges';
 import { fmtAgo, fmtMinute } from '../../../services/format';
 import { w } from '../../../services/i18n';
-import { Button, Chips, Empty } from '../../components';
+import { Button, Chips, Empty, Icon } from '../../components';
 import { useFocusRefresh } from '../../hooks/useFocusRefresh';
 import { c, fs, type } from '../../theme';
 
@@ -187,23 +187,32 @@ export function Feed({ openPath, onUnread }: { openPath: (path: string) => void;
               accessibilityRole="button"
               style={({ pressed }) => [
                 st.nt,
-                !n.read && { backgroundColor: '#fffbed' },
+                !n.read && { backgroundColor: '#fffdf3' },
                 pressed && { backgroundColor: c.subtle },
               ]}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                {!n.read && <View style={st.dot} accessibilityLabel={w('ui.Bell.unread')} />}
-                <Text style={st.ntWhat} numberOfLines={2}>
-                  <Text style={!n.read ? type(700) : type(600)}>{n.what || n.text}</Text>
-                  {n.code ? ` · ${n.code}` : ''}
-                </Text>
+              <View style={[st.symbol, !n.read && { backgroundColor: c.act }]}>
+                <Icon
+                  name={n.kind === 'submitted' ? 'upload' : n.kind?.includes('review') ? 'tasks' : 'bell'}
+                  size={18}
+                  color={n.read ? c.muted : c.ink}
+                />
               </View>
-              {!!n.note && (
-                <Text style={st.ntNote} numberOfLines={2}>
-                  {n.note}
-                </Text>
-              )}
-              <Text style={st.time}>{fmtAgo(n.at) || fmtMinute(n.at)}</Text>
+              <View style={{ flex: 1, gap: 5 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  {!n.read && <View style={st.dot} accessibilityLabel={w('ui.Bell.unread')} />}
+                  <Text style={st.ntWhat} numberOfLines={2}>
+                    <Text style={!n.read ? type(700) : type(600)}>{n.what || n.text}</Text>
+                    {n.code ? ` · ${n.code}` : ''}
+                  </Text>
+                </View>
+                {!!n.note && (
+                  <Text style={st.ntNote} numberOfLines={2}>
+                    {n.note}
+                  </Text>
+                )}
+                <Text style={st.time}>{fmtAgo(n.at) || fmtMinute(n.at)}</Text>
+              </View>
             </Pressable>
           )}
           ListFooterComponent={
@@ -244,13 +253,22 @@ const st = StyleSheet.create({
   nt: {
     minHeight: 64,
     paddingVertical: 14,
-    paddingLeft: 28,
+    paddingLeft: 16,
+    flexDirection: 'row',
     paddingRight: 16,
-    gap: 6,
+    gap: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: c.line,
   },
-  dot: { position: 'absolute', left: -14, width: 7, height: 7, borderRadius: 4, backgroundColor: c.ink },
+  symbol: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: c.bg,
+  },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: c.ink, marginRight: 6 },
   ntWhat: { flex: 1, fontSize: fs.base, color: c.text, ...type(400) },
-  ntNote: { fontSize: fs.sm, color: c.text2, ...type(400) },
+  ntNote: { fontSize: fs.sm, lineHeight: 20, color: c.muted, ...type(400) },
 });

@@ -104,7 +104,10 @@ export function Briefs({ open }: { open: (id: string, title: string) => void }) 
                 </Text>
               </View>
             )}
-            <Text style={st.openLink}>{b.open ? w('page.briefs.openCommentUploadSample') : t.open} →</Text>
+            <View style={st.openRow}>
+              <Text style={st.openLink}>{b.open ? w('page.briefs.openCommentUploadSample') : t.open}</Text>
+              <Icon name="arrow" size={17} />
+            </View>
           </Pressable>
         );
       }}
@@ -114,7 +117,7 @@ export function Briefs({ open }: { open: (id: string, title: string) => void }) 
 
 function Tile({ n, text, hot }: { n: number; text: string; hot?: boolean }) {
   return (
-    <View style={[st.tile, hot && { borderColor: c.act, backgroundColor: '#fdf8de' }]}>
+    <View style={[st.tile, hot && { borderColor: c.act, backgroundColor: c.act }]}>
       <Text style={st.tileN}>{n}</Text>
       <Text style={st.tileText}>{text}</Text>
     </View>
@@ -125,8 +128,18 @@ const st = StyleSheet.create({
   tiles: { flexDirection: 'row', gap: 10 },
   tile: { flex: 1, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: radius, padding: 12 },
   tileN: { fontSize: fs.xl, color: c.text, ...type(800, true) },
-  tileText: { fontSize: fs.xs, color: c.muted, ...type(400) },
-  title: { fontSize: fs.md, color: c.text, lineHeight: 22, ...type(700) },
+  tileText: { fontSize: fs.sm, color: c.text2, ...type(600) },
+  title: { fontSize: 18, color: c.text, lineHeight: 24, ...type(700) },
   b: { color: c.text, ...type(700, true) },
-  openLink: { fontSize: fs.sm, color: c.ink, marginTop: 4, ...type(600) },
+  openRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    borderTopWidth: 1,
+    borderTopColor: c.line,
+    paddingTop: 12,
+    marginTop: 3,
+  },
+  openLink: { flexShrink: 1, fontSize: fs.sm, color: c.ink, ...type(600) },
 });

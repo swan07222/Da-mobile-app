@@ -5,6 +5,7 @@ import { errorText, post } from '../../../services/api';
 import { type Directory, type Person, peopleGroups } from '../../../services/chat/directory';
 import { t, w } from '../../../services/i18n';
 import { Avatar, Button, Checkbox, Empty, Flash, Input, KeyboardScreen, ModalHead } from '../../components';
+import { useMotion } from '../../components/Motion';
 import { c, fs, type } from '../../theme';
 import { direct, loadPeople } from './conversationData';
 
@@ -25,6 +26,7 @@ export function People({
   invite?: string;
   have?: string[];
 }) {
+  const motion = useMotion();
   const [data, setData] = useState<Directory | null>(null);
   const [grouping, setGrouping] = useState(Boolean(invite));
   const [picked, setPicked] = useState<string[]>([]);
@@ -93,7 +95,7 @@ export function People({
     setBusy('');
   };
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={close}>
+    <Modal visible={visible} animationType={motion ? 'slide' : 'none'} onRequestClose={close}>
       <SafeAreaView style={{ flex: 1, backgroundColor: c.surface }}>
         <KeyboardScreen>
           <ModalHead
@@ -106,7 +108,7 @@ export function People({
             }
             close={close}
           />
-          <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
+          <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 }}>
             {grouping && !invite && (
               <Input
                 placeholder={w('chat.dialogs.groupName')}
@@ -117,6 +119,7 @@ export function People({
               />
             )}
             <Input
+              icon="search"
               placeholder={w('chat.dialogs.searchTeamsOrNames')}
               value={q}
               onChangeText={setQ}

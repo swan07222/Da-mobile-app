@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Conv } from '../../../services/chat/directory';
 import { t, w } from '../../../services/i18n';
 import { Avatar, Checkbox } from '../../components';
+import { useMotion } from '../../components/Motion';
 import { c, fs, r, type } from '../../theme';
 import { isListed, loadConvs } from './conversationData';
 
@@ -19,6 +20,7 @@ export function ForwardPicker({
   onClose: () => void;
   onSend: (ids: string[]) => Promise<void>;
 }) {
+  const motion = useMotion();
   const [list, setList] = useState<Conv[] | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -46,7 +48,7 @@ export function ForwardPicker({
     <Modal
       visible={visible}
       transparent
-      animationType="slide"
+      animationType={motion ? 'slide' : 'none'}
       onRequestClose={onClose}
       statusBarTranslucent
       navigationBarTranslucent

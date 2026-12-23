@@ -121,7 +121,7 @@ export function Recorder({
         ]}
       >
         <View pointerEvents="none">
-          <Icon name={cancelling ? 'x' : 'mic'} size={22} color={cancelling ? c.onInk : c.ink} />
+          <Icon name={cancelling ? 'x' : 'mic'} size={22} color={state && !cancelling ? c.ink : c.onInk} />
         </View>
       </View>
     </>
@@ -136,7 +136,8 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: r,
     borderWidth: 1,
-    borderColor: c.lineStrong,
+    borderColor: c.ink,
+    backgroundColor: c.ink,
   },
   recBar: {
     position: 'absolute',

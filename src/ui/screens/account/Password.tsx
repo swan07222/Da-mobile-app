@@ -1,11 +1,11 @@
 import { useEffect, useEffectEvent, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Image, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { type Account, checkSession, errorText, me, page, request, sessionId } from '../../../services/api';
 import { encodeForm, FORM_TYPE } from '../../../services/form';
 import { t } from '../../../services/i18n';
 import { Button, Field, Flash, KeyboardScreen } from '../../components';
-import { c, type } from '../../theme';
+import { c, title } from '../../theme';
 
 type Settings = { forced: boolean; askName: boolean; error?: string };
 const path = '/account/password';
@@ -88,7 +88,13 @@ export default function Password({
             maxWidth: 488,
           }}
         >
-          <Text style={{ ...type(700), fontSize: 24, color: c.ink }}>{t.setPassword}</Text>
+          <Image
+            source={require('../../../../assets/logo-wordmark.png')}
+            resizeMode="contain"
+            style={{ width: 122, height: 36, marginBottom: 10 }}
+            accessibilityLabel={t.appName}
+          />
+          <Text style={{ ...title, fontSize: 30, color: c.ink }}>{t.setPassword}</Text>
           <Text style={{ color: c.text }}>{account.email}</Text>
           {!!error && <Flash kind="bad" text={error} />}
           {settings && (

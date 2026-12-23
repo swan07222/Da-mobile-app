@@ -7,7 +7,7 @@ import { Icon, type IconName } from './Icon';
 type InputProps = TextInputProps & { icon?: IconName };
 export function Field({ label, hint, ...props }: InputProps & { label: string; hint?: string }) {
   return (
-    <View style={{ marginBottom: 18 }}>
+    <View style={{ marginBottom: 16 }}>
       <Text style={s.label}>{label}</Text>
       <Input accessibilityLabel={label} {...props} />
       {!!hint && <Text style={s.hint}>{hint}</Text>}
@@ -20,6 +20,9 @@ export function Input({ icon, secureTextEntry, onFocus, onBlur, style, ...props 
   const [focused, setFocused] = useState(false);
   const field = (
     <TextInput
+      cursorColor={c.ink}
+      selectionColor={c.act}
+      selectionHandleColor={c.ink}
       {...props}
       accessibilityLabel={props.accessibilityLabel || props.placeholder}
       placeholderTextColor={props.placeholderTextColor || c.faint}
@@ -76,8 +79,8 @@ const s = StyleSheet.create({
     borderRadius: r,
     paddingLeft: 14,
   },
-  focus: { borderColor: c.ink, backgroundColor: '#fffdf5' },
-  inner: { flex: 1, minWidth: 0, backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 10, minHeight: 50 },
+  focus: { borderColor: c.ink, backgroundColor: '#fffdf1' },
+  inner: { flex: 1, minWidth: 0, backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 10, minHeight: 48 },
   eye: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   area: { minHeight: 96, paddingTop: 10, paddingBottom: 10, textAlignVertical: 'top' },
   hint: { fontSize: fs.xs, color: c.muted, marginTop: 4, ...type(400) },

@@ -1,6 +1,7 @@
 import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Reaction } from '../../../services/chat/messages';
 import { t, w } from '../../../services/i18n';
+import { useMotion } from '../../components/Motion';
 import { c, fs, type } from '../../theme';
 
 /** The server's reactions (GET /chat/api/reactions answers the same list) */
@@ -47,11 +48,12 @@ export function ReactBar({
   onPick: (emoji: string) => void;
   onClose: () => void;
 }) {
+  const motion = useMotion();
   return (
     <Modal
       visible={visible}
       transparent
-      animationType="fade"
+      animationType={motion ? 'fade' : 'none'}
       onRequestClose={onClose}
       statusBarTranslucent
       navigationBarTranslucent

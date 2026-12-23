@@ -32,7 +32,7 @@ export function TitleLine({ r, now }: { r: RowData; now: number }) {
     );
   } else if (r.state === 'fix') chip = <Pill tone="bad" text={w('common.needsFix')} />;
   else if (r.state === 'review')
-    chip = <Pill tone="info" text={r.sub?.team ? w('common.teamReview') : w('common.inReview')} />;
+    chip = <Pill tone="act" text={r.sub?.team ? w('common.teamReview') : w('common.inReview')} />;
   else
     chip = (
       <Pill tone="pass" text={r.final || r.state === 'final' ? w('common.clientApproved') : w('common.approved2')} />
@@ -191,10 +191,8 @@ export function NextStep({ r, now }: { r: RowData; now: number }) {
   if (!body) return null;
   return (
     <View style={[st.next, r.state === 'review' && { borderLeftColor: c.lineStrong }]}>
-      <Text style={st.nextText}>
-        <Text style={st.nextLbl}>{w('workbench.Row.next')} </Text>
-        {body}
-      </Text>
+      <Text style={st.nextLbl}>{w('workbench.Row.next')}</Text>
+      <Text style={st.nextText}>{body}</Text>
     </View>
   );
 }
@@ -220,14 +218,14 @@ export const rowAccent = (r: RowData) =>
   r.state === 'fix' ? c.red : r.state === 'todo' ? (r.phase === 'taken' ? c.work : c.lineStrong) : c.ink;
 
 const st = StyleSheet.create({
-  name: { fontSize: fs.md, color: c.text, lineHeight: 21, ...type(700) },
-  code: { color: c.muted, ...type(600, true) },
+  name: { fontSize: 17, color: c.text, lineHeight: 23, ...type(700) },
+  code: { fontSize: 14, color: c.muted, ...type(600, true) },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   due: { fontSize: fs.xs, color: c.muted, ...type(400) },
   meta: { fontSize: 13, color: c.muted, lineHeight: 19, ...type(400) },
   small: { fontSize: fs.xs, color: c.muted, lineHeight: 17, ...type(400) },
   deadline: { flex: 1, fontSize: fs.sm, color: c.text2, lineHeight: 19, ...type(400) },
-  next: { borderLeftWidth: 3, borderLeftColor: c.act, paddingLeft: 10, paddingVertical: 2 },
+  next: { gap: 3, borderLeftWidth: 3, borderLeftColor: c.act, paddingLeft: 10, paddingVertical: 2 },
   nextText: { fontSize: fs.sm, color: c.text, lineHeight: 20, ...type(400) },
   nextLbl: { fontSize: fs.xs, color: c.muted, ...type(700) },
 });

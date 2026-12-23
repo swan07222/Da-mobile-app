@@ -45,7 +45,7 @@ export const TaskRow = memo(function TaskRow({
         <Text style={st.openLabel}>
           {r.state === 'todo' && r.claim === 'mine' && !r.trialOf ? t.uploadShot : t.openShot}
         </Text>
-        <Icon name="chevron" color={c.muted} size={16} />
+        <Icon name="arrow" color={c.ink} size={17} />
       </View>
 
       {!!r.refused && (
@@ -66,7 +66,7 @@ const st = StyleSheet.create({
     backgroundColor: c.surface,
     borderWidth: 1,
     borderColor: c.line,
-    borderLeftWidth: 3,
+    borderLeftWidth: 4,
     borderRadius: radius,
   },
   openShot: {
@@ -75,7 +75,7 @@ const st = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
     borderTopColor: c.line,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
     paddingTop: 10,
   },
   openLabel: { color: c.ink, fontSize: fs.sm, flexShrink: 1, ...type(600) },

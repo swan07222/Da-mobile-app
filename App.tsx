@@ -17,6 +17,8 @@ import { usePlaces } from './src/ui/app/usePlaces';
 import { useRequiredUpdate } from './src/ui/app/useRequiredUpdate';
 import { useSession } from './src/ui/app/useSession';
 import { Empty, MenuHost } from './src/ui/components';
+import { Launch } from './src/ui/components/Feedback';
+import { MotionProvider } from './src/ui/components/Motion';
 import Recovery from './src/ui/components/Recovery';
 import Password from './src/ui/screens/account/Password';
 import SignIn from './src/ui/screens/account/SignIn';
@@ -44,9 +46,9 @@ export default function App() {
   }, [askUpdate, recall, restore, failed]);
 
   let body: React.ReactNode;
-  if (!fontsLoaded && !fontError) body = null;
+  if (!fontsLoaded && !fontError) body = <Launch />;
   else if (required) body = <RequiredUpdate rel={required.latest} retry={askUpdate} />;
-  else if (state === 'loading') body = <Empty busy />;
+  else if (state === 'loading') body = <Launch />;
   else if (state === 'signOutFailed') body = <Empty title={t.signOutIncomplete} action={t.retry} onAction={signOut} />;
   else if (state === 'retry') body = <Empty title={t.network} action={t.retry} onAction={restore} />;
   else if (state === 'out' || !account) body = <SignIn onSignedIn={signedIn} />;
@@ -57,8 +59,10 @@ export default function App() {
   return (
     <SafeAreaProvider style={{ backgroundColor: c.bg }}>
       <StatusBar style="dark" />
-      <Recovery key={required ? 'required' : state}>{body}</Recovery>
-      {!required && state === 'in' && <MenuHost />}
+      <MotionProvider>
+        <Recovery key={required ? 'required' : state}>{body}</Recovery>
+        {!required && state === 'in' && <MenuHost />}
+      </MotionProvider>
       {!required && state === 'in' && !reachable && (
         <View style={{ paddingVertical: 8, paddingHorizontal: 12, backgroundColor: c.warnSoft }}>
           <Text style={{ color: c.warn, textAlign: 'center' }}>

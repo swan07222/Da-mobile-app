@@ -24,6 +24,7 @@ import type { Places } from '../../../services/places';
 import { automaticUpdates, type Check, checkUpdate, releaseLabel, setAutomaticUpdates } from '../../../services/update';
 import { Avatar, Button, confirm, Flash, Icon } from '../../components';
 import { c, fs, r as radius, type } from '../../theme';
+import { CubeDrawing } from './CubeDrawing';
 import { PendingTransfers } from './PendingTransfers';
 import { Reporting } from './Reporting';
 import { downloadUpdate, notesOf, offerUpdate } from './updates';
@@ -67,6 +68,7 @@ export default function Me({
     }
   };
   const [check, setCheck] = useState<Check | null>(null);
+  const [result, setResult] = useState<'current' | 'failed' | null>(null);
   const [checking, setChecking] = useState(false);
   const [auto, setAuto] = useState<boolean | null>(null);
   useEffect(() => {
@@ -83,6 +85,7 @@ export default function Me({
     async (say: boolean) => {
       if (Platform.OS !== 'android') return;
       setChecking(true);
+      setResult(null);
       try {
         const u = await checkUpdate(say ? 'manual' : 'automatic');
         if (u.update === 'required') {
@@ -92,10 +95,10 @@ export default function Me({
         setCheck(u);
         if (say) {
           if (u.update === 'offer' && u.latest) offerUpdate(u.latest);
-          else Alert.alert(t.upToDate);
+          else setResult('current');
         }
       } catch {
-        if (say) Alert.alert(t.network);
+        if (say) setResult('failed');
       } finally {
         setChecking(false);
       }
@@ -147,11 +150,14 @@ export default function Me({
           <Text style={st.mail}>{me?.email || account.email}</Text>
           {!!roles && <Text style={st.roles}>{roles}</Text>}
         </View>
+        {!stacked && (
+          <View pointerEvents="none" accessible={false} style={{ width: 78, height: 62 }}>
+            <CubeDrawing />
+          </View>
+        )}
       </View>
 
       <PendingTransfers />
-      <Text style={st.caption}>{t.reporting}</Text>
-      <Reporting />
       {!!rel && (
         <View style={[st.card, { borderLeftWidth: 3, borderLeftColor: c.act, gap: 6 }]}>
           <Text style={st.updateTitle}>
@@ -169,6 +175,39 @@ export default function Me({
       )}
       {check?.update === 'required' && !rel && <Flash kind="warn" text={t.updateRequired} />}
 
+      <View style={st.card}>
+        <View style={[st.update, stacked && { alignItems: 'stretch', flexDirection: 'column' }]}>
+          <View style={{ flexShrink: 1, gap: 4 }}>
+            <Text style={st.updateTitle}>{t.appName}</Text>
+            <Text style={st.version}>
+              {t.version} {installedVersion}
+            </Text>
+          </View>
+          {Platform.OS === 'android' && (
+            <Button
+              small
+              kind="ink"
+              busy={checking}
+              title={t.checkUpdate}
+              onPress={() => look(true)}
+              icon="retry"
+              style={{ flexShrink: 1 }}
+            />
+          )}
+        </View>
+        {result && (
+          <View style={st.outcome}>
+            {result === 'current' && <Icon name="check" size={17} color={c.online} />}
+            <Text
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              style={[st.resultText, result === 'failed' && { color: c.bad }]}
+            >
+              {result === 'current' ? t.upToDate : t.network}
+            </Text>
+          </View>
+        )}
+      </View>
       <Text style={st.caption}>{t.preferences}</Text>
       <View style={st.group}>
         {row(
@@ -178,7 +217,13 @@ export default function Me({
             changingPush ? (
               <ActivityIndicator accessibilityLabel={t.pushLabel} />
             ) : (
-              <Switch accessibilityLabel={t.pushLabel} value={push} onValueChange={changePush} />
+              <Switch
+                trackColor={{ false: c.line, true: c.act }}
+                thumbColor={c.ink}
+                accessibilityLabel={t.pushLabel}
+                value={push}
+                onValueChange={changePush}
+              />
             )
           ) : (
             <Text style={[st.value, stacked && st.full]}>{t.pushUnavailable}</Text>
@@ -192,6 +237,8 @@ export default function Me({
               <Text style={st.hint}>{auto ? t.autoEnabled : t.autoHint}</Text>
             </View>
             <Switch
+              trackColor={{ false: c.line, true: c.act }}
+              thumbColor={c.ink}
               value={auto}
               accessibilityLabel={t.autoUpdates}
               onValueChange={value => {
@@ -202,16 +249,7 @@ export default function Me({
             />
           </View>
         )}
-        {Platform.OS === 'android'
-          ? row(
-              t.checkUpdate,
-              checking ? undefined : () => look(true),
-              <View style={st.version}>
-                <Text style={[st.value, { maxWidth: '100%' }]}>{checking ? '…' : installedVersion}</Text>
-                <Icon name="chevron" color={c.muted} size={16} />
-              </View>,
-            )
-          : row(t.version, undefined, <Text style={[st.value, stacked && st.full]}>{installedVersion}</Text>)}
+
         {row(
           t.server,
           undefined,
@@ -221,6 +259,8 @@ export default function Me({
           true,
         )}
       </View>
+      <Text style={st.caption}>{t.reporting}</Text>
+      <Reporting />
       <Button
         kind="danger"
         title={w('ui.Shell.signOut')}
@@ -231,12 +271,22 @@ export default function Me({
 }
 
 const st = StyleSheet.create({
-  caption: { fontSize: fs.sm, color: c.muted, ...type(600), marginLeft: 4, marginTop: 6, marginBottom: -4 },
+  caption: { fontSize: fs.base, color: c.ink, ...type(700), marginLeft: 4, marginTop: 6, marginBottom: -4 },
   card: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius, padding: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  name: { fontSize: fs.lg - 2, color: c.text, ...type(700) },
+  name: { fontSize: fs.lg, color: c.text, ...type(700) },
   mail: { fontSize: fs.sm, color: c.muted, ...type(400, true) },
-  roles: { fontSize: fs.xs, color: c.text2, ...type(600) },
+  roles: {
+    alignSelf: 'flex-start',
+    backgroundColor: c.bg,
+    borderRadius: 4,
+    marginTop: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    fontSize: fs.xs,
+    color: c.text2,
+    ...type(600),
+  },
   group: { overflow: 'hidden', backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius },
   row: {
     flexDirection: 'row',
@@ -253,7 +303,18 @@ const st = StyleSheet.create({
   value: { fontSize: fs.sm, color: c.muted, maxWidth: '55%', ...type(400, true) },
   chev: { fontSize: 22, color: c.muted },
   full: { maxWidth: '100%' },
-  version: { flexDirection: 'row', gap: 5, alignItems: 'center', flexShrink: 1 },
+  outcome: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderColor: c.line,
+  },
+  resultText: { flexShrink: 1, color: c.text, fontSize: fs.sm, ...type(500) },
+  update: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  version: { fontSize: 13, color: c.muted, ...type(500) },
   updateTitle: { fontSize: fs.md, color: c.text, ...type(700) },
   updateNotes: { fontSize: fs.base, color: c.text, lineHeight: 20, ...type(400) },
   hint: { fontSize: fs.xs, color: c.muted, lineHeight: 18, ...type(400) },

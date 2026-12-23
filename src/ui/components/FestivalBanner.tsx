@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { AppState, Image, type ImageSourcePropType, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { lang } from '../../services/i18n';
-import { type Festival, festivals, watchFestival } from '../festivals';
+import { type Festival, festivalAt, festivals, watchFestival } from '../festivals';
 
 // Metro discovers only literal image paths. Keep all artwork available offline.
 const paintings: Record<Festival, ImageSourcePropType> = {
@@ -28,9 +28,9 @@ const paintings: Record<Festival, ImageSourcePropType> = {
   winter: require('../../../assets/festivals/winter.png'),
 };
 
-export function FestivalBanner({ compact = false }: { compact?: boolean }) {
+export function FestivalBanner({ compact = false, children }: { compact?: boolean; children?: ReactNode }) {
   const { height } = useWindowDimensions();
-  const [id, setId] = useState<Festival>();
+  const [id, setId] = useState<Festival | undefined>(() => festivalAt(Date.now()));
   useEffect(() => {
     const clock = watchFestival(setId);
     const subscription = AppState.addEventListener('change', state => {
@@ -41,7 +41,7 @@ export function FestivalBanner({ compact = false }: { compact?: boolean }) {
       clock.stop();
     };
   }, []);
-  if (!id || (compact && height < 500)) return null;
+  if (!id || (compact && height < 500)) return children ?? null;
   const [zh, en, verse, backgroundColor] = festivals[id];
   const chinese = lang === 'zh';
   return (

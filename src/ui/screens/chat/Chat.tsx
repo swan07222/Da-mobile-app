@@ -25,6 +25,7 @@ import { lang, t, w } from '../../../services/i18n';
 import { Button, confirm, Empty, Icon, KeyboardScreen, type MenuItem, menu } from '../../components';
 import { useAlive } from '../../hooks/useAlive';
 import { c, fs, type } from '../../theme';
+import type { Gif } from './ChatPicker';
 import { ChatRow, type RowHandlers } from './ChatRow';
 import { Composer } from './Composer';
 import { ForwardPicker } from './ForwardPicker';
@@ -46,6 +47,7 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
   const { msgs, more, state, gone, peerRead, readBy, group, focused, visible, merge, loadOlder } = conversation;
   const path = `/chat/api/c/${id}`;
   const { box, saved, pending, discard } = useOutbox(id, merge);
+  const [gif, setGif] = useState<Gif | null>(null);
   const [text, setText] = useState(saved.draft);
   const [editing, setEditing] = useState<{ seq: number; saved: string } | null>(null);
   const [replies, setReplies] = useState<string[]>([]);
@@ -129,15 +131,28 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
 
   async function submit() {
     const v = text.trim();
-    if (!v) return;
+    if (!v && (!gif || editing)) return;
     if (editing) {
       if (!(await change(() => post(`${path}/messages/${editing.seq}/edit`, { text: v })))) return;
       setText(editing.saved);
       setEditing(null);
       return;
     }
+    let upload: Pending['upload'];
+    if (gif) {
+      try {
+        const name = gif.id + '.gif';
+        const file = localFile(['chat-gifs'], name);
+        file.writeSync(gif.gif, { encoding: 'base64' });
+        upload = { uri: file.uri, name, type: 'image/gif', size: file.size };
+      } catch {
+        Alert.alert(t.error);
+        return;
+      }
+    }
     setText('');
-    answer({ text: v });
+    setGif(null);
+    answer({ text: v, upload });
     box.saveDraft('');
   }
   function sendVoice(uri: string, ms: number) {
@@ -372,6 +387,8 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
       <Composer
         text={text}
         setText={setText}
+        gif={editing ? null : gif}
+        setGif={setGif}
         replying={editing ? null : replying}
         cancelReply={() => setReplying(null)}
         editing={!!editing}

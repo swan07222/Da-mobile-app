@@ -1,13 +1,14 @@
 // The message box (website areas/chat/Composer.tsx): what is being answered or edited, quick replies, attach, and hold to
 // record a voice message when the box is empty.
-import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Reply } from '../../../services/chat/messages';
-import { t, w } from '../../../services/i18n';
+import { lang, t, w } from '../../../services/i18n';
 import { Icon } from '../../components';
 import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 import { c, fs, r, type } from '../../theme';
+import { ChatPicker, type Gif, GifPreview, pickerLabel } from './ChatPicker';
 import { QuickReplies } from './QuickReplies';
 import { replyIcon, replyLine } from './Quote';
 import { Recorder } from './Recorder';
@@ -18,6 +19,8 @@ const WARN = 3600;
 export function Composer({
   text,
   setText,
+  gif,
+  setGif,
   replying,
   cancelReply,
   editing,
@@ -29,6 +32,8 @@ export function Composer({
   sendVoice,
 }: {
   text: string;
+  gif: Gif | null;
+  setGif: (value: Gif | null) => void;
   setText: (text: string) => void;
   replying: Reply | null;
   cancelReply: () => void;
@@ -40,6 +45,22 @@ export function Composer({
   submit: () => void;
   sendVoice: (uri: string, ms: number) => void;
 }) {
+  const [picking, setPicking] = useState(false);
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const caret = useRef<{ start: number; end: number } | null>(null);
+  const allowGif = !editing && !gif;
+  function insert(icon: string) {
+    const { start, end } = caret.current ?? { start: text.length, end: text.length };
+    const value = text.slice(0, start) + icon + text.slice(end);
+    if (value.length > MAX) {
+      Alert.alert(lang === 'zh' ? '消息不能超过 4000 个字符' : 'Messages can contain up to 4,000 characters');
+      return;
+    }
+    const pos = Math.min(start, text.length) + icon.length;
+    setText(value);
+    caret.current = { start: pos, end: pos };
+    requestAnimationFrame(() => input.current?.setSelection(pos, pos));
+  }
   const [showReplies, setShowReplies] = useState(false);
   const [recording, setRecording] = useState(false);
   const insets = useSafeAreaInsets();
@@ -58,6 +79,23 @@ export function Composer({
   const left = MAX - text.length;
   return (
     <>
+      {picking && <ChatPicker insert={insert} attach={allowGif ? setGif : undefined} close={() => setPicking(false)} />}
+      {gif && (
+        <View style={st.replyBar}>
+          <View style={{ width: 54 }}>
+            <GifPreview item={gif} />
+          </View>
+          <Text style={[st.replyText, { flex: 1 }]}>{gif[lang]} · GIF</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={lang === 'zh' ? '移除动图' : 'Remove GIF'}
+            style={st.icon}
+            onPress={() => setGif(null)}
+          >
+            <Icon name="x" size={18} color={c.muted} />
+          </Pressable>
+        </View>
+      )}
       {replying && !editing && (
         <View style={st.replyBar}>
           <View style={{ flex: 1 }}>
@@ -113,7 +151,7 @@ export function Composer({
             accessibilityElementsHidden={recording}
             importantForAccessibility={recording ? 'no-hide-descendants' : 'auto'}
           >
-            {!editing && (
+            {allowGif && (
               <Pressable
                 accessibilityRole="button"
                 onPress={attach}
@@ -130,10 +168,29 @@ export function Composer({
                 style={[st.icon, showReplies && { backgroundColor: c.hover }]}
                 accessibilityLabel={w('chat.Composer.quickReplies')}
               >
-                <Icon name="chat" size={22} color={c.text2} />
+                <Icon name="quick" size={22} color={c.text2} />
               </Pressable>
             )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={pickerLabel(allowGif)}
+              onPress={() => {
+                Keyboard.dismiss();
+                setShowReplies(false);
+                setPicking(true);
+              }}
+              style={st.icon}
+            >
+              <Icon name="smile" size={22} color={c.text2} />
+            </Pressable>
             <TextInput
+              ref={input}
+              onSelectionChange={e => {
+                caret.current = e.nativeEvent.selection;
+              }}
+              cursorColor={c.ink}
+              selectionColor={c.act}
+              selectionHandleColor={c.ink}
               accessibilityLabel={w('chat.Composer.writeAMessage')}
               style={st.input}
               value={text}
@@ -146,7 +203,7 @@ export function Composer({
               maxLength={MAX}
             />
           </View>
-          {recording || (!editing && !text.trim()) ? (
+          {recording || (!editing && !gif && !text.trim()) ? (
             <Recorder focused={focused} onDone={sendVoice} onRecording={setRecording} />
           ) : (
             <Pressable
@@ -156,9 +213,9 @@ export function Composer({
               style={({ pressed }) => [
                 st.send,
                 pressed && { backgroundColor: c.actHover },
-                !text.trim() && { opacity: 0.45 },
+                !gif && !text.trim() && { opacity: 0.45 },
               ]}
-              disabled={!text.trim()}
+              disabled={!gif && !text.trim()}
             >
               <Icon name={editing ? 'check' : 'send'} size={22} color={c.actInk} />
             </Pressable>
@@ -221,7 +278,7 @@ const st = StyleSheet.create({
     paddingTop: 9,
     paddingBottom: 9,
     borderWidth: 1,
-    borderColor: c.lineStrong,
+    borderColor: c.line,
     borderRadius: r,
     fontSize: fs.md,
     color: c.text,
