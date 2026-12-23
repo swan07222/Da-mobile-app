@@ -4,8 +4,9 @@
     "slug": "model3d-mobile",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
+      "icon": { "light": "./assets/icon.png", "dark": "./assets/icon-dark.png" },
       "supportsTablet": true,
       "requireFullScreen": true,
       "bundleIdentifier": "cn.model3d.mobile",
@@ -48,8 +49,12 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#ffffff",
-          "image": "./assets/logo.png",
-          "imageWidth": 88,
+          "image": "./assets/brand-light.png",
+          "imageWidth": 132,
+          "dark": {
+            "image": "./assets/brand-dark.png",
+            "backgroundColor": "#121314"
+          },
           "resizeMode": "contain"
         }
       ],
@@ -77,6 +82,7 @@
       "expo-font",
       "./plugins/trust-isrg-root",
       "./plugins/light-only",
+      "./plugins/brand-night",
       "./plugins/release-signing",
       "./plugins/android-packaging",
       "./plugins/transfer-service"

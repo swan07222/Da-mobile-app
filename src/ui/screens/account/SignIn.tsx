@@ -2,7 +2,6 @@
 import type React from 'react';
 import { useRef, useState } from 'react';
 import {
-  Image,
   Keyboard,
   KeyboardAvoidingView,
   Pressable,
@@ -28,6 +27,7 @@ import {
 } from '../../../services/api';
 import { builtInSite, cleanSite, currentSite, saveSite } from '../../../services/config';
 import { lang, t, w } from '../../../services/i18n';
+import { CompanyLogo } from '../../components/CompanyLogo';
 import { Button, Field, Flash, JoinSteps } from '../../components';
 import { FestivalBanner } from '../../components/FestivalBanner';
 import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
@@ -359,12 +359,7 @@ export default function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => voi
         >
           <View style={st.form}>
             <View style={st.brand}>
-              <Image
-                source={require('../../../../assets/logo-wordmark.png')}
-                style={st.logo}
-                resizeMode="contain"
-                accessibilityLabel={w('ui.Shell.siteName')}
-              />
+              <CompanyLogo style={st.logo} accessibilityLabel={w('ui.Shell.siteName')} />
               <View style={st.product}>
                 <Text style={st.productName}>{t.appName}</Text>
                 <Text style={st.version}>v{appVersion}</Text>

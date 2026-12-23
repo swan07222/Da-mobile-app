@@ -1,9 +1,10 @@
 import { useEffect, useEffectEvent, useState } from 'react';
-import { Image, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { type Account, checkSession, errorText, me, page, request, sessionId } from '../../../services/api';
 import { encodeForm, FORM_TYPE } from '../../../services/form';
 import { t } from '../../../services/i18n';
+import { CompanyLogo } from '../../components/CompanyLogo';
 import { Button, Field, Flash, KeyboardScreen } from '../../components';
 import { c, title } from '../../theme';
 
@@ -88,12 +89,7 @@ export default function Password({
             maxWidth: 488,
           }}
         >
-          <Image
-            source={require('../../../../assets/logo-wordmark.png')}
-            resizeMode="contain"
-            style={{ width: 122, height: 36, marginBottom: 10 }}
-            accessibilityLabel={t.appName}
-          />
+          <CompanyLogo style={{ width: 122, height: 36, marginBottom: 10 }} accessibilityLabel={t.appName} />
           <Text style={{ ...title, fontSize: 30, color: c.ink }}>{t.setPassword}</Text>
           <Text style={{ color: c.text }}>{account.email}</Text>
           {!!error && <Flash kind="bad" text={error} />}

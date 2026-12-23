@@ -66,8 +66,9 @@ What is done for each of them (in the code, so later builds keep it):
   uploads. Unsent chat messages, their files and drafts stay in the account's private
   documents until sent, discarded or an explicit sign-out (`src/services/chat/outbox.ts`). They are not separately encrypted.
   The chat list marks them, and a person taps to send a failed message again.
-- Dark mode: the app is light only; `plugins/light-only.js` stops Huawei / Xiaomi / OPPO / vivo "dark mode for all apps"
-  from inverting its colours, and `expo-system-ui` keeps the system light.
+- The company logo, launcher and splash follow the device appearance. Content uses the light palette.
+  `plugins/light-only.js` prevents automatic color inversion. Rebuild the logo assets with `node scripts/brand.cjs`
+  after changing the artwork, then regenerate the native projects with Expo prebuild.
 - The Back key on Android goes back to Chats from another tab before it leaves the app.
 - A server error (5xx) or no network no longer signs people out; "mute notifications" is kept across starts.
 - iPhone: the Info.plist says why photos are read, that the app uses only standard encryption (no export papers), and

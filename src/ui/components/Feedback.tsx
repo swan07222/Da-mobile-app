@@ -1,14 +1,17 @@
 // What a screen says about its own state: loading, nothing here, a result line, how far along
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, Image, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { t } from '../../services/i18n';
 import { c, fs, r, type } from '../theme';
+import { StatusBar } from 'expo-status-bar';
+import { CompanyLogo } from './CompanyLogo';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { useMotion } from './Motion';
 
 /** Match the native splash logo and background while fonts and the saved session load. */
 export function Launch() {
+  const dark = useColorScheme() === 'dark';
   const enabled = useMotion();
   const position = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -26,16 +29,16 @@ export function Launch() {
     return () => run.stop();
   }, [position, enabled]);
   return (
-    <View style={s.launch} accessibilityRole="progressbar" accessibilityLabel={t.loading}>
-      <Image
-        source={require('../../../assets/logo.png')}
-        style={{ width: 88, height: 88 }}
-        fadeDuration={0}
-        resizeMode="contain"
-      />
+    <View
+      style={[s.launch, dark && { backgroundColor: '#121314' }]}
+      accessibilityRole="progressbar"
+      accessibilityLabel={t.loading}
+    >
+      <StatusBar style={dark ? 'light' : 'dark'} />
+      <CompanyLogo mark style={{ width: 88, height: 88 }} />
       <View style={s.signature}>
-        <Text style={s.product}>{t.appName}</Text>
-        <View style={s.track}>
+        <Text style={[s.product, dark && { color: '#ececea' }]}>{t.appName}</Text>
+        <View style={[s.track, dark && { backgroundColor: '#3a3b3f' }]}>
           <Animated.View
             style={{
               width: 40,
@@ -74,10 +77,9 @@ function Loader({ size = 56 }: { size?: number }) {
   const inset = Math.round(size * 0.23);
   return (
     <View style={{ width: size, height: size }} accessibilityRole="progressbar" accessibilityLabel={t.loading}>
-      <Image
-        source={require('../../../assets/logo.png')}
+      <CompanyLogo
+        mark
         style={{ position: 'absolute', left: inset, top: inset, width: size - inset * 2, height: size - inset * 2 }}
-        resizeMode="contain"
       />
       <Animated.View
         style={{

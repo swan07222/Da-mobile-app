@@ -1,10 +1,11 @@
 // A joined account waits for an admin (account.status 'pending'): this screen asks the platform again now and then
 // (/api/v1/auth/me) and goes on by itself once the account is active
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { type Account, me } from '../../../services/api';
 import { t, w } from '../../../services/i18n';
+import { CompanyLogo } from '../../components/CompanyLogo';
 import { Avatar, Button, Flash, JoinSteps } from '../../components';
 import { useAlive } from '../../hooks/useAlive';
 import { c, fs, r as radius, title as titleType, type } from '../../theme';
@@ -55,12 +56,7 @@ export default function Waiting({
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView contentContainerStyle={st.wrap}>
-        <Image
-          source={require('../../../../assets/logo-wordmark.png')}
-          style={st.logo}
-          resizeMode="contain"
-          accessibilityLabel={t.appName}
-        />
+        <CompanyLogo style={st.logo} accessibilityLabel={t.appName} />
         <View style={st.card}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
             <Avatar name={account.name} size={44} />

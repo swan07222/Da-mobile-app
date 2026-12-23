@@ -1,7 +1,7 @@
 import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useState } from 'react';
-import { BackHandler, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Account } from '../../../services/api';
 import { useAppBadge, useBadgeSync } from '../../../services/badges';
@@ -10,6 +10,7 @@ import * as live from '../../../services/live';
 import { go, type HomeTab, type Stack, safePath, screenFor } from '../../../services/notify';
 import type { Places, WorkPlace } from '../../../services/places';
 import type { Check } from '../../../services/update';
+import { CompanyLogo } from '../../components/CompanyLogo';
 import { Badge, confirm, Icon, type IconName, openOnSite } from '../../components';
 import { FestivalBanner } from '../../components/FestivalBanner';
 import { Enter } from '../../components/Motion';
@@ -51,14 +52,7 @@ function TopBar({ heading }: { heading: string }) {
       <Text style={st.heading} accessibilityRole="header" numberOfLines={2}>
         {heading}
       </Text>
-      {online && (
-        <Image
-          source={require('../../../../assets/logo-wordmark.png')}
-          style={st.brand}
-          resizeMode="contain"
-          accessibilityLabel={w('ui.Shell.siteName')}
-        />
-      )}
+      {online && <CompanyLogo style={st.brand} accessibilityLabel={w('ui.Shell.siteName')} />}
       {!online && <Text style={st.reconnect}>{t.reconnecting}</Text>}
     </View>
   );
