@@ -87,7 +87,7 @@ npm test
 npm run android
 ```
 
-The npm overrides pin patched versions of `minimatch` for Expo fingerprinting and `css-what` for SVG selectors. Review them when upgrading `@expo/fingerprint` or `css-select`. Remove each override when the parent accepts a patched release, then verify a clean install, audit, tests and both exports.
+The npm overrides pin patched versions of `minimatch` for Expo fingerprinting, `css-select` for SVG styles, and `plist` for the iOS project files Expo writes. Review them when upgrading `@expo/fingerprint`, `react-native-svg` or `simple-plist`. Remove each override when the parent accepts a patched release, then verify a clean install, audit, tests and both exports.
 
 Use `npm start` to restart Metro for an installed development build. Run `npm run ios` on macOS. For a production bundle check, run `npx expo export --platform all --max-workers 2 --output-dir .expo/export-check`. Keep the output separate from signed APKs in `dist/`.
 

@@ -25,3 +25,14 @@ test('SVG CSS selectors still match classes, attributes and child relationships'
   assert.equal(matches('svg > path:not(.stroke)'), false);
   assert.equal(matches('path[fill="blue"]'), false);
 });
+
+test('iOS project tooling still reads and writes property lists', () => {
+  const from = (parent, name) => createRequire(parent.resolve(name));
+  const sharing = createRequire(require.resolve('expo-sharing/package.json'));
+  const plist = from(from(sharing, '@expo/config-plugins'), 'xcode')('simple-plist');
+  const info = { CFBundleName: 'Model3D & 延边', UIRequiresFullScreen: true, Modes: ['audio', 'fetch'], Build: 15 };
+  const xml = plist.stringify(info);
+  assert.match(xml, /<key>CFBundleName<\/key>\s*<string>Model3D &amp; 延边<\/string>/);
+  assert.deepEqual({ ...plist.parse(xml) }, info);
+  assert.deepEqual({ ...plist.parse(plist.bplistCreator(info)) }, info);
+});
