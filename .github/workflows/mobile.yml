@@ -28,6 +28,12 @@ jobs:
         run: |
           grep 'android.permission.RECORD_AUDIO' android/app/src/main/AndroidManifest.xml | grep -v 'tools:node="remove"'
       - run: cmp assets/certs/isrg-root-x1.pem android/app/src/main/res/raw/isrg_root_x1.pem
+      - name: Check Android network policy
+        run: |
+          config=android/app/src/main/res/xml/network_security_config.xml
+          grep -F 'cleartextTrafficPermitted="false"' "$config"
+          if grep -F 'cleartextTrafficPermitted="true"' "$config"; then exit 1; fi
+          grep -F '127.0.0.1' android/app/src/debug/res/xml/network_security_config.xml
       - name: Check Android updates, transfer service and release keep rules
         run: |
           grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' android/app/src/main/AndroidManifest.xml | grep -v 'tools:node="remove"'

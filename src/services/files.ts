@@ -34,6 +34,34 @@ export function localFile(folder: string[], name: string, keep = false): File {
 
 const bare = (uri: string) => uri.replace(/\/+$/, '');
 
+// Expo produces disposable copies in these cache directories. Never delete a picker
+// original, a staged task in Documents, or another cache entry such as the updater APK.
+const uploadFolders = ['Audio', 'ExpoAudio', 'DocumentPicker', 'ImagePicker'];
+export function discardUpload(uri?: string) {
+  if (!uri?.startsWith('file://')) return;
+  try {
+    const file = new File(uri);
+    const parent = bare(file.parentDirectory.uri);
+    if (uploadFolders.some(name => parent === bare(new Directory(Paths.cache, name).uri)) && file.exists) file.delete();
+  } catch {
+    // Retry orphan cleanup on sign-out and the next cold start.
+  }
+}
+
+// Pending chat retries and sample selections live only in the mounted UI.
+export function clearUploadCache() {
+  for (const name of uploadFolders) {
+    try {
+      const dir = new Directory(Paths.cache, name);
+      if (dir.exists) {
+        for (const item of dir.list()) if (item instanceof File) discardUpload(item.uri);
+      }
+    } catch {
+      // One unavailable directory must not prevent cleanup of the others.
+    }
+  }
+}
+
 /**
  * Deletes every kept file under folder except the directory holding keep (its current copy and a download into it running
  * now). With keep null, everything under folder goes. Older versions of a task's ZIP are never shown again once replaced.

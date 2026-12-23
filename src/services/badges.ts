@@ -43,3 +43,30 @@ export function useBadgeSync(event: 'chat' | 'notice', enabled: boolean, update:
     };
   }, [event, enabled, update]);
 }
+
+// The number on the app's icon: unread chats plus unread notices. JPush keeps the same count on its server, so the
+// next push's "+1" starts from it (iOS, Huawei/Honor/vivo); other launchers count the notifications themselves.
+let shownOnIcon = -1;
+export function setAppBadge(count: number) {
+  const n = Math.max(0, Math.min(99, Math.floor(Number(count) || 0)));
+  if (n === shownOnIcon) return;
+  try {
+    const { pushAvailable } = require('./device') as typeof import('./device');
+    if (!pushAvailable) return;
+    const sdk: typeof import('jpush-react-native').default = require('jpush-react-native').default;
+    sdk.setBadge({ badge: n, appBadge: n });
+    shownOnIcon = n;
+  } catch {
+    // An icon count that cannot be set must never break the screen.
+  }
+}
+
+export function useAppBadge(count: number) {
+  useEffect(() => {
+    setAppBadge(count);
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') setAppBadge(count);
+    });
+    return () => sub.remove();
+  }, [count]);
+}

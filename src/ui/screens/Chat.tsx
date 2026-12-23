@@ -25,7 +25,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, ApiError, errorText, post } from '../../services/api';
-import { appendFile, download, localFile, share } from '../../services/files';
+import { appendFile, discardUpload, download, localFile, share } from '../../services/files';
 import { dayKey, dayLabel } from '../../services/format';
 import { lang, t, w } from '../../services/i18n';
 import * as live from '../../services/live';
@@ -263,7 +263,21 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
     });
   }, [group, navigation]);
 
+  // An in-flight upload can finish after navigation. Only failed uploads need a retry copy.
+  const retries = useRef(new Set<string>());
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    const files = retries.current;
+    return () => {
+      mounted.current = false;
+      files.forEach(discardUpload);
+      files.clear();
+    };
+  }, []);
+
   async function send(p: Pending) {
+    if (p.upload) retries.current.delete(p.upload.uri);
     setPending(old => [...old.filter(x => x.cid !== p.cid), { ...p, failed: false }]);
     try {
       let body: FormData | string;
@@ -280,9 +294,12 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
         body,
         timeoutMs: p.upload ? 600000 : 20000,
       });
+      discardUpload(p.upload?.uri);
       setPending(old => old.filter(x => x.cid !== p.cid));
       merge([d.message]);
     } catch (e) {
+      if (!mounted.current) return discardUpload(p.upload?.uri);
+      if (p.upload) retries.current.add(p.upload.uri);
       if (e instanceof ApiError && e.status === 413) Alert.alert(w('chat.store.fileTooLargeMax50'));
       else if (e instanceof ApiError && e.status === 429) Alert.alert(w('chat.store.youAreSendingTooFast'));
       setPending(old => old.map(x => (x.cid === p.cid ? { ...x, failed: true } : x)));
@@ -316,7 +333,7 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
     setReplying(null);
   }
   function sendVoice(uri: string, ms: number) {
-    if (!visible.current || AppState.currentState !== 'active') return;
+    if (!visible.current || AppState.currentState !== 'active') return discardUpload(uri);
     send(
       draft({
         upload: { uri, name: `voice-${Date.now()}.m4a`, type: 'audio/mp4', size: 0 },
@@ -373,8 +390,9 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
       const a = res.canceled ? null : res.assets[0];
       if (a) pick = { uri: a.uri, name: a.name, type: a.mimeType || 'application/octet-stream', size: a.size || 0 };
     }
-    if (!pick || !visible.current) return;
+    if (!pick || !visible.current) return discardUpload(pick?.uri);
     if (pick.size > 50 * 1024 * 1024) {
+      discardUpload(pick.uri);
       Alert.alert(w('chat.store.fileIsTooLarge', { name: pick.name }));
       return;
     }
@@ -503,7 +521,13 @@ export default function Chat({ id, me, navigation }: { id: string; me: string; n
         {
           text: w('chat.Messages.discard'),
           destructive: true,
-          onPress: () => setPending(old => old.filter(x => x.cid !== p.cid)),
+          onPress: () => {
+            if (p.upload) {
+              retries.current.delete(p.upload.uri);
+              discardUpload(p.upload.uri);
+            }
+            setPending(old => old.filter(x => x.cid !== p.cid));
+          },
         },
       ],
       t.cancel,

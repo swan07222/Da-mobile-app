@@ -10,14 +10,13 @@ import {
   useAudioPlayerStatus,
   useAudioRecorder,
 } from 'expo-audio';
-import { File } from 'expo-file-system';
 import { type HoldState, microphonePermission, voiceHold } from '../services/chat/voiceHold';
 import { useMemo, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, FlatList, Modal, Pressable, StyleSheet, Text, View, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../services/api';
 import { currentSite } from '../services/config';
-import { download, localFile } from '../services/files';
+import { discardUpload, download, localFile } from '../services/files';
 import { fmtClock } from '../services/format';
 import { t, w } from '../services/i18n';
 import { showHint } from '../services/platform/notifications';
@@ -251,13 +250,7 @@ export function Recorder({
                 ? w('chat.Composer.voiceTooShort')
                 : t.error,
           ),
-        discard: uri => {
-          try {
-            new File(uri).delete();
-          } catch {
-            /* Temporary recording already removed. */
-          }
-        },
+        discard: discardUpload,
       }),
     [rec, onRecording],
   );

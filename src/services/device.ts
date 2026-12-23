@@ -1,4 +1,5 @@
 import { allowNotifications } from './platform/notifications';
+import { setAppBadge } from './badges';
 // One install per device. Only the signed-in account can enable push for this session.
 import * as Crypto from 'expo-crypto';
 import * as Device from 'expo-device';
@@ -13,6 +14,18 @@ import { lang } from './i18n';
 
 const KEY = 'm3d.install';
 export const pushAvailable = Constants.expoConfig?.extra?.pushEnabled === true;
+// Clear only JPush alerts, leaving Android installer and transfer notices alone.
+export function clearPushNotifications() {
+  setAppBadge(0);
+  if (!pushAvailable || Platform.OS !== 'android') return;
+  try {
+    const sdk: typeof JPush = require('jpush-react-native').default;
+    sdk.clearAllNotifications();
+  } catch {
+    // Failure to clear the notification tray must never prevent sign-out.
+  }
+}
+
 export function pushEnabled() {
   try {
     return pushAvailable && preference('push') === '1';
@@ -150,6 +163,7 @@ export function watchDevice() {
     if (!enabled) {
       savePreference('push', '0');
       remove?.();
+      clearPushNotifications();
       return register(session, '');
     }
     if (enabling) return;

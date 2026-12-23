@@ -8,7 +8,7 @@ const service = require('./service.cjs');
 // expo-file-system's File and Directory over a real temporary folder
 function fakeFs(root) {
   const uriOf = p => `file://${p.split(path.sep).join('/')}`;
-  const pathOf = parts => path.join(...parts.map(x => (typeof x === 'string' ? x : x.path)));
+  const pathOf = parts => path.join(...parts.map(x => (typeof x === 'string' ? x.replace(/^file:\/\//, '') : x.path)));
   class Directory {
     constructor(...parts) {
       this.path = pathOf(parts);
@@ -74,12 +74,47 @@ function setup(t) {
   };
   return {
     files,
+    expoFs,
     put,
     setAccount: v => {
       account = v;
     },
   };
 }
+
+test('upload cleanup removes only Expo cache copies, preserving originals, staged ZIPs and updates', t => {
+  const {
+    files,
+    expoFs: { File, Directory, Paths },
+    put,
+  } = setup(t);
+  function make(parent, folder, name) {
+    const dir = new Directory(parent, folder);
+    dir.create();
+    const file = new File(dir, name);
+    file.write('fixture');
+    return file;
+  }
+  const retained = [
+    put(['transfers'], 'pending.zip', true),
+    make(Paths.document, 'DocumentPicker', 'original.zip'),
+    make(Paths.cache, 'AudioOther', 'other.m4a'),
+    make(Paths.cache, 'Audio/nested', 'other.m4a'),
+    make(Paths.cache, '', 'pending-update.apk'),
+  ];
+  const copies = ['Audio', 'ExpoAudio', 'ImagePicker', 'DocumentPicker'].map(folder =>
+    make(Paths.cache, folder, 'upload'),
+  );
+  files.discardUpload(copies[0].uri);
+  assert.equal(copies[0].exists, false);
+  assert.ok(copies.slice(1).every(file => file.exists));
+  files.discardUpload('content://picker/original');
+  for (const file of retained) files.discardUpload(file.uri);
+  files.clearUploadCache();
+  files.clearUploadCache();
+  assert.ok(copies.every(file => !file.exists));
+  assert.ok(retained.every(file => file.exists));
+});
 
 test('a task keeps only the directory of its current ZIP, including a download running into it', t => {
   const { files, put } = setup(t);

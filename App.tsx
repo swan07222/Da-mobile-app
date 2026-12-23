@@ -24,7 +24,8 @@ import {
 import { currentSite, loadSite } from './src/services/config';
 import { stopTransfers } from './src/services/background';
 import { forgetAccount } from './src/services/transfers';
-import { watchDevice } from './src/services/device';
+import { clearUploadCache } from './src/services/files';
+import { clearPushNotifications, watchDevice } from './src/services/device';
 import { t } from './src/services/i18n';
 import { connected, observeConnection } from './src/services/online';
 import * as live from './src/services/live';
@@ -55,7 +56,7 @@ const S = createNativeStackNavigator<Stack>();
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts(FONTS);
-  const [state, setState] = useState<'loading' | 'out' | 'in' | 'retry'>('loading');
+  const [state, setState] = useState<'loading' | 'out' | 'in' | 'retry' | 'signOutFailed'>('loading');
   const [account, setAccount] = useState<Account | null>(null);
   const [places, setPlaces] = useState<Places | null>(null);
   const [briefs, setBriefs] = useState(false);
@@ -106,6 +107,8 @@ export default function App() {
     stopTransfers();
     live.stop();
     clearWaitingNotification();
+    clearPushNotifications();
+    clearUploadCache();
     setAccount(null);
     setPlaces(null);
     setBriefs(false);
@@ -124,10 +127,11 @@ export default function App() {
     try {
       await apiSignOut();
     } catch {
-      Alert.alert(t.error);
-    } finally {
       reset();
+      setState('signOutFailed');
+      return;
     }
+    reset();
   };
 
   const restoring = useRef(false);
@@ -148,6 +152,7 @@ export default function App() {
   }, [reset, signedIn]);
 
   useEffect(() => {
+    clearUploadCache();
     const off = observeConnection(setReachable);
     setSignedOutHandler(reset);
     setPasswordHandler(() => setAccount(a => (a && !a.mustSetPassword ? { ...a, mustSetPassword: true } : a)));
@@ -243,6 +248,12 @@ export default function App() {
     body = (
       <View style={{ flex: 1, backgroundColor: c.bg }}>
         <Empty busy />
+      </View>
+    );
+  else if (state === 'signOutFailed')
+    body = (
+      <View style={{ flex: 1, backgroundColor: c.bg }}>
+        <Empty title={t.signOutIncomplete} action={t.retry} onAction={signOut} />
       </View>
     );
   else if (state === 'retry')

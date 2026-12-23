@@ -5,12 +5,13 @@ const service = require('./service.cjs');
 const response = (body, status = 200, url = '') => ({ status, ok: status < 400, url, json: async () => body });
 const tokens = id => ({ accessToken: 'access-' + id, refreshToken: 'refresh-' + id, account: { id } });
 const site = { currentSite: () => 'https://example.test' };
-function client(fetch, storage = {}, config = site, multipartFetch) {
+function client(fetch, storage = {}, config = site, multipartFetch, markers) {
   const store = new Map([['m3d.refresh', 'old']]);
   const api = service(
     'api',
     {
       'whatwg-fetch': { fetch: multipartFetch },
+      ...(markers && { 'expo-sqlite/kv-store': markers }),
       './online': service('online', { '@tanstack/react-query': require('@tanstack/react-query') }),
       'expo-secure-store': {
         getItemAsync: k => store.get(k),
@@ -102,6 +103,58 @@ test('voice upload uses native multipart with the same recording after a token r
     assert.equal(xhr.headers['content-type'], undefined);
     assert.equal(xhr.withCredentials, false);
   }
+});
+
+test('offline logout survives failed token deletion and a restart until a new login completes', async () => {
+  const values = new Map();
+  const markers = {
+    getItemSync: key => values.get(key) ?? null,
+    setItemSync: (key, value) => values.set(key, value),
+    removeItemSync: key => values.delete(key),
+  };
+  const secure = new Map();
+  let broken = false;
+  let refreshes = 0;
+  const phone = () =>
+    client(
+      async (url, init) => {
+        if (url.endsWith('/logout')) throw Error('offline');
+        if (url.endsWith('/login')) return response(tokens(JSON.parse(init.body).email));
+        if (url.endsWith('/refresh')) refreshes++;
+        const id = secure.get('m3d.refresh') === 'refresh-first' ? 'first' : 'second';
+        return response(tokens(id));
+      },
+      {
+        getItemAsync: async key => secure.get(key),
+        setItemAsync: async (key, value) => secure.set(key, value),
+        deleteItemAsync: async key => {
+          if (broken) throw Error('storage failure');
+          secure.delete(key);
+        },
+      },
+      site,
+      undefined,
+      markers,
+    ).api;
+  const first = phone();
+  await first.signIn('first', 'test');
+  broken = true;
+  await assert.rejects(first.signOut(), /storage failure/);
+  await first.serverLogout();
+  assert.equal(secure.get('m3d.refresh'), 'refresh-first');
+  assert.equal(await first.resume(), null);
+  const restarted = phone();
+  assert.equal(await restarted.resume(), null);
+  await assert.rejects(restarted.signIn('second', 'test'), /storage failure/);
+  assert.equal(await phone().resume(), null);
+  assert.equal(refreshes, 0);
+  broken = false;
+  assert.equal(await phone().resume(), null);
+  assert.equal(secure.size, 0);
+  assert.equal(refreshes, 0);
+  await restarted.signIn('second', 'test');
+  assert.equal(values.size, 0);
+  assert.equal((await phone().resume()).id, 'second');
 });
 
 test('logout wins when refresh finishes late', async () => {
@@ -1127,6 +1180,9 @@ test('push waits for consent and the registration ID, ignores delivery events an
     request: async () => permission,
   };
   const sdk = {
+    clearAllNotifications() {
+      calls.push('clear');
+    },
     addNotificationListener(cb) {
       notify = cb;
     },
@@ -1175,6 +1231,7 @@ test('push waits for consent and the registration ID, ignores delivery events an
       },
       './i18n': { lang: 'en' },
       './notify': { openNotification: args => opened.push(args) },
+      './badges': { setAppBadge: n => calls.push('badge ' + n) },
       'expo-crypto': {},
       'expo-device': {},
       'expo-secure-store': { getItemAsync: async () => '0123456789abcdef' },
@@ -1238,7 +1295,9 @@ test('push waits for consent and the registration ID, ignores delivery events an
   assert.equal(removed.length, 2);
   assert.equal(registrations.length, 3);
   assert.equal(registrations[2].pushId, '');
-  assert.deepEqual(calls.slice(-2), [false, 'stop']);
+  assert.deepEqual(calls.slice(-4), [false, 'stop', 'badge 0', 'clear']);
+  device.clearPushNotifications();
+  assert.deepEqual(calls.slice(-2), ['badge 0', 'clear'], 'signing out empties the icon count');
 
   const logout = device.watchDevice();
   configured = false;

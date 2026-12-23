@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Alert, BackHandler, Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Account } from '../../services/api';
-import { useBadgeSync } from '../../services/badges';
+import { useAppBadge, useBadgeSync } from '../../services/badges';
 import { currentSite } from '../../services/config';
 import { t, w } from '../../services/i18n';
 import { Icon, type IconName } from '../icons';
@@ -110,6 +110,7 @@ export default function Home({ navigation, route, account, places, briefs, signO
   const shown = selected.key;
   useBadgeSync('chat', focused && shown !== 'chats', setChat);
   useBadgeSync('notice', focused && shown !== 'notices', setBell);
+  useAppBadge(chat + bell);
   const insets = useSafeAreaInsets();
   // Android's Back on another tab goes to Chats first (as the phone's own chat apps), on Chats it leaves the app
   useEffect(() => {

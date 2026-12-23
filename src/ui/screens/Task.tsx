@@ -5,12 +5,12 @@
 // then open or share (src/files.ts). Everything goes through the workbench's own addresses with the app's sign-in.
 import { useHeaderHeight } from '@react-navigation/elements';
 import * as DocumentPicker from 'expo-document-picker';
-import { File, Paths } from 'expo-file-system';
+import type { File } from 'expo-file-system';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, errorText, postForm, request, sessionId, checkSession } from '../../services/api';
-import { matches, type ExpectedFile, download, localFile, pruneKept, share } from '../../services/files';
+import { discardUpload, matches, type ExpectedFile, download, localFile, pruneKept, share } from '../../services/files';
 import { beginTransfer, waitForForeground } from '../../services/background';
 import { reportFailure } from '../../services/diagnostics';
 import { fmtBytes, fmtTime } from '../../services/format';
@@ -48,6 +48,7 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
   const [dl, setDl] = useState<{ name: string; pct: number } | null>(null);
   const [local, setLocal] = useState<File | null>(null);
   const [pick, setPick] = useState<{ uri: string; name: string; size: number; modified: number } | null>(null);
+  useEffect(() => () => discardUpload(pick?.uri), [pick?.uri]);
   const [saved, setSaved] = useState<Transfer | null>(null);
   const downloading = useRef<AbortController | null>(null);
   const taskRef = { org, id, tab, title: row?.code || row?.name || id };
@@ -263,7 +264,7 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
       type: ['application/zip', 'application/x-zip-compressed', 'application/octet-stream', '*/*'],
       copyToCacheDirectory: true,
     }).catch(() => null);
-    if (!alive.current) return;
+    if (!alive.current) return discardUpload(res?.assets?.[0]?.uri);
     if (!res) {
       setUpMsg({ kind: 'bad', text: t.storageError });
       return;
@@ -271,6 +272,7 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
     const a = res.canceled ? null : res.assets[0];
     if (!a) return;
     if (!/\.zip$/i.test(a.name)) {
+      discardUpload(a.uri);
       setUpMsg({ kind: 'bad', text: w('workbench.QuickUpload.notAZipFile', { name: a.name }) });
       return;
     }
@@ -297,13 +299,6 @@ export default function Task({ org, id, tab: firstTab }: { org: string; id: stri
       const copy = restore(entry);
       if (!copy) throw new Error('Missing copy');
       staged = true;
-      if (pick.uri.startsWith(Paths.cache.uri)) {
-        try {
-          new File(pick.uri).delete();
-        } catch {
-          /* original picker cache */
-        }
-      }
       if (!alive.current) return;
       setSaved(entry);
       setPick(copy);

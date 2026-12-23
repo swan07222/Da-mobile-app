@@ -6,6 +6,14 @@ const compiled = new Map();
 
 // Run the real TS services without a native runtime. Each test supplies its own dependencies.
 function service(name, dependencies, globals = {}) {
+  if (name === 'api' && !dependencies['expo-sqlite/kv-store']) {
+    const markers = new Map();
+    dependencies['expo-sqlite/kv-store'] = {
+      getItemSync: key => markers.get(key) ?? null,
+      setItemSync: (key, value) => markers.set(key, value),
+      removeItemSync: key => markers.delete(key),
+    };
+  }
   // Share only transpiled text. Every simulated phone has separate module state.
   let js = compiled.get(name);
   if (!js) {

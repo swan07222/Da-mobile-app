@@ -4,6 +4,7 @@
 import * as Application from 'expo-application';
 import * as Device from 'expo-device';
 import * as SecureStore from 'expo-secure-store';
+import storage from 'expo-sqlite/kv-store';
 import { Platform } from 'react-native';
 import { currentSite } from './config';
 import { changed, clearQueries, connected, onlineRead, setConnected } from './online';
@@ -11,6 +12,9 @@ import { lang } from './i18n';
 
 const REFRESH_KEY = 'm3d.refresh';
 const REFRESH_SITE_KEY = 'm3d.refreshSite';
+// This contains no credentials. It must survive a failed SecureStore deletion.
+const SIGNED_OUT = 'm3d.signedOut';
+let restoreBlocked = false;
 const ACCOUNT_KEY = 'm3d.account'; // legacy profile removed on sign-out
 // No native version (a test or an unusual host): never claim a real release, so update checks offer the latest.
 export const appVersion = Application.nativeApplicationVersion || '0.0.0';
@@ -170,6 +174,11 @@ async function keep(t: Tokens, id: number, login = false) {
     }
     await SecureStore.setItemAsync(REFRESH_SITE_KEY, site);
     if (t.refreshToken) await SecureStore.setItemAsync(REFRESH_KEY, t.refreshToken);
+    if (login) {
+      checkSession(id);
+      storage.removeItemSync(SIGNED_OUT);
+      restoreBlocked = false;
+    }
   });
   checkSession(id);
   owner = t.account.id;
@@ -184,6 +193,14 @@ export function refresh(): Promise<boolean> {
   refreshing ||= (async () => {
     await writes;
     checkSession(id);
+    if (restoreBlocked || storage.getItemSync(SIGNED_OUT) !== null) {
+      // Retry interrupted cleanup, but never send the leftover token to the server.
+      await persist(async () => {
+        checkSession(id);
+        await clearCredentials();
+      }).catch(() => {});
+      return false;
+    }
     const [token, site] = await Promise.all([
       SecureStore.getItemAsync(REFRESH_KEY),
       SecureStore.getItemAsync(REFRESH_SITE_KEY),
@@ -418,12 +435,31 @@ function invalidate() {
   accessUntil = 0;
 }
 
-function forget() {
+async function clearCredentials() {
+  await SecureStore.deleteItemAsync(REFRESH_KEY);
+  await SecureStore.deleteItemAsync(REFRESH_SITE_KEY);
+  await SecureStore.deleteItemAsync(ACCOUNT_KEY);
+}
+
+function forget(revoke?: (token: string | null) => void) {
   invalidate();
+  restoreBlocked = true;
+  try {
+    storage.setItemSync(SIGNED_OUT, '1');
+  } catch {
+    // Still try deleting the credential if the independent marker store is unavailable.
+  }
   return persist(async () => {
-    await SecureStore.deleteItemAsync(REFRESH_KEY);
-    await SecureStore.deleteItemAsync(REFRESH_SITE_KEY);
-    await SecureStore.deleteItemAsync(ACCOUNT_KEY);
+    if (revoke) {
+      let token: string | null = null;
+      try {
+        token = await SecureStore.getItemAsync(REFRESH_KEY);
+      } catch {
+        // A live bearer still allows revocation without the saved token.
+      }
+      revoke(token);
+    }
+    await clearCredentials();
   });
 }
 
@@ -455,17 +491,16 @@ async function logoutBearer(bearer: string, until: number, token: string | null,
 }
 
 export async function signOut() {
-  // Capture the outgoing credentials before invalidating all in-flight work and deleting the stored token.
+  // Block restoration before waiting for any pending credential writes.
   const site = currentSite();
   const [bearer, until] = [access, accessUntil];
-  const token = await writes.then(() => SecureStore.getItemAsync(REFRESH_KEY)).catch(() => null);
-  // The server call runs on its own: the phone is signed out locally whether or not it is answered.
-  lastLogout = logoutBearer(bearer, until, token, site)
-    .then(async b => {
-      if (b) await raw('/api/v1/auth/logout', { method: 'POST', timeoutMs: 8000 }, site, b);
-    })
-    .catch(() => {});
-  await forget();
+  await forget(token => {
+    lastLogout = logoutBearer(bearer, until, token, site)
+      .then(async b => {
+        if (b) await raw('/api/v1/auth/logout', { method: 'POST', timeoutMs: 8000 }, site, b);
+      })
+      .catch(() => {});
+  });
 }
 let lastLogout: Promise<void> = Promise.resolve();
 /** The server side of the last sign-out (tests wait for it) */

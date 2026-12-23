@@ -11,7 +11,7 @@ import { FlatList, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Tex
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { authHeaders, errorText, page, postForm } from '../../services/api';
 import { currentSite } from '../../services/config';
-import { appendFile, download, localFile, share } from '../../services/files';
+import { appendFile, discardUpload, download, localFile, share } from '../../services/files';
 import { fmtBytes, fmtTimeFull } from '../../services/format';
 import { t, w } from '../../services/i18n';
 import * as live from '../../services/live';
@@ -223,6 +223,13 @@ export default function Brief({ id }: { id: string }) {
   const [text, setText] = useState('');
   const [sampleNote, setSampleNote] = useState('');
   const [pick, setPick] = useState<{ uri: string; name: string; size: number; mime: string } | null>(null);
+  const uploading = useRef('');
+  useEffect(
+    () => () => {
+      if (pick?.uri !== uploading.current) discardUpload(pick?.uri);
+    },
+    [pick?.uri],
+  );
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [getting, setGetting] = useState<{ key: string; p: number } | null>(null);
@@ -280,7 +287,7 @@ export default function Brief({ id }: { id: string }) {
     // every file is offered and the kind checked after: phones (Huawei, Xiaomi…) often give a ZIP another type, and the
     // picker then greys it out
     const r = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true }).catch(() => null);
-    if (!alive.current) return;
+    if (!alive.current) return discardUpload(r?.assets?.[0]?.uri);
     if (!r) {
       setMsg({ ok: false, text: t.storageError });
       return;
@@ -289,6 +296,7 @@ export default function Brief({ id }: { id: string }) {
     if (!a) return;
     const video = /^video\//.test(a.mimeType || '') || /\.(mp4|mov|m4v|avi|mkv|webm)$/i.test(a.name);
     if (!video && !/\.zip$/i.test(a.name)) {
+      discardUpload(a.uri);
       setMsg({ ok: false, text: w('page.brief.videoOrZipUpTo', { maxUploadMB: d?.maxUploadMB ?? '' }) });
       return;
     }
@@ -302,7 +310,13 @@ export default function Brief({ id }: { id: string }) {
       const f = new FormData();
       f.append('note', sampleNote.trim());
       appendFile(f, 'sample', { uri: pick.uri, name: pick.name, type: pick.mime });
-      await postForm(`${base}/sample`, f, 30 * 60e3);
+      uploading.current = pick.uri;
+      try {
+        await postForm(`${base}/sample`, f, 30 * 60e3);
+      } finally {
+        uploading.current = '';
+        if (!alive.current) discardUpload(pick.uri);
+      }
       setSampleNote('');
       setPick(null);
       return w('page.brief.sampleUploaded');
@@ -486,7 +500,11 @@ export default function Brief({ id }: { id: string }) {
           {d.open && (
             <View style={{ gap: 8, marginTop: 6 }}>
               <Text style={st.label}>{w('page.brief.uploadATeamSample')}</Text>
-              <Pressable onPress={choose} style={({ pressed }) => [st.pick, pressed && { backgroundColor: c.hover }]}>
+              <Pressable
+                onPress={choose}
+                disabled={!!busy}
+                style={({ pressed }) => [st.pick, pressed && { backgroundColor: c.hover }]}
+              >
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                   <Icon name="upload" size={15} color={c.text} />
                   <Text style={st.pickBtn}>{w('ui.FilePick.chooseFile')}</Text>
