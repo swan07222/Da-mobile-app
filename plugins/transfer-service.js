@@ -6,6 +6,7 @@ const {
 } = require('expo/config-plugins');
 const path = require('node:path');
 const fs = require('node:fs');
+const keepClasses = require('./keep-rules');
 module.exports = function withTransfers(config) {
   const pkg = config.android.package;
   config = withAndroidManifest(config, mod => {
@@ -69,18 +70,14 @@ module.exports = function withTransfers(config) {
       const updates = fs.readFileSync(path.join(__dirname, 'UpdateWorker.kt'), 'utf8');
       fs.writeFileSync(path.join(dir, 'UpdateWorker.kt'), updates.replace('__UPDATE_ORIGIN__', origin));
       // WorkManager creates the generated Room database and the worker by reflection.
-      const rules = path.join(mod.modRequest.platformProjectRoot, 'app/proguard-rules.pro');
-      const keep = [
+      keepClasses(mod.modRequest.platformProjectRoot, [
         'androidx.work.impl.WorkDatabase',
         'androidx.work.impl.WorkDatabase_Impl',
         pkg + '.RecoveryWorker',
         pkg + '.TransferModule',
         pkg + '.UpdateJob',
         pkg + '.UpdateModule',
-      ].map(name => '-keep class ' + name + ' { *; }');
-      const existing = fs.readFileSync(rules, 'utf8');
-      const missing = keep.filter(line => !existing.includes(line));
-      if (missing.length) fs.appendFileSync(rules, '\n' + missing.join('\n') + '\n');
+      ]);
       return mod;
     },
   ]);

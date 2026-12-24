@@ -66,7 +66,7 @@ function update(id: string, change: (saved: Saved) => Saved) {
 }
 
 /** item: a message being sent or not sent, as it is now; message: the server's answer that replaces it; neither: a draft changed */
-export type OutboxEvent = { id: string; cid?: string; item?: Pending; message?: Msg };
+type OutboxEvent = { id: string; cid?: string; item?: Pending; message?: Msg };
 const watchers = new Set<(e: OutboxEvent) => void>();
 export function watchOutbox(f: (e: OutboxEvent) => void) {
   watchers.add(f);
@@ -78,6 +78,28 @@ const emit = (e: OutboxEvent) => {
   for (const f of watchers) f(e);
 };
 const sending = new Set<string>();
+// One per chat used since the app started. Aborted when the person is no longer in it: its sends stop, and an outbox a screen
+// still holds neither reads nor writes. Opened again (added back), the chat gets a new one.
+const chats = new Map<string, AbortController>();
+
+/** No longer in this chat: its running sends stop, and its draft and unsent messages go. An unknown id changes nothing */
+export function forgetChat(id: string) {
+  chats.get(id)?.abort();
+  chats.delete(id);
+  try {
+    const all = readAll();
+    const saved = Object.hasOwn(all, id) && all[id];
+    if (!saved) return;
+    update(id, () => ({ draft: '', items: [] }));
+    for (const x of saved.items) {
+      const copy = x.upload && kept(x.cid);
+      if (copy?.exists) copy.delete();
+    }
+  } catch {
+    /* storage unavailable: the site refuses these messages anyway */
+  }
+  emit({ id });
+}
 
 /** For the chat list: each chat's draft, and the last message that was not sent in words (its text or file name; '' for a voice message) */
 export function unsentChats(): Map<string, { draft: string; failed?: string }> {
@@ -96,10 +118,17 @@ export function unsentChats(): Map<string, { draft: string; failed?: string }> {
 /** One chat's unsent messages and draft, for the account signed in now: after a sign-out it neither reads nor writes */
 export function outbox(id: string) {
   const session = sessionId();
+  const running = chats.get(id) ?? new AbortController();
+  chats.set(id, running);
+  const { signal } = running;
+  const check = () => {
+    checkSession(session);
+    if (signal.aborted) throw new Error('no longer in this chat');
+  };
   /** Storage trouble must not stop a message from being sent: it is then kept only while the chat is open */
   const attempt = <T>(job: () => T, otherwise: T): T => {
     try {
-      checkSession(session);
+      check();
       return job();
     } catch {
       return otherwise;
@@ -109,13 +138,13 @@ export function outbox(id: string) {
   async function keep(p: Pending): Promise<Pending> {
     let copy: File | undefined;
     try {
-      checkSession(session);
+      check();
       let upload = p.upload;
       if (upload) {
         copy = kept(p.cid);
         if (upload.uri !== copy.uri) {
           await new File(upload.uri).copy(copy, { overwrite: true });
-          checkSession(session);
+          check();
         }
         upload = { ...upload, uri: copy.uri };
       }
@@ -124,7 +153,12 @@ export function outbox(id: string) {
       if (p.upload && p.upload.uri !== copy?.uri) discardUpload(p.upload.uri);
       return item;
     } catch {
-      if (copy && copy.uri !== p.upload?.uri) attempt(() => copy?.exists && copy.delete(), false);
+      try {
+        checkSession(session);
+        if (copy?.exists && copy.uri !== p.upload?.uri) copy.delete();
+      } catch {
+        /* goes with the account's other files */
+      }
       return p;
     }
   }
@@ -168,7 +202,7 @@ export function outbox(id: string) {
 
     /** Sends it, or sends it again. Watchers hear every step, also when the chat was left or opened again meanwhile. */
     async send(p: Pending) {
-      if (sending.has(p.cid)) return;
+      if (sending.has(p.cid) || signal.aborted) return;
       sending.add(p.cid);
       let item: Pending = { ...p, failed: false };
       emit({ id, cid: p.cid, item });
@@ -186,10 +220,11 @@ export function outbox(id: string) {
           body = f;
         } else
           body = JSON.stringify({ text: item.text, cid: item.cid, ...(item.reply ? { replyTo: item.reply.seq } : {}) });
-        checkSession(session);
+        check();
         const { message } = await api<{ message: Msg }>(`/chat/api/c/${id}/messages`, {
           method: 'POST',
           body,
+          signal,
           timeoutMs: item.upload ? 600000 : 20000,
         });
         // Not the platform's answer (a proxy's page): kept as not sent, as sending it again is safe
@@ -199,6 +234,11 @@ export function outbox(id: string) {
         emit({ id, cid: p.cid, message });
       } catch (e) {
         sending.delete(p.cid);
+        if (signal.aborted) {
+          discardUpload(item.upload?.uri);
+          emit({ id, cid: p.cid });
+          return;
+        }
         emit({ id, cid: p.cid, item: { ...item, failed: true } });
         throw e;
       }

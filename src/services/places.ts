@@ -13,7 +13,8 @@ type Shared = {
     photo: string;
     email: string;
     active: boolean;
-    roles: string;
+    /** The names of the roles: a list, or one text from an older site */
+    roles: string[] | string;
     staff: boolean;
     tasker: boolean;
     admin: boolean;
@@ -29,7 +30,7 @@ export type Places = {
   work: WorkPlace[];
   briefs: NavItem | null;
   announcements: NavItem | null;
-  me: Shared['me'];
+  me: (Omit<NonNullable<Shared['me']>, 'roles'> & { roles: string }) | null;
   chatUnread: number;
 };
 
@@ -52,7 +53,8 @@ function placesOf(shared: Shared): Places {
       if (it.key === 'notices' && it.href === '/notices') announcements = it;
     }
   }
-  return { work, briefs, announcements, me: shared.me, chatUnread: Number(shared.chatUnread) || 0 };
+  const me = shared.me && { ...shared.me, roles: [shared.me.roles ?? []].flat().join(' · ') };
+  return { work, briefs, announcements, me, chatUnread: Number(shared.chatUnread) || 0 };
 }
 
 /** The menu as the site would show it now (any signed-in page carries it; the chat page is open to everyone signed in) */

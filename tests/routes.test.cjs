@@ -32,6 +32,12 @@ test('notification paths preserve encoded IDs, work tab and deferred navigation'
   r.ready();
   assert.deepEqual(r.opened, [['Task', { id: 'a b', org: 'studio', tab: 'fix', title: 'Tasks' }]]);
   assert.equal(r.screenFor('/briefs/abc%20def').params.id, 'abc def');
+  // what review notices and chat cards link to: the shot itself, its work group still to be asked for
+  assert.deepEqual(r.screenFor('/work/shot/p-1-S%201'), {
+    name: 'Task',
+    params: { org: '', id: 'p-1-S 1', tab: 'todo', title: 'Tasks' },
+  });
+  assert.equal(r.screenFor('/work/shot/..'), null);
 });
 
 test('bad encodings, path separators and dot segments cannot create native routes', () => {

@@ -1,7 +1,7 @@
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { t } from '../../services/i18n';
 import type { Account } from '../../services/api';
+import { t } from '../../services/i18n';
 import { navigation as navRef, type Stack, screensReady } from '../../services/notify';
 import type { Places } from '../../services/places';
 import type { Check } from '../../services/update';
@@ -9,6 +9,7 @@ import { useMotion } from '../components/Motion';
 import Brief from '../screens/briefs/Brief';
 import Chat from '../screens/chat/Chat';
 import Home from '../screens/home/Home';
+import { FindTask } from '../screens/tasks/FindTask';
 import Task from '../screens/tasks/Task';
 import { c, type } from '../theme';
 
@@ -64,17 +65,21 @@ export function Navigation({
           )}
         </S.Screen>
         <S.Screen name="Chat" options={({ route }) => ({ title: route.params.title })}>
-          {p => <Chat key={p.route.params.id} id={p.route.params.id} me={account.id} navigation={p.navigation} />}
+          {p => {
+            const { id, seq } = p.route.params;
+            return <Chat key={id} id={id} seq={seq} me={account.id} navigation={p.navigation} />;
+          }}
         </S.Screen>
         <S.Screen name="Task" options={({ route }) => ({ title: route.params.title })}>
-          {p => (
-            <Task
-              key={`${p.route.params.org}/${p.route.params.id}`}
-              org={p.route.params.org}
-              id={p.route.params.id}
-              tab={p.route.params.tab}
-            />
-          )}
+          {p => {
+            const { org, id, tab } = p.route.params;
+            const key = `${org}/${id}`;
+            return org ? (
+              <Task key={key} org={org} id={id} tab={tab} navigation={p.navigation} />
+            ) : (
+              <FindTask key={key} id={id} navigation={p.navigation} />
+            );
+          }}
         </S.Screen>
         <S.Screen name="Brief" options={{ title: t.briefsTab }}>
           {p => <Brief key={p.route.params.id} id={p.route.params.id} />}

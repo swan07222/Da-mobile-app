@@ -9,25 +9,28 @@ import { Button } from './Button';
 import { Icon } from './Icon';
 import { useMotion } from './Motion';
 
-/** Match the native splash logo and background while fonts and the saved session load. */
-export function Launch() {
-  const dark = useColorScheme() === 'dark';
+const SLIDE = Easing.inOut(Easing.quad);
+const SPIN = Easing.bezier(0.55, 0.15, 0.45, 0.85);
+
+/** 0 to 1 again and again, still when the phone asks for less motion. easing: a constant, or every render starts it again */
+function useLoop(duration: number, easing: (n: number) => number) {
   const enabled = useMotion();
-  const position = useRef(new Animated.Value(0)).current;
+  const value = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!enabled) return;
     const run = Animated.loop(
-      Animated.timing(position, {
-        toValue: 1,
-        duration: 1250,
-        easing: Easing.inOut(Easing.quad),
-        isInteraction: false,
-        useNativeDriver: true,
-      }),
+      Animated.timing(value, { toValue: 1, duration, easing, isInteraction: false, useNativeDriver: true }),
     );
     run.start();
     return () => run.stop();
-  }, [position, enabled]);
+  }, [value, enabled, duration, easing]);
+  return { value, enabled };
+}
+
+/** Match the native splash logo and background while fonts and the saved session load. */
+export function Launch() {
+  const dark = useColorScheme() === 'dark';
+  const { value: position, enabled } = useLoop(1250, SLIDE);
   return (
     <View
       style={[s.launch, dark && { backgroundColor: '#121314' }]}
@@ -57,22 +60,7 @@ export function Launch() {
 
 /** The site's loader (.m3d-loader): the logo with an ink arc and a yellow arc going round it */
 function Loader({ size = 56 }: { size?: number }) {
-  const spin = useRef(new Animated.Value(0)).current;
-  const enabled = useMotion();
-  useEffect(() => {
-    if (!enabled) return;
-    const a = Animated.loop(
-      Animated.timing(spin, {
-        toValue: 1,
-        duration: 1100,
-        isInteraction: false,
-        easing: Easing.bezier(0.55, 0.15, 0.45, 0.85),
-        useNativeDriver: true,
-      }),
-    );
-    a.start();
-    return () => a.stop();
-  }, [spin, enabled]);
+  const { value: spin } = useLoop(1100, SPIN);
   const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   const inset = Math.round(size * 0.23);
   return (

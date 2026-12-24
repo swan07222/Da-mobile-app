@@ -1,356 +1,35 @@
 // Sign-in, email verification and tasker applications share a single responsive form.
-import type React from 'react';
-import { useRef, useState } from 'react';
-import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import {
-  type Account,
-  ApiError,
-  appVersion,
-  codeResend,
-  codeStart,
-  codeVerify,
-  joinStart,
-  probe,
-  type SignInResult,
-  signIn,
-  twoFactor,
-} from '../../../services/api';
-import { builtInSite, cleanSite, currentSite, saveSite } from '../../../services/config';
-import { lang, t, w } from '../../../services/i18n';
+import { type Account, appVersion } from '../../../services/api';
+import { t, w } from '../../../services/i18n';
+import { KeyboardScreen } from '../../components';
 import { CompanyLogo } from '../../components/CompanyLogo';
-import { Button, Field, Flash, JoinSteps } from '../../components';
 import { FestivalBanner } from '../../components/FestivalBanner';
 import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
-import { c, fs, title as titleType, type } from '../../theme';
+import { c, type } from '../../theme';
 import { Showcase } from './Showcase';
-
-type Mode = 'password' | 'code' | 'join';
+import { firstStep, joinStep, mailCodeStep, twoFactorStep } from './signInSteps';
+import { useSignIn } from './useSignIn';
 
 export default function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => void }) {
   const keyboard = useKeyboardOpen();
   const { height, fontScale } = useWindowDimensions();
   // Keep the primary action above the fold on short displays and at larger type sizes.
   const compact = height < 680 * Math.max(fontScale, 1);
-  const [mode, setMode] = useState<Mode>('password');
-  const [site, setSite] = useState(currentSite());
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
-  const [note, setNote] = useState('');
-  // the code step (email code sign-in and join): the token the next step sends back, and where the code went
-  const [verify, setVerify] = useState<{ token: string; sentTo: string } | null>(null);
-  const [mailCode, setMailCode] = useState('');
-  const [pending, setPending] = useState('');
-  const [code, setCode] = useState('');
-  const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
-  const [busy, setBusy] = useState(false);
-  const lock = useRef(false);
-  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const resetScroll = () => {
-    Keyboard.dismiss();
-    scroll.current?.scrollTo({ y: 0, animated: false });
-  };
-
-  const explain = (e: unknown) => {
-    if (e instanceof ApiError) {
-      if (e.status === 0) return t.network;
-      if (e.message && e.message !== e.code) return e.message;
-      if (e.status === 401 || e.status === 400) return t.wrong;
-      return t.network;
-    }
-    return t.network;
-  };
-
-  /** The platform address: kept, and checked once when it changes */
-  async function siteReady(): Promise<boolean> {
-    const clean = cleanSite(site);
-    if (!clean) {
-      setError(t.badServer);
-      return false;
-    }
-    if (clean !== currentSite()) {
-      if (!(await probe(clean))) {
-        setError(t.badServer);
-        return false;
-      }
-      await saveSite(clean);
-    }
-    return true;
-  }
-
-  async function run(step: () => Promise<void>) {
-    if (lock.current) return;
-    lock.current = true;
-    resetScroll();
-    setError('');
-    setInfo('');
-    setBusy(true);
-    try {
-      await step();
-    } catch (e) {
-      setError(explain(e));
-      // the step's token ran out or the account changed: start again
-      if (e instanceof ApiError && (e.code === 'changed' || e.code === 'signin-expired')) {
-        setVerify(null);
-        setPending('');
-      }
-    }
-    lock.current = false;
-    setBusy(false);
-  }
-
-  const done = (out: SignInResult) => {
-    if ('pendingToken' in out) setPending(out.pendingToken);
-    else onSignedIn(out.account);
-  };
-
-  const go = () =>
-    run(async () => {
-      if (!email.trim() || (mode === 'password' && !password) || (mode === 'join' && !name.trim())) {
-        setError(t.requiredFields);
-        return;
-      }
-      if (!(await siteReady())) return;
-      if (mode === 'password') return done(await signIn(email.trim(), password));
-      const out =
-        mode === 'join' ? await joinStart(name.trim(), email.trim(), note.trim()) : await codeStart(email.trim());
-      setVerify({ token: out.verifyToken, sentTo: out.sentTo });
-      setMailCode('');
-    });
-  const checkMailCode = () =>
-    run(async () => {
-      if (verify) done(await codeVerify(verify.token, mailCode.trim()));
-    });
-  const resend = () =>
-    run(async () => {
-      if (!verify) return;
-      const out = await codeResend(verify.token);
-      setVerify({ token: out.verifyToken, sentTo: out.sentTo });
-      setInfo(t.resent);
-    });
-  const checkTwoFactor = () =>
-    run(async () => {
-      onSignedIn(await twoFactor(pending, code.trim()));
-    });
-
-  const switchTo = (m: Mode) => {
-    if (lock.current) return;
-    resetScroll();
-    setMode(m);
-    setPassword('');
-    setError('');
-    setInfo('');
-    setVerify(null);
-  };
-  const back = () => {
-    if (lock.current) return;
-    resetScroll();
-    setPending('');
-    setCode('');
-    setVerify(null);
-    setMailCode('');
-    setError('');
-    setInfo('');
-  };
-
-  let body: React.ReactNode;
-  const serverField = builtInSite() ? null : (
-    <Field
-      label={t.server}
-      placeholder={t.serverHint}
-      value={site}
-      onChangeText={setSite}
-      autoCapitalize="none"
-      autoCorrect={false}
-      keyboardType="url"
-    />
-  );
-  const messages = (
-    <>
-      {!!info && <Flash text={info} />}
-      {!!error && <Flash kind="bad" text={error} />}
-    </>
-  );
-  if (pending) {
-    body = (
-      <>
-        <Text style={[st.h1, titleType]}>{t.twoFactorTitle}</Text>
-        {messages}
-        <Field
-          label={t.code}
-          hint={t.codeHint}
-          autoCapitalize="none"
-          autoCorrect={false}
-          value={code}
-          onChangeText={setCode}
-          autoFocus
-          keyboardType="default"
-          textContentType="oneTimeCode"
-          autoComplete="one-time-code"
-          maxLength={20}
-          onSubmitEditing={checkTwoFactor}
-        />
-        <Button title={t.verify} disabled={!code.trim()} onPress={checkTwoFactor} busy={busy} />
-        <Button kind="link" disabled={busy} title={t.back} onPress={back} />
-      </>
-    );
-  } else if (verify) {
-    body = (
-      <>
-        <Text style={[st.h1, titleType]}>{w('page.auth.enterYourCode')}</Text>
-        <Text style={st.sub}>
-          {w('page.auth.weSentA6Digit')}
-          <Text style={type(700)}>{verify.sentTo}</Text>
-          {w('page.auth.itWorksFor10Minutes')} {w('page.auth.checkYourSpamFolderToo')}
-        </Text>
-        {messages}
-        <Field
-          label={w('page.auth.code')}
-          placeholder={w('page.auth.enterThe6DigitCode')}
-          value={mailCode}
-          onChangeText={setMailCode}
-          autoFocus
-          keyboardType="number-pad"
-          textContentType="oneTimeCode"
-          autoComplete="one-time-code"
-          maxLength={6}
-          onSubmitEditing={checkMailCode}
-        />
-        <Button
-          title={mode === 'join' ? w('page.auth.verifyAndSendRequest') : w('page.auth.signIn')}
-          onPress={checkMailCode}
-          disabled={mailCode.trim().length !== 6}
-          busy={busy}
-        />
-        <View style={st.actions}>
-          <Button kind="link" disabled={busy} title={w('page.auth.resendCode')} onPress={resend} />
-          <Button kind="link" disabled={busy} title={w('page.auth.changeEmail')} onPress={back} />
-        </View>
-      </>
-    );
-  } else if (mode === 'join') {
-    body = (
-      <>
-        <Text style={[st.h1, titleType]}>{w('page.auth.applyAsATasker')}</Text>
-        <JoinSteps current={0} />
-        {messages}
-        {serverField}
-        <Field
-          icon="user"
-          label={w('page.auth.yourName')}
-          value={name}
-          onChangeText={setName}
-          textContentType="name"
-          autoComplete="name"
-          maxLength={60}
-        />
-        <Field
-          icon="mail"
-          label={w('common.email')}
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          textContentType="emailAddress"
-          autoComplete="email"
-        />
-        <Field
-          label={w('page.auth.noteForTheAdminOptional')}
-          placeholder={w('page.auth.eGWhatYoullWork')}
-          value={note}
-          onChangeText={setNote}
-          maxLength={500}
-          multiline
-        />
-        <Button title={w('page.auth.sendCode')} onPress={go} busy={busy} />
-        <Button kind="link" disabled={busy} title={t.haveAccount} onPress={() => switchTo('password')} />
-      </>
-    );
-  } else {
-    body = (
-      <>
-        <Text accessibilityRole="header" style={[st.h1, titleType]}>
-          {t.signIn}
-        </Text>
-        <View style={st.tabs} accessibilityRole="tablist">
-          {(['password', 'code'] as const).map(m => (
-            <Pressable
-              key={m}
-              accessibilityRole="tab"
-              disabled={busy}
-              accessibilityState={{ selected: mode === m }}
-              style={[st.tab, mode === m && st.tabOn]}
-              onPress={() => mode !== m && switchTo(m)}
-            >
-              <Text style={[st.tabText, mode === m && st.tabTextOn]}>{m === 'password' ? t.byPassword : t.byCode}</Text>
-            </Pressable>
-          ))}
-        </View>
-        {messages}
-        {serverField}
-        <Field
-          icon="mail"
-          label={mode === 'password' ? w('page.auth.emailOrAccountName') : w('common.email')}
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          textContentType={mode === 'code' ? 'emailAddress' : 'username'}
-          autoComplete={mode === 'code' ? 'email' : 'username'}
-          onSubmitEditing={mode === 'code' ? go : undefined}
-        />
-        {mode === 'password' ? (
-          <Field
-            key="password"
-            icon="lock"
-            label={t.password}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            maxLength={200}
-            textContentType="password"
-            autoComplete="password"
-            onSubmitEditing={go}
-          />
-        ) : (
-          <Text style={st.sub}>{w('page.auth.enterYourEmailAndWell')}</Text>
-        )}
-        <Button
-          title={mode === 'password' ? t.signIn : t.sendCode}
-          onPress={go}
-          busy={busy}
-          icon="arrow"
-          style={{ marginTop: 4 }}
-        />
-        <View style={st.apply}>
-          <Text style={st.applyLabel}>{lang === 'zh' ? '还没有账号？' : 'New here?'}</Text>
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => switchTo('join')} style={st.join}>
-            <Text style={st.link}>{w('page.auth.applyAsATasker')}</Text>
-          </Pressable>
-        </View>
-        <Text style={st.note}>
-          {w('page.auth.youStaySignedInFor')} {w('page.auth.forClientAccessContactYour')}
-        </Text>
-      </>
-    );
-  }
+  const flow = useSignIn(onSignedIn);
+  const { scroll, mode, verify, pending } = flow;
+  const body = pending
+    ? twoFactorStep(flow)
+    : verify
+      ? mailCodeStep(flow, verify.sentTo)
+      : mode === 'join'
+        ? joinStep(flow)
+        : firstStep(flow);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.surface }}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      <KeyboardScreen>
         <ScrollView
           ref={scroll}
           contentContainerStyle={st.wrap}
@@ -373,7 +52,7 @@ export default function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => voi
             {body}
           </View>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardScreen>
     </SafeAreaView>
   );
 }
@@ -393,48 +72,4 @@ const st = StyleSheet.create({
   product: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'baseline' },
   productName: { fontSize: 15, letterSpacing: -0.4, color: c.ink, ...type(700, true) },
   version: { fontSize: 12, color: c.muted, ...type(400, true) },
-  tabs: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: 26,
-    borderBottomWidth: 1,
-    borderBottomColor: c.line,
-    marginBottom: 20,
-  },
-  tab: {
-    minHeight: 44,
-    paddingHorizontal: 1,
-    borderBottomWidth: 3,
-    borderBottomColor: 'transparent',
-    marginBottom: -1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabOn: { borderBottomColor: c.act },
-  tabText: { fontSize: fs.base, color: c.muted, textAlign: 'center', ...type(500) },
-  tabTextOn: { color: c.text, ...type(700) },
-  h1: { fontSize: 34, color: c.text, marginBottom: 6 },
-  sub: { fontSize: fs.base, color: c.muted, lineHeight: 21, marginBottom: 14, ...type(400) },
-  note: {
-    fontSize: 13,
-    color: c.muted,
-    lineHeight: 19,
-    textAlign: 'center',
-    paddingTop: 14,
-    borderTopWidth: 1,
-    borderColor: c.line,
-    ...type(400),
-  },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  apply: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'center',
-    columnGap: 6,
-    marginVertical: 6,
-  },
-  applyLabel: { fontSize: fs.base, color: c.muted, ...type(400) },
-  join: { justifyContent: 'center', minHeight: 48 },
-  link: { fontSize: fs.base, color: c.ink, textDecorationLine: 'underline', ...type(600) },
 });

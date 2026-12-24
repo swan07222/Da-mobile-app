@@ -1,13 +1,14 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { clearRecoveryNotice } from '../../../services/background';
 import { fmtBytes } from '../../../services/format';
 import { t } from '../../../services/i18n';
 import { go } from '../../../services/notify';
 import { discard, pending, type Transfer } from '../../../services/tasks/transfers';
 import { Button, confirm, Flash } from '../../components';
-import { c, fs, r as radius, type } from '../../theme';
+import { c } from '../../theme';
+import { st } from './parts';
 
 /** Task ZIPs whose download or upload was cut off: go on with one, or throw it away */
 export function PendingTransfers() {
@@ -38,7 +39,7 @@ export function PendingTransfers() {
     });
   if (!items.length && !failed) return null;
   return (
-    <View style={st.card}>
+    <View style={[st.card, { gap: 10 }]}>
       <Text style={st.title}>
         {t.transfers} · {items.length}
       </Text>
@@ -74,10 +75,3 @@ export function PendingTransfers() {
     </View>
   );
 }
-
-const st = StyleSheet.create({
-  card: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius, padding: 16, gap: 10 },
-  label: { flexShrink: 1, lineHeight: 21, fontSize: fs.base, color: c.text, ...type(500) },
-  hint: { fontSize: fs.xs, color: c.muted, lineHeight: 18, ...type(400) },
-  title: { fontSize: fs.md, color: c.text, ...type(700) },
-});

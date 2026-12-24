@@ -4,7 +4,7 @@ const service = require('./service.cjs');
 const localSite = require('./localSite.cjs');
 
 test('mobile client signs in, reads tasks, sends chat once, restores then logs out', { timeout: 100000 }, async t => {
-  const { phone, password } = await localSite(t);
+  const { phone, base, password } = await localSite(t);
   const worker = phone(),
     boss = phone();
   assert.equal((await worker.signIn('scale-w1@x.test', password)).account.id, 'scale-w1');
@@ -13,17 +13,48 @@ test('mobile client signs in, reads tasks, sends chat once, restores then logs o
   assert.ok(Array.isArray(work.props.rows));
   const clocks = await worker.api('/scale-g1/work/api/v1/deadlines');
   assert.equal(typeof clocks.mine.open, 'number');
+  // The fixture phone is in English: so is what the site says
+  const { people } = await boss.api('/chat/api/people');
+  assert.ok(people.length && people.every(p => p.roles && !/[\u3400-\u9fff]/.test(p.roles)));
   const chat = await boss.post('/chat/api/direct', { with: 'scale-w1' });
   const url = '/chat/api/c/' + chat.id;
   const send = () => boss.post(url + '/messages', { text: 'Test delivery', cid: 'mobile-retry-1' });
   const sent = await send();
   assert.equal((await send()).message.seq, sent.message.seq);
-  const { parsePage } = service('chat/sync', { zod: require('zod') });
+  const { pageAround, parsePage } = service('chat/sync', { zod: require('zod') });
   const page = parsePage(await worker.api(url + '/messages'));
   assert.equal(page.conversation.boundedReads, true);
   assert.equal(page.messages.filter(m => m.text === 'Test delivery').length, 1);
+  // A message found by the search is loaded with the ones up to those already shown
+  const later = await boss.post(url + '/messages', { text: 'Later', cid: 'mobile-later-1' });
+  const found = await pageAround(sent.message.seq, later.message.seq, q => worker.api(url + '/messages' + q));
+  assert.ok(found.messages.some(m => m.seq === sent.message.seq));
+  assert.ok(found.messages.every(m => m.seq < later.message.seq));
   await worker.post(url + '/read', { readThroughSeq: sent.message.seq });
   assert.equal((await worker.resume()).id, 'scale-w1');
-  await Promise.all([worker.signOut(), boss.signOut()]);
+  // The largest file each may send, in both answers the app reads it from
+  for (const [who, bytes] of [
+    [worker, 20971520],
+    [boss, 52428800],
+  ])
+    for (const at of ['/chat/api/conversations', url + '/messages'])
+      assert.equal((await who.api(at)).maxAttachmentBytes, bytes);
+  // Signing out with an access token that has run out on the phone still ends the session on the site
+  const [mine, theirs] = [worker.savedToken(), boss.savedToken()];
+  const now = Date.now;
+  Date.now = () => now() + 16 * 60e3;
+  await worker.signOut();
+  await worker.serverLogout();
+  Date.now = now;
+  await boss.signOut();
+  await boss.serverLogout();
   assert.equal(await worker.resume(), null);
+  for (const refreshToken of [mine, theirs]) {
+    const r = await fetch(`${base}/api/v1/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-M3D-Client': 'mobile/1.0.8' },
+      body: JSON.stringify({ refreshToken }),
+    });
+    assert.equal(r.status, 401, 'the sign-in is over on the site too');
+  }
 });

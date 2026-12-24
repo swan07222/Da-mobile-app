@@ -115,8 +115,8 @@ src/
     chat/                Messages, unsent messages and drafts, catch-up and merging, chat list and contact grouping, hold to record
     tasks/               Workbench requests, list filtering, wording, deadlines, resumable upload and transfer journal
     platform/            iOS action sheet and Android notification permission
-    api.ts, online.ts, form.ts
-                         Session, HTTP, connectivity, bounded read reuse and form encoding
+    api/                 Session, HTTP requests, sign-in steps; import it as services/api (index.ts)
+    online.ts, form.ts   Connectivity, bounded read reuse and form encoding
     live.ts, badges.ts   WebSocket lifecycle and foreground unread counts
     places.ts, briefs.ts The website's menu and the briefs, read as data
     database.ts          SQLite preferences and transfer journal
@@ -129,13 +129,14 @@ src/
     components/          Shared controls, one per file; import them from components/index.ts
     hooks/               Focus refresh, clock, keyboard and mounted state
     screens/             One folder per feature: account, briefs, chat, home, notices, tasks
+                         A screen puts its parts together; its state is in the use*.ts hooks beside it
     theme.ts             Colours, sizes and fonts
     festivals.ts, festivalDates.json
                          Holiday banner data, copied from the website
 assets/                  Branding, fonts and public root certificate
 plugins/                 Expo native configuration and Android transfer service
 scripts/                 Build checks, translation generation and alert rules
-tests/                   Node tests, local fixtures and synthetic benchmark
+tests/                   Node tests, one file per topic; shared fakes in helpers/, local fixtures and synthetic benchmark
 .github/workflows/       Continuous integration
 ```
 

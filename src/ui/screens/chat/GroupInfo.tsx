@@ -3,12 +3,14 @@
 import { useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { errorText, post } from '../../../services/api';
+import { post } from '../../../services/api';
+import { leaveGroup } from '../../../services/chat/membership';
 import { t, w } from '../../../services/i18n';
 import { Avatar, Button, confirm, Flash, Icon, Input, ModalHead } from '../../components';
 import { useMotion } from '../../components/Motion';
 import { c, fs, r, type } from '../../theme';
 import { People } from './People';
+import { useAct } from './useAct';
 
 export type GroupConv = {
   id: string;
@@ -23,45 +25,35 @@ export function GroupInfo({
   visible,
   onClose,
   onChanged,
-  onLeft,
 }: {
   conv: GroupConv;
   me: string;
   visible: boolean;
   onClose: () => void;
   onChanged: () => void;
-  onLeft: () => void;
 }) {
   const motion = useMotion();
   const [adding, setAdding] = useState(false);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState(conv.title);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState('');
+  const { busy, error, act } = useAct();
   const owner = conv.owner === me;
 
-  async function act(key: string, path: string, body: unknown, done: () => void) {
-    setBusy(key);
-    setError('');
-    try {
-      await post(path, body);
-      done();
-    } catch (e) {
-      setError(errorText(e, t.network));
-    }
-    setBusy('');
-  }
   const remove = (m: GroupConv['members'][number]) =>
     confirm(w('chat.dialogs.removeQ', { name: m.name }), '', {
       text: w('chat.dialogs.removeFromGroup'),
       destructive: true,
-      onPress: () => act(m.id, `/chat/api/c/${conv.id}/members/${m.id}/remove`, {}, onChanged),
+      onPress: () =>
+        act(m.id, async () => {
+          await post(`/chat/api/c/${conv.id}/members/${m.id}/remove`, {});
+          onChanged();
+        }),
     });
   const leave = () =>
     confirm(w('chat.dialogs.leaveGroup'), w('chat.dialogs.leaveGroupQ', { title: conv.title }), {
       text: w('chat.dialogs.leaveGroup'),
       destructive: true,
-      onPress: () => act('leave', `/chat/api/c/${conv.id}/leave`, {}, onLeft),
+      onPress: () => act('leave', () => leaveGroup(conv.id)),
     });
   const members = [...conv.members].sort(
     (a, b) =>
@@ -101,7 +93,8 @@ export function GroupInfo({
                   busy={busy === 'name'}
                   disabled={!name.trim() || name.trim() === conv.title}
                   onPress={() =>
-                    act('name', `/chat/api/c/${conv.id}/rename`, { name: name.trim() }, () => {
+                    act('name', async () => {
+                      await post(`/chat/api/c/${conv.id}/rename`, { name: name.trim() });
                       setNaming(false);
                       onChanged();
                     })
@@ -111,7 +104,10 @@ export function GroupInfo({
             </View>
           ) : (
             <Pressable
-              onPress={() => setNaming(true)}
+              onPress={() => {
+                setName(conv.title);
+                setNaming(true);
+              }}
               accessibilityRole="button"
               accessibilityLabel={w('chat.dialogs.renameGroup')}
             >

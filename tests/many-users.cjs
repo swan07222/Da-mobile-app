@@ -183,6 +183,7 @@ test('50 mobile sessions with simultaneous foreground, background and reconnect 
       await close(u);
       assert.equal((await u.api.resume()).id, u.id);
       await u.api.signOut();
+      await u.api.serverLogout();
       assert.equal(await u.api.resume(), null);
     });
     assert.equal(times.length, 2325, 'unexpected request count for the 50-session workload');

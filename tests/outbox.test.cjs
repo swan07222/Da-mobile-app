@@ -1,36 +1,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const load = require('./service.cjs');
+const { memoryFile } = require('./helpers/files.cjs');
 
 // One phone's disk, which outlives a restart of the app (a new service instance), with who is signed in
 function phone() {
   const disk = new Map();
   const state = { user: 'ann', session: 1, full: false, discarded: [], sent: [], answer: async () => ({}) };
-  class File {
-    constructor(uri) {
-      this.uri = uri;
-    }
-    get exists() {
-      return disk.has(this.uri);
-    }
-    textSync() {
-      return disk.get(this.uri);
-    }
-    writeSync(value) {
-      if (state.full) throw new Error('disk full');
-      disk.set(this.uri, value);
-    }
-    async copy(to) {
-      to.writeSync(this.textSync());
-    }
-    moveSync(to) {
-      to.writeSync(this.textSync());
-      this.delete();
-    }
-    delete() {
-      disk.delete(this.uri);
-    }
-  }
+  const File = memoryFile(disk, () => {
+    if (state.full) throw new Error('disk full');
+  });
   const checkSession = id => {
     if (id !== state.session) throw new Error('signed-out');
   };
@@ -43,7 +22,7 @@ function phone() {
         checkSession,
         async api(path, init) {
           const id = state.session;
-          state.sent.push({ path, body: init.body });
+          state.sent.push({ path, body: init.body, signal: init.signal });
           const result = await state.answer(init.body);
           checkSession(id);
           return result;
@@ -223,4 +202,71 @@ test('a full disk does not stop a message, and a damaged chat does not hide the 
   assert.deepEqual([...boot().unsentChats().keys()], ['c2']);
   disk.set(key, '{"c2":');
   assert.equal(boot().unsentChats().size, 0);
+});
+
+const settle = () => new Promise(setImmediate);
+// As fetch does: the request ends with an error when its signal is aborted
+const untilAborted = state => () =>
+  new Promise((_, reject) => {
+    state.sent.at(-1).signal.addEventListener('abort', () => reject(new Error('cancelled')));
+  });
+
+test('no longer in a group: its upload stops, and its draft, queue and files go; the other chats stay', async () => {
+  const { disk, state, boot } = phone();
+  const app = boot();
+  const box = app.outbox('c1');
+  const file = name => ({ uri: 'cache/' + name, name, type: 'image/png', size: 5 });
+  disk.set('cache/old.png', 'old');
+  disk.set('cache/new.png', 'new');
+  state.answer = offline;
+  await assert.rejects(box.send({ ...text('message-1', 'failed'), upload: file('old.png') }));
+  app.outbox('c2').saveDraft('kept');
+  box.saveDraft('half a thought');
+  state.answer = untilAborted(state);
+  const heard = [];
+  app.watchOutbox(e => heard.push(plain(e)));
+  const running = box.send({ ...text('message-2', ''), upload: file('new.png') });
+  await settle();
+  assert.equal(box.load().items.length, 2);
+
+  app.forgetChat('c1');
+  await running;
+  assert.equal(state.sent.at(-1).signal.aborted, true);
+  assert.deepEqual(heard.at(-1), { id: 'c1', cid: 'message-2' }, 'the open chat drops it, not shown as failed');
+  // the closing screen saves its draft and may still send
+  box.saveDraft('half a thought');
+  await box.send(text('message-3', 'late'));
+  assert.equal(state.sent.length, 2);
+  assert.deepEqual([...app.unsentChats().keys()], ['c2']);
+  assert.deepEqual([...disk.keys()], ['ann/unsent/messages.json'], 'no copy of a file is left');
+});
+
+test('a group left while a file is being copied sends nothing, and leaves no copy', async () => {
+  const { disk, state, boot } = phone();
+  const app = boot();
+  disk.set('cache/a.png', 'a');
+  const running = app
+    .outbox('c1')
+    .send({ ...text('message-1', ''), upload: { uri: 'cache/a.png', name: 'a.png', type: 'image/png', size: 1 } });
+  app.forgetChat('c1');
+  await running;
+  assert.equal(state.sent.length, 0);
+  assert.equal(disk.size, 0);
+});
+
+test('an unknown chat is ignored, and a person added back writes again', async () => {
+  const { disk, state, boot } = phone();
+  const app = boot();
+  app.forgetChat('never-seen');
+  app.forgetChat('__proto__');
+  assert.equal(disk.size, 0);
+  app.outbox('c1').saveDraft('before');
+  app.forgetChat('c1');
+  const box = app.outbox('c1');
+  assert.deepEqual(plain(box.load()), { draft: '', items: [] });
+  box.saveDraft('after');
+  state.answer = async () => ({ message: { seq: 4 } });
+  await box.send(text('message-1', 'hello again'));
+  assert.equal(state.sent.length, 1);
+  assert.equal(app.unsentChats().get('c1').draft, 'after');
 });

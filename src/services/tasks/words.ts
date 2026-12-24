@@ -92,3 +92,9 @@ export const refusedText = (r: RowData) =>
         time: fmtTime(r.refused.at),
       })
     : '';
+
+/** What is said in place of a shot that is not in the group any more: what the person did last, else what may have happened */
+export const goneText = (last: { kind: string; text: string } | null): { title: string; text?: string } =>
+  last?.kind === 'ok'
+    ? { title: last.text }
+    : { title: w('workbench.Row.thisTaskIsNoLonger'), text: w('workbench.Row.theDispatcherRemovedItOr') };

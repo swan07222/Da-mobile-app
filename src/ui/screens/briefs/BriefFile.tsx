@@ -1,9 +1,8 @@
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { siteImage } from '../../../services/api';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Att } from '../../../services/briefs';
 import { fmtBytes } from '../../../services/format';
 import { w } from '../../../services/i18n';
-import { Icon, Progress } from '../../components';
+import { Icon, Progress, SiteImage } from '../../components';
 import { c, fs, r as radius, type } from '../../theme';
 import { st as shared } from './parts';
 
@@ -27,7 +26,7 @@ export function BriefFile({
     >
       {thumb && (
         <View style={st.thumb}>
-          <Image source={siteImage(thumb)} style={StyleSheet.absoluteFill} />
+          <SiteImage path={thumb} style={StyleSheet.absoluteFill} />
           <View style={st.playDot}>
             <Icon name="play" size={14} color="#fff" />
           </View>

@@ -1,11 +1,10 @@
-import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { errorText } from '../../../services/api';
 import { type Directory, type Person, suggestions } from '../../../services/chat/directory';
-import { t, w } from '../../../services/i18n';
+import { w } from '../../../services/i18n';
 import { Avatar, Flash } from '../../components';
 import { c, fs, r, type } from '../../theme';
 import { direct, roleTag } from './conversationData';
+import { useAct } from './useAct';
 
 /** No chats yet: who to write to first (the own team's leader, then studio staff), one press each */
 export function Suggest({
@@ -15,21 +14,12 @@ export function Suggest({
   people: Directory | null;
   open: (cv: { id: string; title: string }) => void;
 }) {
-  const [busy, setBusy] = useState('');
-  const [error, setError] = useState('');
+  const { busy, error, act } = useAct();
   if (!people) return null;
   const list = suggestions(people);
   if (!list.length) return null;
-  const start = async (p: Person) => {
-    if (busy) return;
-    setBusy(p.id);
-    setError('');
-    try {
-      open({ id: await direct(p.id), title: p.name });
-    } catch (e) {
-      setError(errorText(e, t.network));
-    }
-    setBusy('');
+  const start = (p: Person) => {
+    if (!busy) void act(p.id, async () => open({ id: await direct(p.id), title: p.name }));
   };
   return (
     <View style={{ marginTop: 14 }}>

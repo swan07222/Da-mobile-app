@@ -36,6 +36,20 @@ export function parsePage(input: unknown, after = 0) {
   return result;
 }
 
+const AROUND = 30;
+/** The messages from around seq up to first, the oldest one already shown, so that no gap is left between them */
+export async function pageAround(seq: number, first: number, fetchPage: (q: string) => Promise<unknown>) {
+  const { messages, hasMore } = parsePage(await fetchPage('?before=' + (seq + AROUND)));
+  for (;;) {
+    const last = messages.at(-1)?.seq;
+    if (!last || last >= first - 1) break;
+    const next = parsePage(await fetchPage('?after=' + last), last).messages;
+    if (!next.length) break;
+    messages.push(...next);
+  }
+  return { messages: messages.filter(m => m.seq < first), hasMore };
+}
+
 // Only ordered pages advance this cursor. Edits and local sends can arrive out of order.
 export async function catchUp(
   after: number,

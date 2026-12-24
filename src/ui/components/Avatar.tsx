@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
-import { siteImage } from '../../services/api';
+import { useCallback, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { c, tone, type } from '../theme';
+import { SiteImage } from './SiteImage';
 
 /** A person: their photo, else their initials on their own colour (chat Face); ink for the signed-in person (.acct-av) */
 export function Avatar({
@@ -23,6 +23,7 @@ export function Avatar({
   online?: boolean;
 }) {
   const [brokenPhoto, setBrokenPhoto] = useState<string>();
+  const failed = useCallback(() => setBrokenPhoto(photo), [photo]);
   const letters = (initials || (name || '?').trim().slice(0, /[㐀-鿿]/.test(name) ? 1 : 2)).toUpperCase();
   return (
     <View style={{ width: size, height: size }}>
@@ -38,11 +39,7 @@ export function Avatar({
         }}
       >
         {photo && brokenPhoto !== photo ? (
-          <Image
-            source={siteImage(photo)}
-            onError={() => setBrokenPhoto(photo)}
-            style={{ width: size, height: size }}
-          />
+          <SiteImage path={photo} onFail={failed} style={{ width: size, height: size }} />
         ) : (
           <Text
             numberOfLines={1}

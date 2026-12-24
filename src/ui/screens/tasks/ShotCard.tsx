@@ -1,0 +1,59 @@
+import { memo } from 'react';
+import { StyleSheet, Text } from 'react-native';
+import { w } from '../../../services/i18n';
+import { halfWhy, refusedText } from '../../../services/tasks/words';
+import type { RowData } from '../../../services/tasks/workbench';
+import { Flash } from '../../components';
+import { c, fs, type } from '../../theme';
+import { Appeal } from './Appeal';
+import { Card } from './Card';
+import { ReviewNote } from './ReviewNote';
+import { Deadline, MetaLine, NextStep, SubLine, TitleLine } from './rowParts';
+
+/**
+ * How the shot stands: the status, who is responsible, length and pay, the one main deadline, the next step, the reviewer's
+ * note with the marked frames and the appeal. Memoized: a transfer draws the screen again at every percent.
+ */
+export const ShotCard = memo(function ShotCard({
+  r,
+  now,
+  base,
+  appealing,
+  form,
+}: {
+  r: RowData;
+  now: number;
+  base: string;
+  appealing: boolean;
+  form: (name: string, path: string, fields: Record<string, string>) => Promise<void>;
+}) {
+  const half = r.halfPay && r.payMinor !== null && !r.test && halfWhy(r);
+  const note = (
+    <ReviewNote r={r} base={base}>
+      {r.canAppeal && <Appeal busy={appealing} send={reason => form('appeal', `${base}/appeal`, { reason })} />}
+    </ReviewNote>
+  );
+  return (
+    <Card accent={r.state === 'fix' ? c.red : r.state === 'todo' ? c.lineStrong : c.ink}>
+      <TitleLine r={r} now={now} />
+      <MetaLine r={r} />
+      {!!half && <Text style={st.small}>{half}</Text>}
+      {r.state === 'fix' && note}
+      <Deadline r={r} now={now} />
+      <NextStep r={r} now={now} />
+      {r.state !== 'fix' && note}
+      <SubLine r={r} />
+      {!!r.refused && (
+        <Flash
+          kind="bad"
+          text={refusedText(r)}
+          detail={r.refused.text ? `${w('workbench.QuickUpload.details')}: ${r.refused.text}` : undefined}
+        />
+      )}
+    </Card>
+  );
+});
+
+const st = StyleSheet.create({
+  small: { fontSize: fs.xs, color: c.muted, lineHeight: 17, ...type(400) },
+});

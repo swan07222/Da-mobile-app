@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { preference, savePreference } from '../../../services/database';
 import { lang, t } from '../../../services/i18n';
-import { c, fs, r as radius, type } from '../../theme';
+import { st, Toggle } from './parts';
 
 /** A yes or no kept with the account on this phone; no when it was never set or the storage cannot be read */
 function useFlag(key: string) {
@@ -37,14 +37,8 @@ function Row({
 }) {
   return (
     <View style={[st.row, last && { borderBottomWidth: 0 }]}>
-      <Text style={st.label}>{label}</Text>
-      <Switch
-        trackColor={{ false: c.line, true: c.act }}
-        thumbColor={c.ink}
-        value={value}
-        accessibilityLabel={label}
-        onValueChange={onChange}
-      />
+      <Text style={[st.label, { flex: 1 }]}>{label}</Text>
+      <Toggle label={label} value={value} onChange={onChange} />
     </View>
   );
 }
@@ -70,19 +64,3 @@ export function Reporting() {
     </View>
   );
 }
-
-const st = StyleSheet.create({
-  group: { overflow: 'hidden', backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    gap: 12,
-    minHeight: 58,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: c.line,
-  },
-  label: { flex: 1, lineHeight: 21, fontSize: fs.base, color: c.text, ...type(500) },
-});

@@ -7,39 +7,22 @@
 //   GET  …/uploads/:uid                                                 → { state, ok, text } while the server checks it
 import * as Crypto from 'expo-crypto';
 import { File } from 'expo-file-system';
-import { ApiError, api, checkSession, request, sessionId, uploadResponse } from '../api';
+import { ApiError, api, checkSession, readJson, request, sessionId, uploadResponse } from '../api';
 import { encodeForm, FORM_TYPE } from '../form';
+import { finalStatus, MAX_TRIES, sleep, WAITS } from './retry';
 
 const MIB = 1024 * 1024;
 const HEAD_BYTES = MIB;
-// Retry temporary server failures only. Lost connections return to manual recovery.
-const WAITS = [3, 5, 10, 20, 30, 60];
-const MAX_TRIES = WAITS.length;
 
 export class Stopped extends Error {}
-
-/** Answers that sending the same piece again cannot change (as the website: core/upload.ts finalStatus) */
-const finalStatus = (status: number) =>
-  status === 507 || status === 413 || (status >= 400 && status < 500 && status !== 408 && status !== 429);
 
 const hex = (buf: ArrayBuffer) => Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
 const sha256 = async (bytes: Uint8Array<ArrayBuffer>) =>
   hex(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes));
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>(resolve => {
-    if (signal.aborted) return resolve();
-    const complete = () => {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', complete);
-      resolve();
-    };
-    const timer = setTimeout(complete, ms);
-    signal.addEventListener('abort', complete);
-  });
 
 export type Pick = { uri: string; name: string; size: number; modified: number };
-export type Progress = { received: number; total: number; retryIn?: number; resumedFrom?: number };
-export type Result = { state: string; ok?: boolean; text?: string };
+type Progress = { received: number; total: number; retryIn?: number; resumedFrom?: number };
+type Result = { state: string; ok?: boolean; text?: string };
 
 /**
  * Sends the picked ZIP as the shot's result. Resolves with the server's answer at finish ('queued' / 'checking': the check
@@ -101,6 +84,7 @@ export async function uploadResult(
     let tries = 0;
     let highest = done;
     let stalled = 0;
+    let lost = false;
     while (done < size) {
       active();
       const from = done;
@@ -112,6 +96,9 @@ export async function uploadResult(
       let received: number | undefined;
       let said = '';
       try {
+        // Writes are held back while the app believes it is offline, and only an answer to a read ends that: ask for a
+        // little before sending a whole piece again.
+        if (lost) await request('/api/v1/auth/me', { signal });
         const r = await request(`${base}/${start.id}/pack?offset=${from}`, {
           method: 'PUT',
           signal,
@@ -120,15 +107,18 @@ export async function uploadResult(
           headers: { 'Content-Type': 'application/octet-stream', 'X-Piece-SHA256': sum },
         });
         status = r.status;
-        const b = await r.json().catch(() => ({}));
+        const b = (await readJson(r)) ?? {};
         received = typeof b?.received === 'number' ? b.received : undefined;
         if (typeof b?.error === 'string') said = b.error;
       } catch (e) {
+        // No answer, or not all of it: the piece may have arrived all the same, and then the next answer says from where to
+        // go on. Being signed out or refused is final.
         active();
-        if (e instanceof ApiError) throw e;
-        throw new ApiError(0, 'network');
+        if (e instanceof ApiError && finalStatus(e.status)) throw e;
+        status = 0;
       }
       active();
+      lost = status === 0;
       if (status === 200 || status === 409) {
         if (
           received === undefined ||

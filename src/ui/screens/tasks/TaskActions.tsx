@@ -1,11 +1,12 @@
 import type { File } from 'expo-file-system';
-import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { t, w } from '../../../services/i18n';
 import { abandonText, memberOf, releaseFixText, releaseText } from '../../../services/tasks/words';
 import type { RowData } from '../../../services/tasks/workbench';
-import { Button, confirm, Input, type MenuItem, Progress, menu as showMenu } from '../../components';
-import { c, fs, r as radius, type } from '../../theme';
+import { Button, confirm, type MenuItem, Progress, menu as showMenu } from '../../components';
+import { c, fs, type } from '../../theme';
+import { Card } from './Card';
+import { FinalAbandon } from './FinalAbandon';
 import type { useTaskDownload } from './useTaskDownload';
 
 const ask = (text: string, ok: string, destructive: boolean, onPress: () => void) =>
@@ -35,6 +36,9 @@ export function TaskActions({
   const take = r.claim === 'none';
   const canRelease = open && r.claim === 'mine';
 
+  const release = (text: string) =>
+    ask(text, w('workbench.Row.release'), false, () => form('release', `${base}/claim`, { action: 'release' }));
+
   // the ⋯ menu of the row
   const menu: MenuItem[] = [];
   if (submission?.mine && r.state === 'fix')
@@ -50,20 +54,18 @@ export function TaskActions({
   if (canRelease && r.state !== 'todo')
     menu.push({
       text: w('workbench.Row.release'),
-      onPress: () =>
-        ask(releaseFixText(r), w('workbench.Row.release'), false, () =>
-          form('release', `${base}/claim`, { action: 'release' }),
-        ),
+      onPress: () => release(releaseFixText(r)),
     });
 
   return (
-    <View style={st.card}>
+    <Card>
       {dl && (
         <View style={{ gap: 6 }}>
           <Text style={st.small} numberOfLines={1}>
             {t.downloading} {dl.name}
           </Text>
           <Progress pct={dl.pct} />
+          {!!dl.retryIn && <Text style={st.small}>{t.downloadRetry.replace('{s}', String(dl.retryIn))}</Text>}
           <Button kind="ghost" small title={t.stop} onPress={stopDownload} />
         </View>
       )}
@@ -121,11 +123,7 @@ export function TaskActions({
           kind="link"
           title={w('workbench.Row.release')}
           busy={busy === 'release'}
-          onPress={() =>
-            ask(releaseText(r), w('workbench.Row.release'), false, () =>
-              form('release', `${base}/claim`, { action: 'release' }),
-            )
-          }
+          onPress={() => release(releaseText(r))}
         />
       )}
       {r.state === 'review' && !!r.withdraw && (
@@ -175,49 +173,11 @@ export function TaskActions({
           onPress={() => showMenu(w('common.moreActions'), undefined, menu, t.cancel)}
         />
       )}
-    </View>
-  );
-}
-
-function FinalAbandon({ busy, send }: { busy: boolean; send: (reason: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState('');
-  return (
-    <View style={{ gap: 8 }}>
-      <Button
-        kind="danger"
-        title={`${w('common.finalAbandon')} ${open ? '▴' : '▾'}`}
-        onPress={() => setOpen(v => !v)}
-      />
-      {open && (
-        <View style={st.finalBox}>
-          <Text style={st.label}>{w('workbench.Row.reasonForFinalAbandon')}</Text>
-          <Input multiline maxLength={300} value={reason} onChangeText={setReason} />
-          <Text style={st.small}>{w('workbench.Row.clientReadsReason')}</Text>
-          <Button
-            kind="danger"
-            title={w('workbench.Row.moveToFinalAbandonBox')}
-            disabled={!reason.trim()}
-            busy={busy}
-            onPress={() => send(reason.trim())}
-          />
-        </View>
-      )}
-    </View>
+    </Card>
   );
 }
 
 const st = StyleSheet.create({
-  card: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius, padding: 14, gap: 10 },
   small: { fontSize: fs.xs, color: c.muted, lineHeight: 17, ...type(400) },
-  label: { fontSize: fs.sm, color: c.text2, ...type(600) },
   locked: { fontSize: fs.sm, color: c.muted, ...type(600) },
-  finalBox: {
-    gap: 8,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: c.badLine,
-    backgroundColor: c.badSoft,
-    borderRadius: radius,
-  },
 });

@@ -87,7 +87,7 @@ export function Recorder({
       <View
         accessible
         accessibilityRole="button"
-        accessibilityLabel={state ? w('chat.Composer.sendVoice') : t.holdVoice}
+        accessibilityLabel={state ? t.sendVoice : t.holdVoice}
         accessibilityActions={
           state
             ? [{ name: 'activate' }, { name: 'cancel', label: w('chat.Composer.cancelVoice') }]

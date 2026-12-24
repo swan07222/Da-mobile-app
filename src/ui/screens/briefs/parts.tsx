@@ -5,6 +5,11 @@ import { c, fs, r as radius, type } from '../../theme';
 
 export const noClient = () => w('briefs.parts.notFilled');
 
+/** The result line of a brief: what was done, or why it was refused */
+export type Message = { ok: boolean; text: string };
+/** Runs one step of a brief at a time, says how it went (the text the step gives) and reads the brief again */
+export type Act = (name: string, step: () => Promise<string>) => Promise<void>;
+
 export function Section({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
   return (
     <View style={st.section}>
@@ -26,6 +31,10 @@ export const st = StyleSheet.create({
   time: { fontSize: fs.xs, color: c.faint, ...type(400, true) },
   meta: { fontSize: fs.xs, color: c.muted, lineHeight: 18, ...type(400) },
   empty: { fontSize: fs.sm, color: c.muted, ...type(400) },
+  label: { fontSize: fs.sm, color: c.text2, ...type(600) },
+  note: { fontSize: fs.base, color: c.text, lineHeight: 21, ...type(400) },
+  item: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: c.subtle, gap: 4 },
+  who: { fontSize: fs.sm, color: c.text, flexShrink: 1, ...type(700) },
   section: {
     overflow: 'hidden',
     backgroundColor: c.surface,

@@ -5,7 +5,8 @@ import { fill, lang, t } from '../../../services/i18n';
 import { openDownload, type Release, releaseLabel } from '../../../services/update';
 import { CubeDrawing } from './CubeDrawing';
 import { Button } from '../../components';
-import { c, fs, title as titleType, type } from '../../theme';
+import { c, title as titleType } from '../../theme';
+import { st as shared } from './parts';
 
 export const notesOf = (rel: Release) =>
   ((lang === 'zh' ? rel.notes?.zh || rel.notes?.en : rel.notes?.en || rel.notes?.zh) || '').trim();
@@ -47,9 +48,9 @@ export function RequiredUpdate({ rel, retry }: { rel: Release | null; retry: () 
         <Text style={[st.h1, titleType]}>{t.updateRequired}</Text>
         {!!rel && (
           <>
-            <Text style={st.updateTitle}>{fill(t.newVersion, { v: releaseLabel(rel) })}</Text>
-            {!!notesOf(rel) && <Text style={st.updateNotes}>{notesOf(rel)}</Text>}
-            <Text style={st.hint}>{t.apkHint}</Text>
+            <Text style={shared.title}>{fill(t.newVersion, { v: releaseLabel(rel) })}</Text>
+            {!!notesOf(rel) && <Text style={shared.notes}>{notesOf(rel)}</Text>}
+            <Text style={shared.hint}>{t.apkHint}</Text>
             <Button icon="download" title={t.downloadApk} onPress={() => downloadUpdate(rel)} />
           </>
         )}
@@ -71,7 +72,4 @@ export function RequiredUpdate({ rel, retry }: { rel: Release | null; retry: () 
 
 const st = StyleSheet.create({
   h1: { fontSize: 30, lineHeight: 36, color: c.text },
-  updateTitle: { fontSize: fs.md, color: c.text, ...type(700) },
-  updateNotes: { fontSize: fs.base, color: c.text, lineHeight: 20, ...type(400) },
-  hint: { fontSize: fs.xs, color: c.muted, lineHeight: 18, ...type(400) },
 });

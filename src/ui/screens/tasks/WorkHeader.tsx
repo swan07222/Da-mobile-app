@@ -1,15 +1,19 @@
+import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { dayOf, fmtDur } from '../../../services/format';
 import { w } from '../../../services/i18n';
 import type { WorkTab } from '../../../services/notify';
-import { fmtTimeBj, isOverdue, leftText, tabName } from '../../../services/tasks/words';
+import { isOverdue, tabName } from '../../../services/tasks/words';
 import { type RowData, TAB_ORDER, type WorkPage } from '../../../services/tasks/workbench';
 import { Flash, Tabs } from '../../components';
 import { c, fs, r as radius, title as titleType, type } from '../../theme';
-import { SOON_MS } from './rowParts';
+import { MyClocks } from './MyClocks';
 
-/** The group's title with its totals, the tabs with their counts, my open shots and their clocks, and what needs attention */
-export function WorkHeader({
+/**
+ * The group's title with its totals, the tabs with their counts, my open shots and their clocks, and what needs attention.
+ * Memoized, so typing in the search box does not redraw it.
+ */
+export const WorkHeader = memo(function WorkHeader({
   data,
   rows,
   tab,
@@ -106,46 +110,9 @@ export function WorkHeader({
         {!!error && <Flash kind="bad" text={error} />}
         {!!data.errorMsg && <Flash kind="bad" text={data.errorMsg.split(' | ').join('\n')} />}
         {showMine && mine && hasClocks && (
-          <View style={st.mine}>
+          <MyClocks mine={mine} now={now} openFixes={() => setTab('fix')}>
             {myCount}
-            {mine.halfPayAt !== null && mine.halfPayAt > now && (
-              <MineLine
-                late={mine.halfPayAt - now < SOON_MS}
-                text={w('page.org-work.myShotsFullPayAt', {
-                  time: fmtTimeBj(mine.halfPayAt),
-                  left: leftText(mine.halfPayAt - now),
-                })}
-              />
-            )}
-            {mine.releaseAt !== null && (
-              <MineLine
-                late={mine.releaseAt - now < SOON_MS}
-                text={w('page.org-work.myShotsReleaseAt', {
-                  time: fmtTimeBj(mine.releaseAt),
-                  left: mine.releaseAt > now ? leftText(mine.releaseAt - now) : w('page.org-work.myShotsNow'),
-                })}
-              />
-            )}
-            {mine.fixes > 0 && (
-              <Pressable onPress={() => setTab('fix')}>
-                <MineLine
-                  link
-                  late={mine.fixAt !== null && mine.fixAt - now < SOON_MS}
-                  text={
-                    mine.fixAt === null
-                      ? w('page.org-work.myShotsFixesNoClock', { n: mine.fixes })
-                      : mine.fixAt > now
-                        ? w('page.org-work.myShotsFixes', {
-                            n: mine.fixes,
-                            time: fmtTimeBj(mine.fixAt),
-                            left: leftText(mine.fixAt - now),
-                          })
-                        : w('page.org-work.myShotsFixesPast', { n: mine.fixes, time: fmtTimeBj(mine.fixAt) })
-                  }
-                />
-              </Pressable>
-            )}
-          </View>
+          </MyClocks>
         )}
         {tab === 'todo' && data.member && !!fix && fix.n > 0 && (
           <Pressable onPress={() => setTab('fix')} style={({ pressed }) => [st.fixFirst, pressed && { opacity: 0.85 }]}>
@@ -177,15 +144,7 @@ export function WorkHeader({
       </View>
     </>
   );
-}
-
-function MineLine({ text, late, link }: { text: string; late?: boolean; link?: boolean }) {
-  return (
-    <Text style={[st.mineLine, late && { color: c.red, ...type(600) }, link && { textDecorationLine: 'underline' }]}>
-      {text}
-    </Text>
-  );
-}
+});
 
 const st = StyleSheet.create({
   titlebar: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6, backgroundColor: c.surface },
@@ -202,17 +161,7 @@ const st = StyleSheet.create({
   summary: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 2, marginTop: 6 },
   sum: { fontSize: fs.sm, color: c.muted, ...type(400) },
   sumB: { color: c.text, ...type(700, true) },
-  mine: {
-    borderWidth: 1,
-    borderColor: c.line,
-    backgroundColor: c.surface,
-    borderRadius: radius,
-    padding: 12,
-    marginBottom: 12,
-    gap: 4,
-  },
   mineN: { fontSize: fs.base, color: c.text, ...type(700) },
-  mineLine: { fontSize: fs.sm, color: c.text2, ...type(400) },
   fixFirst: {
     backgroundColor: c.badSoft,
     borderWidth: 1,

@@ -3,17 +3,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { insertAt, MAX_TEXT } from '../../../services/chat/compose';
 import type { Reply } from '../../../services/chat/messages';
-import { lang, t, w } from '../../../services/i18n';
+import { lang, w } from '../../../services/i18n';
 import { Icon } from '../../components';
 import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 import { c, fs, r, type } from '../../theme';
-import { ChatPicker, type Gif, GifPreview, pickerLabel } from './ChatPicker';
+import { ChatPicker, type Gif, pickerLabel } from './ChatPicker';
+import { EditBar, GifBar, ReplyBar } from './ComposerBars';
 import { QuickReplies } from './QuickReplies';
-import { replyIcon, replyLine } from './Quote';
 import { Recorder } from './Recorder';
 
-const MAX = 4000;
 const WARN = 3600;
 
 export function Composer({
@@ -49,15 +49,14 @@ export function Composer({
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const caret = useRef<{ start: number; end: number } | null>(null);
   const allowGif = !editing && !gif;
-  function insert(icon: string) {
-    const { start, end } = caret.current ?? { start: text.length, end: text.length };
-    const value = text.slice(0, start) + icon + text.slice(end);
-    if (value.length > MAX) {
+  function insert(piece: string, apart = false) {
+    const next = insertAt(text, piece, caret.current, apart);
+    if (!next) {
       Alert.alert(lang === 'zh' ? '消息不能超过 4000 个字符' : 'Messages can contain up to 4,000 characters');
       return;
     }
-    const pos = Math.min(start, text.length) + icon.length;
-    setText(value);
+    const pos = next.caret;
+    setText(next.text);
     caret.current = { start: pos, end: pos };
     requestAnimationFrame(() => input.current?.setSelection(pos, pos));
   }
@@ -75,53 +74,19 @@ export function Composer({
     if (!editing) setShowReplies(false);
     submit();
   };
-  const replySymbol = replying && replyIcon(replying);
-  const left = MAX - text.length;
+  const left = MAX_TEXT - text.length;
   return (
     <>
-      {picking && <ChatPicker insert={insert} attach={allowGif ? setGif : undefined} close={() => setPicking(false)} />}
-      {gif && (
-        <View style={st.replyBar}>
-          <View style={{ width: 54 }}>
-            <GifPreview item={gif} />
-          </View>
-          <Text style={[st.replyText, { flex: 1 }]}>{gif[lang]} · GIF</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={lang === 'zh' ? '移除动图' : 'Remove GIF'}
-            style={st.icon}
-            onPress={() => setGif(null)}
-          >
-            <Icon name="x" size={18} color={c.muted} />
-          </Pressable>
-        </View>
+      {picking && (
+        <ChatPicker
+          insert={icon => insert(icon)}
+          attach={allowGif ? setGif : undefined}
+          close={() => setPicking(false)}
+        />
       )}
-      {replying && !editing && (
-        <View style={st.replyBar}>
-          <View style={{ flex: 1 }}>
-            <Text style={st.replyTo} numberOfLines={1}>
-              {w('chat.Messages.replyingTo', { name: replying.fromName })}
-            </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              {replySymbol && <Icon name={replySymbol} size={13} color={c.muted} />}
-              <Text style={st.replyText} numberOfLines={1}>
-                {replyLine(replying)}
-              </Text>
-            </View>
-          </View>
-          <Pressable onPress={cancelReply} hitSlop={8} accessibilityLabel={w('chat.Composer.cancelReply')}>
-            <Icon name="x" size={18} color={c.muted} />
-          </Pressable>
-        </View>
-      )}
-      {editing && (
-        <View style={st.editBar}>
-          <Text style={st.editText}>{w('chat.Composer.editingMessage')}</Text>
-          <Pressable onPress={cancelEdit} hitSlop={8}>
-            <Text style={st.editCancel}>{t.cancel}</Text>
-          </Pressable>
-        </View>
-      )}
+      {gif && <GifBar gif={gif} remove={() => setGif(null)} />}
+      {replying && !editing && <ReplyBar replying={replying} cancel={cancelReply} />}
+      {editing && <EditBar cancel={cancelEdit} />}
       {showReplies && replies.length > 0 && (
         <ScrollView
           horizontal
@@ -132,13 +97,13 @@ export function Composer({
           <QuickReplies
             items={replies}
             pick={x => {
-              setText(x);
+              insert(x, true);
               setShowReplies(false);
             }}
           />
         </ScrollView>
       )}
-      {left <= MAX - WARN && (
+      {left <= MAX_TEXT - WARN && (
         <Text style={[st.left, left < 0 && { color: c.bad }]}>{w('chat.Composer.charsLeft', { n: left })}</Text>
       )}
       <View style={[st.compose, { paddingBottom: 12 + (keyboard ? 0 : insets.bottom) }]}>
@@ -200,7 +165,7 @@ export function Composer({
               placeholder={w('chat.Composer.writeAMessage')}
               placeholderTextColor={c.faint}
               multiline
-              maxLength={MAX}
+              maxLength={MAX_TEXT}
             />
           </View>
           {recording || (!editing && !gif && !text.trim()) ? (
@@ -227,30 +192,6 @@ export function Composer({
 }
 
 const st = StyleSheet.create({
-  replyBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    backgroundColor: c.surface,
-    borderTopWidth: 1,
-    borderTopColor: c.line,
-    borderLeftWidth: 3,
-    borderLeftColor: c.act,
-  },
-  replyTo: { fontSize: fs.xs, color: c.text, ...type(700) },
-  replyText: { fontSize: fs.sm, color: c.muted, ...type(400) },
-  editBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    backgroundColor: c.act,
-  },
-  editText: { fontSize: fs.sm, color: c.actInk, ...type(600) },
-  editCancel: { fontSize: fs.sm, color: c.actInk, textDecorationLine: 'underline', ...type(600) },
   replies: { flexGrow: 0, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line },
   left: {
     paddingHorizontal: 16,

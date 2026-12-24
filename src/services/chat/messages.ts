@@ -80,7 +80,8 @@ export function rowsOf(msgs: Msg[], pending: Pending[], me: string): Row[] {
     ...pending.map(p => ({ p, from: me, at: p.at, key: `p${p.cid}` })),
   ];
   for (const it of items) {
-    const time = new Date(it.at).getTime();
+    // One not sent on an earlier day still stands last: it belongs to the day above it, not to a second mark of its own.
+    const time = Math.max(new Date(it.at).getTime(), it.p ? at : 0);
     const k = dayKey(time);
     const newDay = k !== day;
     if (newDay) out.push({ kind: 'day', key: `d${k}`, label: dayLabel(it.at) });

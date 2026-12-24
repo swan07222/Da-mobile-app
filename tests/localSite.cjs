@@ -46,7 +46,7 @@ module.exports = async function localSite(t, { load = false, report } = {}) {
   assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
   const phone = () => {
     const store = new Map();
-    return service(
+    const api = service(
       'api',
       {
         './online': service('online', { '@tanstack/react-query': require('@tanstack/react-query') }),
@@ -76,6 +76,7 @@ module.exports = async function localSite(t, { load = false, report } = {}) {
         },
       },
     );
+    return Object.assign(api, { savedToken: () => store.get('m3d.refresh') });
   };
   return { phone, base, password };
 };

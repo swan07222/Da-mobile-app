@@ -1,11 +1,11 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { type Account, checkSession, errorText, me, page, request, sessionId } from '../../../services/api';
+import { type Account, checkSession, errorText, me, page, readJson, request, sessionId } from '../../../services/api';
 import { encodeForm, FORM_TYPE } from '../../../services/form';
 import { t } from '../../../services/i18n';
-import { CompanyLogo } from '../../components/CompanyLogo';
 import { Button, Field, Flash, KeyboardScreen } from '../../components';
+import { CompanyLogo } from '../../components/CompanyLogo';
 import { c, title } from '../../theme';
 
 type Settings = { forced: boolean; askName: boolean; error?: string };
@@ -44,7 +44,7 @@ export default function Password({
           body: encodeForm(fields),
         });
         if (!response.ok) {
-          const data = await response.json().catch(() => null);
+          const data = await readJson(response);
           setError(data?.props?.error || t.error);
           return;
         }

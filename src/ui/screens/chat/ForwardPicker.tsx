@@ -6,7 +6,7 @@ import { t, w } from '../../../services/i18n';
 import { Avatar, Checkbox } from '../../components';
 import { useMotion } from '../../components/Motion';
 import { c, fs, r, type } from '../../theme';
-import { isListed, loadConvs } from './conversationData';
+import { isListed, loadConvs, toggled } from './conversationData';
 
 /** Forward a message: pick up to 10 chats (not project channels) */
 export function ForwardPicker({
@@ -28,18 +28,24 @@ export function ForwardPicker({
   useEffect(() => {
     if (!visible) return;
     setPicked([]);
+    // Closed or opened again meanwhile: an answer from before must not replace a newer list.
+    let current = true;
     loadConvs().then(
-      d => setList(d.conversations.filter(x => isListed(x) && x.id !== from)),
-      () => setList([]),
+      d => current && setList(d.conversations.filter(x => isListed(x) && x.id !== from)),
+      () => current && setList([]),
     );
+    return () => {
+      current = false;
+    };
   }, [visible, from]);
-  const tick = (id: string) =>
-    setPicked(x => (x.includes(id) ? x.filter(y => y !== id) : x.length >= 10 ? x : [...x, id]));
+  const tick = (id: string) => setPicked(x => (x.length >= 10 && !x.includes(id) ? x : toggled(x, id)));
   async function go() {
     setBusy(true);
     try {
       await onSend(picked);
       onClose();
+    } catch {
+      // Said by the caller; the picker stays open to try again.
     } finally {
       setBusy(false);
     }

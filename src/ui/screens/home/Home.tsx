@@ -10,8 +10,8 @@ import * as live from '../../../services/live';
 import { go, type HomeTab, type Stack, safePath, screenFor } from '../../../services/notify';
 import type { Places, WorkPlace } from '../../../services/places';
 import type { Check } from '../../../services/update';
-import { CompanyLogo } from '../../components/CompanyLogo';
 import { Badge, confirm, Icon, type IconName, openOnSite } from '../../components';
+import { CompanyLogo } from '../../components/CompanyLogo';
 import { FestivalBanner } from '../../components/FestivalBanner';
 import { Enter } from '../../components/Motion';
 import { c, title, type } from '../../theme';
@@ -96,6 +96,12 @@ export default function Home({ navigation, route, account, places, briefs, signO
   useEffect(() => {
     if (route.params?.tab) setTab(route.params.tab);
   }, [route.params]);
+  const forget = () => navigation.setParams({ tab: undefined, work: undefined, org: undefined });
+  /** A tab chosen by hand forgets what a notification asked for, or the tab would open there again each time */
+  const choose = (next: HomeTab) => {
+    forget();
+    setTab(next);
+  };
   const selected = tabs.find(x => x.key === tab) ?? tabs[0];
   const shown = selected.key;
   useBadgeSync('chat', focused && shown !== 'chats', setChat);
@@ -130,7 +136,7 @@ export default function Home({ navigation, route, account, places, briefs, signO
         {shown === 'chats' && (
           <Conversations
             me={account.id}
-            open={cv => navigation.navigate('Chat', { id: cv.id, title: cv.title })}
+            open={cv => navigation.navigate('Chat', { id: cv.id, title: cv.title, seq: cv.seq })}
             onUnread={setChat}
           />
         )}
@@ -144,8 +150,8 @@ export default function Home({ navigation, route, account, places, briefs, signO
         {shown === 'tasks' && (
           <Tasks
             places={work}
-            start={route.params?.work}
-            startOrg={route.params?.org}
+            request={route.params}
+            onOrg={forget}
             open={(org, r, wt) => navigation.navigate('Task', { org, id: r.id, tab: wt, title: r.code || r.name })}
           />
         )}
@@ -163,7 +169,7 @@ export default function Home({ navigation, route, account, places, briefs, signO
                 on && { backgroundColor: c.subtle },
                 pressed && { backgroundColor: c.hover },
               ]}
-              onPress={() => setTab(x.key)}
+              onPress={() => choose(x.key)}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               accessibilityLabel={x.badge ? x.label + ', ' + x.badge : x.label}

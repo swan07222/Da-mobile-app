@@ -1,5 +1,20 @@
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
+import { api } from '../../../services/api';
 import { c, fs, r, type } from '../../theme';
+
+/** The platform's ready answers, asked again each time the chat comes into view */
+export function useQuickReplies(focused: boolean) {
+  const [replies, setReplies] = useState<string[]>([]);
+  useEffect(() => {
+    if (!focused) return;
+    api<{ replies: string[] }>('/chat/api/quick-replies').then(
+      d => setReplies(d.replies || []),
+      () => {},
+    );
+  }, [focused]);
+  return replies;
+}
 
 /** The platform's ready answers, one press puts one in the message box */
 export const QuickReplies = ({ items, pick }: { items: string[]; pick: (text: string) => void }) =>

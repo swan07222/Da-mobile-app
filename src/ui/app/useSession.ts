@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import {
   type Account,
+  ApiError,
   signOut as apiSignOut,
   me,
   resume,
@@ -68,7 +69,7 @@ export function useSession() {
       if (result) signedIn(result);
       else reset();
     } catch (e) {
-      if (id === sessionId()) setState(unreachable(e) ? 'retry' : 'out');
+      if (id === sessionId()) setState(unreachable(e) || (e instanceof ApiError && e.status !== 401) ? 'retry' : 'out');
     } finally {
       restoring.current = false;
     }

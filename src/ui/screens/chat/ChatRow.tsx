@@ -2,18 +2,16 @@
 // translation. Rows are memoized and take only stable handlers, so typing in the composer or a new message elsewhere never
 // redraws the whole list.
 import { memo } from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { siteImage } from '../../../services/api';
-import { systemLabel } from '../../../services/chat/directory';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Msg, Pending, Readers, Row } from '../../../services/chat/messages';
-import { clock, fmtBytes } from '../../../services/format';
+import { clock } from '../../../services/format';
 import { w } from '../../../services/i18n';
-import { go, safePath, screenFor } from '../../../services/notify';
-import { Avatar, Icon, openOnSite } from '../../components';
+import { Avatar } from '../../components';
 import { c, fs, r, type } from '../../theme';
+import { MessageBody } from './MessageBody';
 import { Forwarded, ReplyQuote } from './Quote';
 import { Reactions } from './Reactions';
-import { Voice } from './Voice';
+import { SystemCard } from './SystemCard';
 
 /** What a row may do; the screen passes one object that never changes, whose calls reach its latest state */
 export type RowHandlers = {
@@ -23,8 +21,6 @@ export type RowHandlers = {
   react: (m: Msg, emoji: string) => void;
   jump: (seq: number) => void;
 };
-
-const extOf = (name: string) => (/\.([a-z0-9]{1,5})$/i.exec(name)?.[1] || '').toUpperCase();
 
 type Props = {
   item: Row;
@@ -100,44 +96,12 @@ export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, tr
           >
             {!!m?.forwarded && <Forwarded name={m.forwarded.fromName} mine={mine} />}
             {reply && <ReplyQuote q={reply} mine={mine} onPress={() => h.jump(reply.seq)} />}
-            <Body m={m} p={p} mine={mine} conv={conv} />
+            <MessageBody m={m} p={p} mine={mine} conv={conv} />
             {(m?.editedAt || mine) && (
               <Text style={[st.meta, { textAlign: mine ? 'right' : 'left', marginTop: 2 }, mine && { color: c.work }]}>
                 {m?.editedAt ? `${w('chat.Messages.edited')} ` : ''}
                 {p && !p.failed ? w('chat.Messages.sending') : ''}
-                {mine && m && readers ? (
-                  <Text
-                    style={[st.tick, readers.count > 0 && { color: c.act }]}
-                    suppressHighlighting={false}
-                    accessibilityRole="button"
-                    accessibilityLabel={readersText(readers)}
-                    onPress={() =>
-                      Alert.alert(
-                        readers.count
-                          ? w('chat.Messages.readCount', { n: readers.count })
-                          : w('chat.Messages.readByNone'),
-                        readersText(readers),
-                      )
-                    }
-                  >
-                    {readers.total > 0 && readers.count === readers.total ? '✓✓' : '✓'}
-                    {readers.count > 0 ? (
-                      <Text style={st.readers}>
-                        {' '}
-                        {readers.count === readers.total
-                          ? w('chat.Messages.readAll')
-                          : w('chat.Messages.readCount', { n: readers.count })}
-                      </Text>
-                    ) : null}
-                  </Text>
-                ) : mine && m ? (
-                  <Text
-                    style={[st.tick, read && { color: c.act }]}
-                    accessibilityLabel={read ? w('chat.Messages.read') : w('chat.Messages.sent')}
-                  >
-                    {read ? '✓✓' : '✓'}
-                  </Text>
-                ) : null}
+                {mine && m ? <ReadTick read={read} readers={readers} /> : null}
               </Text>
             )}
             {p?.failed && (
@@ -160,98 +124,37 @@ export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, tr
   );
 });
 
-function SystemCard({ m }: { m: Msg }) {
-  const s = m.system;
-  const path = safePath(s?.url);
-  const target = screenFor(path);
-  return (
-    <View style={st.system}>
-      <Text style={st.sysTitle}>{systemLabel(s?.kind || '')}</Text>
-      {!!m.text && <Text style={st.sysText}>{m.text}</Text>}
-      {!!s?.note && <Text style={st.sysNote}>{s.note}</Text>}
-      <View style={st.sysFoot}>
-        <Text style={st.meta}>{clock(m.at)}</Text>
-        {!!path && (
-          <Pressable onPress={() => (target ? go(target) : openOnSite(path))}>
-            <Text style={st.sysLink}>{w('chat.Messages.openProject')} ↗</Text>
-          </Pressable>
-        )}
-      </View>
-    </View>
-  );
-}
-
-/** What a bubble holds: a photo, a file card, the words */
-function Body({ m, p, mine, conv }: { m?: Msg; p?: Pending; mine: boolean; conv: string }) {
-  const fg = mine ? { color: c.onInk } : null;
-  const text = m?.text ?? p?.text ?? '';
-  const file = m?.file;
-  const expired = Boolean(file && (file.expired || m?.fileExpired));
-  return (
-    <>
-      {p?.upload && p.voice ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Icon name="mic" size={16} color={mine ? c.onInk : c.text} />
-          <Text style={[st.text, fg]}>{w('chat.Messages.voiceMessage')}</Text>
-        </View>
-      ) : null}
-      {p?.upload && !p.voice && <FileCard file={p.upload} mine={mine} />}
-      {file && expired && (
-        <View style={[st.file, mine && { borderColor: c.muted }]}>
-          <Text style={[st.fileName, fg]} numberOfLines={1}>
-            {file.name}
-          </Text>
-          <Text style={[st.fileSize, mine && { color: c.onInkMuted }]}>{w('chat.Messages.fileExpired')}</Text>
-        </View>
-      )}
-      {file && !expired && m?.voice && <Voice conv={conv} seq={m.seq} ms={m.voice.ms} mine={mine} />}
-      {m && file && !expired && file.image && (
-        <Image
-          source={siteImage(`/chat/files/${conv}/${m.seq}`)}
-          style={st.image}
-          resizeMode="cover"
-          accessibilityLabel={file.name}
-        />
-      )}
-      {file && !expired && !file.image && !m?.voice && <FileCard file={file} mine={mine} downloadable />}
-      {!!text && <Text style={[st.text, fg]}>{text}</Text>}
-    </>
-  );
-}
-
-/** A file's extension, name and size; downloadable: with the words for a tap */
-function FileCard({
-  file,
-  mine,
-  downloadable,
-}: {
-  file: { name: string; size: number };
-  mine: boolean;
-  downloadable?: boolean;
-}) {
-  const fg = mine ? { color: c.onInk } : null;
-  const ext = extOf(file.name);
-  return (
-    <View style={[st.file, mine && { borderColor: c.muted }]}>
-      {ext ? (
-        <Text style={[st.fileExt, fg]}>{ext}</Text>
-      ) : (
-        <Icon name="file" size={16} color={mine ? c.onInk : c.text2} />
-      )}
-      <Text style={[st.fileName, fg]} numberOfLines={1}>
-        {file.name}
+/** ✓ sent, ✓✓ read; in a group with how many read it, and a tap says who */
+function ReadTick({ read, readers }: { read: boolean; readers?: Readers }) {
+  if (!readers)
+    return (
+      <Text
+        style={[st.tick, read && { color: c.act }]}
+        accessibilityLabel={read ? w('chat.Messages.read') : w('chat.Messages.sent')}
+      >
+        {read ? '✓✓' : '✓'}
       </Text>
-      {downloadable ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <Text style={[st.fileSize, mine && { color: c.onInkMuted }]}>
-            {fmtBytes(file.size)} · {w('chat.Messages.download')}
-          </Text>
-          <Icon name="download" size={13} color={mine ? c.onInkMuted : c.faint} />
-        </View>
-      ) : (
-        <Text style={[st.fileSize, mine && { color: c.onInkMuted }]}>{fmtBytes(file.size)}</Text>
-      )}
-    </View>
+    );
+  const { count, total } = readers;
+  const all = count === total;
+  return (
+    <Text
+      style={[st.tick, count > 0 && { color: c.act }]}
+      suppressHighlighting={false}
+      accessibilityRole="button"
+      accessibilityLabel={readersText(readers)}
+      onPress={() =>
+        Alert.alert(
+          count ? w('chat.Messages.readCount', { n: count }) : w('chat.Messages.readByNone'),
+          readersText(readers),
+        )
+      }
+    >
+      {total > 0 && all ? '✓✓' : '✓'}
+      {count > 0 ? (
+        <Text style={st.readers}> {all ? w('chat.Messages.readAll') : w('chat.Messages.readCount', { n: count })}</Text>
+      ) : null}
+    </Text>
   );
 }
 
@@ -283,24 +186,9 @@ const st = StyleSheet.create({
   photoBubble: { padding: 4 },
   recalled: { borderStyle: 'dashed', borderColor: c.lineStrong, backgroundColor: 'transparent' },
   recalledText: { fontStyle: 'italic', fontSize: fs.sm, color: c.muted, ...type(400) },
-  text: { fontSize: fs.md, color: c.text, lineHeight: 23, ...type(400) },
   meta: { fontSize: fs.xs, color: c.faint, ...type(400, true) },
   tick: { fontSize: fs.xs, color: c.work, letterSpacing: -2, ...type(700, true) },
   readers: { letterSpacing: 0, textDecorationLine: 'underline', textDecorationStyle: 'dotted' },
-  image: { width: 220, maxWidth: '100%', aspectRatio: 1, borderRadius: r, backgroundColor: c.hover },
-  file: {
-    minWidth: 180,
-    marginBottom: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: c.lineStrong,
-    borderRadius: r,
-    gap: 1,
-  },
-  fileExt: { fontSize: fs.xs, color: c.text2, ...type(700, true) },
-  fileName: { fontSize: fs.sm, color: c.text, ...type(600) },
-  fileSize: { fontSize: fs.xs, color: c.faint, ...type(400) },
   tr: {
     maxWidth: '78%',
     marginTop: 3,
@@ -314,21 +202,4 @@ const st = StyleSheet.create({
     borderRadius: r,
     ...type(400),
   },
-  system: {
-    alignSelf: 'center',
-    width: '88%',
-    marginVertical: 10,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: c.line,
-    borderRadius: r,
-    backgroundColor: c.surface,
-    alignItems: 'center',
-    gap: 4,
-  },
-  sysTitle: { fontSize: fs.sm, color: c.text, ...type(700) },
-  sysText: { fontSize: fs.sm, color: c.text2, textAlign: 'center', ...type(400) },
-  sysNote: { fontSize: fs.sm, color: c.muted, textAlign: 'center', ...type(400) },
-  sysFoot: { flexDirection: 'row', gap: 12, alignItems: 'center', marginTop: 2 },
-  sysLink: { fontSize: fs.xs, color: c.ink, textDecorationLine: 'underline', ...type(600) },
 });

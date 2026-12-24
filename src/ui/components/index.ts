@@ -11,5 +11,6 @@ export { KeyboardScreen } from './KeyboardScreen';
 export { Badge, Pill, Tag, type Tone } from './Labels';
 export { MenuHost, type MenuItem, menu } from './Menu';
 export { ModalHead } from './ModalHead';
+export { SiteImage } from './SiteImage';
 export { JoinSteps } from './Steps';
 export { Chips, Tabs } from './Tabs';

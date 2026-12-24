@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const service = require('./service.cjs');
+const { site } = require('./helpers/api.cjs');
 
 // expo-file-system's File and Directory over a real temporary folder
 function fakeFs(root) {
@@ -116,6 +117,19 @@ test('upload cleanup removes only Expo cache copies, preserving originals, stage
   assert.ok(retained.every(file => file.exists));
 });
 
+test('a long name keeps its extension and fits the 255 bytes a phone allows', t => {
+  const { files } = setup(t);
+  const nameOf = name => path.basename(files.localFile(['chat', 'c', '1'], name).uri);
+  const chinese = nameOf(`12-${'镜头素材最终版'.repeat(20)}.zip`);
+  assert.ok(Buffer.byteLength(chinese) <= 255, String(Buffer.byteLength(chinese)));
+  assert.match(chinese, /^12-镜头.*\.zip$/);
+  const emoji = nameOf(`${'🎬'.repeat(120)}.mp4`);
+  assert.ok(Buffer.byteLength(emoji) <= 255);
+  assert.match(emoji, /^(?:🎬)+\.mp4$/u);
+  assert.equal(nameOf('short 名.pdf'), 'short 名.pdf');
+  assert.equal(nameOf('..'), '_');
+});
+
 test('a task keeps only the directory of its current ZIP, including a download running into it', t => {
   const { files, put } = setup(t);
   const old = put(['tasks', 'g', 's1', 'todo', '1', 'aa'], 'old.zip', true);
@@ -161,4 +175,90 @@ test('an explicit sign-out removes only that account’s downloads and staged up
   );
   assert.equal(theirs.exists, true);
   files.forgetAccountFiles();
+});
+
+test('cache paths isolate accounts, tasks and untrusted segments', () => {
+  let owner = 'a';
+  const files = service('files', {
+    './api': { accountId: () => owner },
+    './config': site,
+    'expo-sharing': {},
+    'expo-crypto': {},
+    'expo-file-system': {
+      Paths: { cache: 'cache' },
+      Directory: class {
+        constructor(...p) {
+          this.exists = true;
+          this.uri = p.join('/');
+        }
+      },
+      File: class {
+        constructor(dir, name) {
+          this.uri = dir.uri + '/' + name;
+        }
+      },
+    },
+  });
+  const path = task => files.localFile(['tasks', 'g', task], 'model.zip').uri;
+  const a = path('first');
+  assert.notEqual(a, path('second'));
+  owner = 'b';
+  assert.notEqual(a, path('first'));
+  assert.ok(!path('../escape').includes('..'));
+  assert.throws(() => files.validateHeader(Buffer.from('<html>' + 'x'.repeat(8000)), false));
+  assert.throws(() => files.validateHeader(Buffer.from('not a zip'), true));
+  files.validateHeader(Buffer.from([80, 75, 3, 4]), true);
+});
+
+test('a large login page cannot replace a previously downloaded ZIP', async () => {
+  const target = { name: 'model.zip', parentDirectory: {}, exists: true };
+  let moved = false,
+    removed = false;
+  class File {
+    exists = true;
+    size = 50000;
+    static async downloadFileAsync(_url, partial) {
+      return partial;
+    }
+    open() {
+      return { readBytes: length => Buffer.from('<html>' + 'x'.repeat(length)).subarray(0, length), close() {} };
+    }
+    delete() {
+      removed = true;
+    }
+    async move() {
+      moved = true;
+    }
+  }
+  const files = service('files', {
+    './api': { sessionId: () => 1, checkSession() {}, freshToken: async () => 'a', authHeaders: () => ({}) },
+    './config': site,
+    'expo-sharing': {},
+    'expo-crypto': { randomUUID: () => 'temporary' },
+    'expo-file-system': { File },
+  });
+  await assert.rejects(files.download('/download', target), /Invalid download/);
+  assert.equal(moved, false);
+  assert.equal(removed, true);
+  assert.equal(target.exists, true);
+});
+
+test('download checks exact length and a server supplied digest', async () => {
+  const { matches } = service('files', {
+    'expo-file-system': {},
+    'expo-sharing': {},
+    'expo-crypto': {},
+    './api': {},
+    './config': site,
+  });
+  const file = {
+    size: 5,
+    digest: async algorithm => {
+      assert.equal(algorithm, 'SHA-256');
+      return 'a';
+    },
+  };
+  assert.equal(await matches(file, { size: 6 }), false);
+  assert.equal(await matches(file, { sha256: 'b' }), false);
+  assert.equal(await matches(file, { size: 5, sha256: 'a' }), true);
 });

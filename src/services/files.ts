@@ -7,14 +7,30 @@ import * as Sharing from 'expo-sharing';
 import { accountId, authHeaders, checkSession, freshToken, sessionId } from './api';
 import { currentSite } from './config';
 
+// Phones keep names of up to 255 bytes, and a Chinese character takes three: leave room and count bytes.
+const NAME_BYTES = 200;
+const bytesOf = (ch: string) => {
+  const code = ch.codePointAt(0) || 0;
+  return code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+};
+/** Shortens the part before the extension, so the phone still knows what kind of file it is */
+function shorten(name: string) {
+  const ext = /\.[A-Za-z0-9]{1,12}$/.exec(name)?.[0] || '';
+  let out = '';
+  let left = NAME_BYTES - ext.length;
+  for (const ch of name.slice(0, name.length - ext.length)) {
+    left -= bytesOf(ch);
+    if (left < 0) break;
+    out += ch;
+  }
+  return out + ext;
+}
+
 /** A file name that is safe on the phone */
 function safeName(name: string) {
   const cleaned = String(name || 'file').replace(/[\\/:*?"<>|%#]/g, '_');
   return (
-    Array.from(cleaned, ch => (ch.charCodeAt(0) < 32 ? '_' : ch))
-      .join('')
-      .slice(0, 150)
-      .replace(/^\.+$/, '_') || 'file'
+    shorten(Array.from(cleaned, ch => (ch.charCodeAt(0) < 32 ? '_' : ch)).join('')).replace(/^\.+$/, '_') || 'file'
   );
 }
 
@@ -46,6 +62,15 @@ export function discardUpload(uri?: string) {
     if (uploadFolders.some(name => parent === bare(new Directory(Paths.cache, name).uri)) && file.exists) file.delete();
   } catch {
     // Retry orphan cleanup on sign-out and the next cold start.
+  }
+}
+
+/** A local file's size in bytes, 0 when it cannot be read */
+export function sizeOf(uri: string) {
+  try {
+    return new File(uri).size || 0;
+  } catch {
+    return 0;
   }
 }
 
@@ -87,6 +112,16 @@ export function pruneKept(folder: string[], keep: File | null) {
   if (!visit(root)) root.delete();
 }
 
+/** Removes the downloaded copies of one folder, such as a chat the person is no longer in */
+export function forgetDownloads(folder: string[]) {
+  try {
+    const dir = accountFolder(false, folder);
+    if (dir.exists) dir.delete();
+  } catch {
+    // A file still open elsewhere goes with the next sign-out.
+  }
+}
+
 /** Removes everything this account downloaded or staged on the phone (an explicit sign-out) */
 export function forgetAccountFiles() {
   for (const keep of [true, false]) {
@@ -119,9 +154,26 @@ export async function matches(file: File, expected: ExpectedFile) {
   );
 }
 
+/** Puts a file that has arrived in its place, once it is the right one */
+export async function accept(f: File, target: File, expected: ExpectedFile, session: number, signal?: AbortSignal) {
+  const handle = f.open();
+  try {
+    validateHeader(await handle.readBytes(Math.min(f.size, 4096)), /\.zip$/i.test(target.name));
+  } finally {
+    handle.close();
+  }
+  checkSession(session);
+  if (!(await matches(f, expected))) throw new Error('Invalid download');
+  checkSession(session);
+  if (signal?.aborted) throw new Error('Cancelled');
+  await f.move(target, { overwrite: true });
+  checkSession(session);
+  return target;
+}
+
 /**
  * Downloads a signed-in address of the platform to target (replacing an older copy). onProgress: 0..1.
- * A partial file left by a failed download is removed.
+ * A partial file left by a failed download is removed; a task's ZIP carries on instead (tasks/download.ts).
  */
 export async function download(
   path: string,
@@ -145,19 +197,7 @@ export async function download(
         if (onProgress && p.totalBytes > 0) onProgress(p.bytesWritten / p.totalBytes);
       },
     });
-    const handle = f.open();
-    try {
-      validateHeader(await handle.readBytes(Math.min(f.size, 4096)), /\.zip$/i.test(target.name));
-    } finally {
-      handle.close();
-    }
-    checkSession(session);
-    if (!(await matches(f, expected))) throw new Error('Invalid download');
-    checkSession(session);
-    if (signal?.aborted) throw new Error('Cancelled');
-    await f.move(target, { overwrite: true });
-    checkSession(session);
-    return target;
+    return await accept(f, target, expected, session, signal);
   } catch (e) {
     try {
       if (partial.exists) partial.delete();

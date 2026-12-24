@@ -162,6 +162,42 @@ for (const stage of ['permission', 'audio mode', 'preparation']) {
   });
 }
 
+for (const stage of ['permission', 'audio mode', 'preparation']) {
+  test('leaving the chat during ' + stage + ' never turns the microphone on, and says nothing', async () => {
+    const wait = Promise.withResolvers();
+    const modes = [];
+    const x = fixture({
+      ui: {
+        ...(stage === 'permission' ? { permission: () => wait.promise } : {}),
+        audioMode: async on => {
+          modes.push(on);
+          if (on && stage === 'audio mode') await wait.promise;
+        },
+      },
+      rec: stage === 'preparation' ? { prepareToRecordAsync: () => wait.promise } : {},
+    });
+    const done = x.press();
+    await flush();
+    x.hold.cancel();
+    wait.resolve(true);
+    await done;
+    assert.deepEqual(modes, stage === 'permission' ? [] : [true, false], 'recording mode never stays on');
+    assert.equal(x.calls.includes('stop'), stage === 'preparation');
+    for (const c of ['start', 'short', 'failed']) assert.equal(x.calls.includes(c), false);
+    assert.equal(x.sent.length, 0);
+  });
+}
+
+test('a microphone that did not start sends no silent note', async () => {
+  const x = fixture({ rec: { getStatus: () => ({ isRecording: false, durationMillis: 1500 }) } });
+  const done = x.press();
+  await flush();
+  x.hold.release();
+  await done;
+  assert.equal(x.sent.length, 0);
+  assert.deepEqual(x.calls.slice(-4), ['stop', 'disable', 'discard', 'failed']);
+});
+
 test('a system interruption during stop suppresses delivery and overlapping holds', async () => {
   const wait = Promise.withResolvers();
   const x = fixture({ rec: { stop: () => wait.promise } });

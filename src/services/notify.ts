@@ -13,7 +13,9 @@ export type HomeTab = 'chats' | 'notices' | 'tasks' | 'briefs' | 'me';
 export type WorkTab = 'todo' | 'fix' | 'review' | 'approved' | 'final';
 export type Stack = {
   Home: { tab?: HomeTab; work?: WorkTab; org?: string } | undefined;
-  Chat: { id: string; title: string };
+  /** seq: the message to open at, the newest without one */
+  Chat: { id: string; title: string; seq?: number };
+  /** org '': the site is asked which work group has the shot (FindTask) */
   Task: { org: string; id: string; tab: WorkTab; title: string };
   Brief: { id: string; title: string };
 };
@@ -73,7 +75,10 @@ export function screenFor(rawPath: string): Route | null {
     return { name: 'Home', params: { tab: 'tasks', work: tab, org: m[1] } };
   }
   m = /^\/work\/shot\/([^/]+)$/.exec(path);
-  if (m) return { name: 'Home', params: { tab: 'tasks' } };
+  if (m) {
+    const id = routeId(m[1]);
+    return id ? { name: 'Task', params: { org: '', id, tab: 'todo', title: t.tasks } } : null;
+  }
   return null;
 }
 

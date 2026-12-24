@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { errorText, post } from '../../../services/api';
+import { post } from '../../../services/api';
 import { type Directory, type Person, peopleGroups } from '../../../services/chat/directory';
 import { t, w } from '../../../services/i18n';
 import { Avatar, Button, Checkbox, Empty, Flash, Input, KeyboardScreen, ModalHead } from '../../components';
 import { useMotion } from '../../components/Motion';
 import { c, fs, type } from '../../theme';
-import { direct, loadPeople } from './conversationData';
+import { direct, loadPeople, toggled } from './conversationData';
+import { useAct } from './useAct';
 
 /**
  * Pick people. A direct message (a tap opens it), a new group (tick two or more, name it) or, with `invite`, more people
@@ -33,8 +34,7 @@ export function People({
   const [name, setName] = useState('');
   const [failed, setFailed] = useState(false);
   const [q, setQ] = useState('');
-  const [busy, setBusy] = useState('');
-  const [error, setError] = useState('');
+  const { busy, error, setError, act } = useAct();
   useEffect(() => {
     if (!visible) return;
     setQ('');
@@ -57,16 +57,13 @@ export function People({
     return () => {
       active = false;
     };
-  }, [visible, invite]);
+  }, [visible, invite, setError]);
 
   const groups = useMemo(() => (data ? peopleGroups(data, q, have) : []), [data, q, have]);
-  const tick = (id: string) => setPicked(x => (x.includes(id) ? x.filter(y => y !== id) : [...x, id]));
   const ready = invite ? picked.length > 0 : picked.length >= 2 && Boolean(name.trim());
-  async function makeGroup() {
+  function makeGroup() {
     if (busy || !ready) return;
-    setBusy('group');
-    setError('');
-    try {
+    void act('group', async () => {
       if (invite) {
         await post(`/chat/api/c/${invite}/members`, { members: picked });
         open(invite, '');
@@ -74,25 +71,11 @@ export function People({
         const d = await post<{ id: string }>('/chat/api/groups', { name: name.trim(), members: picked });
         open(d.id, name.trim());
       }
-    } catch (e) {
-      setError(errorText(e, t.network));
-    }
-    setBusy('');
+    });
   }
-  const pick = async (p: Person) => {
-    if (grouping) {
-      tick(p.id);
-      return;
-    }
-    if (busy) return;
-    setBusy(p.id);
-    setError('');
-    try {
-      open(await direct(p.id), p.name);
-    } catch (e) {
-      setError(errorText(e, t.network));
-    }
-    setBusy('');
+  const pick = (p: Person) => {
+    if (grouping) setPicked(x => toggled(x, p.id));
+    else if (!busy) void act(p.id, async () => open(await direct(p.id), p.name));
   };
   return (
     <Modal visible={visible} animationType={motion ? 'slide' : 'none'} onRequestClose={close}>

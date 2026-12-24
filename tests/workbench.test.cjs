@@ -9,8 +9,8 @@ class ApiError extends Error {
   }
 }
 
-function workbench(page, api) {
-  return service('tasks/workbench', { '../api': { page, api, ApiError }, zod: require('zod') });
+function workbench(page, api, request) {
+  return service('tasks/workbench', { '../api': { page, api, request, ApiError }, zod: require('zod') });
 }
 
 test('a moved task is looked up in the original tab first, then in workbench order', async () => {
@@ -26,6 +26,25 @@ test('a moved task is looked up in the original tab first, then in workbench ord
     '/group%20one/work?find=shot%20%231',
     '/group%20one/work/fix?find=shot%20%231',
   ]);
+});
+
+test('a link to a shot alone finds its work group and tab where the site sends it', async () => {
+  let answer;
+  const asked = [];
+  const client = workbench(undefined, undefined, async path => {
+    asked.push(path);
+    return answer;
+  });
+  const at = (path, status = 200) => {
+    answer = { ok: status < 400, status, url: 'https://example.test' + path };
+    return client.locateTask('shot #1');
+  };
+  assert.deepEqual(await at('/g-1/work/fix?production=&find=x&open=x#task-x'), { org: 'g-1', tab: 'fix' });
+  assert.deepEqual(await at('/g-1/work?find=x'), { org: 'g-1', tab: 'todo' });
+  assert.equal(await at('/dispatch/projects/p1?shot=S1'), null);
+  assert.equal(await at('/start'), null);
+  await assert.rejects(at('/work/shot/x', 503), e => e.status === 503);
+  assert.equal(asked[0], '/work/shot/shot%20%231');
 });
 
 test('only a missing deadline endpoint falls back to the full workbench', async () => {
@@ -81,4 +100,23 @@ test('leaving an upload receipt screen cancels its timer and prevents follow-up 
   await assert.rejects(pending, upload.Stopped);
   assert.equal(timers.size, 0);
   assert.equal(calls, 1);
+});
+
+test('the profile lists several roles apart, from a site that sends a list or one text', async () => {
+  const rolesOf = async roles => {
+    const places = service('places', {
+      './api': { page: async () => ({ shared: { nav: [], me: { id: 'a', roles } } }) },
+    });
+    return (await places.loadPlaces()).me.roles;
+  };
+  assert.equal(await rolesOf(['Dispatch', 'Review']), 'Dispatch · Review');
+  assert.equal(await rolesOf('Dispatch, Review'), 'Dispatch, Review');
+  assert.equal(await rolesOf(undefined), '');
+});
+
+test('a shot that left the group shows what was done to it, not its old buttons', () => {
+  const { goneText } = require('./service.cjs')('tasks/words', { '../format': {}, '../i18n': { w: k => k } });
+  assert.deepEqual(goneText({ kind: 'ok', text: 'You abandoned S0004.' }), { title: 'You abandoned S0004.' });
+  for (const last of [null, { kind: 'bad', text: 'No network' }])
+    assert.equal(goneText(last).title, 'workbench.Row.thisTaskIsNoLonger');
 });

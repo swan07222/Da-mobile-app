@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { type Account, sessionId } from '../../services/api';
 import { canSeeBriefs } from '../../services/briefs';
+import { watchMembership } from '../../services/chat/membership';
 import { watchDevice } from '../../services/device';
 import * as live from '../../services/live';
 import { loadPlaces, type Places } from '../../services/places';
@@ -42,7 +43,7 @@ export function usePlaces(account: Account | null, signedIn: boolean) {
         }
       }, 500);
     };
-    const offs = ['open', 'notice', 'work'].map(e => live.on(e, lookPlaces));
+    const offs = [...['open', 'notice', 'work'].map(e => live.on(e, lookPlaces)), watchMembership()];
     const sub = AppState.addEventListener('change', s => {
       if (s === 'active') lookPlaces();
     });

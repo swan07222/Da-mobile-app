@@ -56,6 +56,6 @@ const st = StyleSheet.create({
   },
   quoteMine: { backgroundColor: c.inkSoft },
   quoteName: { fontSize: fs.xs, color: c.text, ...type(700) },
-  quoteText: { fontSize: fs.sm, color: c.muted, ...type(400) },
-  forwarded: { marginBottom: 3, fontSize: fs.xs, fontStyle: 'italic', color: c.muted, ...type(400) },
+  quoteText: { flexShrink: 1, fontSize: fs.sm, color: c.muted, ...type(400) },
+  forwarded: { flexShrink: 1, marginBottom: 3, fontSize: fs.xs, fontStyle: 'italic', color: c.muted, ...type(400) },
 });

@@ -1,10 +1,10 @@
 import type React from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
-import { siteImage } from '../../../services/api';
+import { StyleSheet, Text, View } from 'react-native';
 import { fmtClock, fmtTime } from '../../../services/format';
 import { w } from '../../../services/i18n';
 import { noteText } from '../../../services/tasks/words';
 import type { RowData } from '../../../services/tasks/workbench';
+import { SiteImage } from '../../components';
 import { c, fs, r as radius, type } from '../../theme';
 
 /** The reviewer's note: red box for a shot sent back, grey for a passed one with words (Row.tsx ReviewNote, without the appeal) */
@@ -16,7 +16,7 @@ export function ReviewNote({ r, base, children }: { r: RowData; base: string; ch
       <Text style={st.small}>{w('workbench.Row.markedFramesClickAnImage', { n: v.marks.length })}</Text>
       {v.marks.map(m => (
         <View key={m.id}>
-          <Image source={siteImage(`${base}/marks/${encodeURIComponent(m.id)}`)} style={st.mark} resizeMode="contain" />
+          <SiteImage path={`${base}/marks/${encodeURIComponent(m.id)}`} style={st.mark} resizeMode="contain" />
           <Text style={st.small}>
             {fmtClock(m.t)}
             {m.note ? ` · ${m.note}` : ''}

@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { ApiError, api, page } from '../api';
+import { ApiError, api, page, request } from '../api';
 import type { WorkTab } from '../notify';
 
 export type NotePart = { text: string; sec?: number; t?: number };
-export type Mark = { id: string; t: number; note: string };
+type Mark = { id: string; t: number; note: string };
 export type RowData = {
   id: string;
   code: string;
@@ -111,6 +111,15 @@ const tabPath = (org: string, tab: WorkTab) => `/${encodeURIComponent(org)}/work
 /** One tab of the workbench page, as data (extra: ?page= / ?q= / ?find=) */
 export async function loadWork(org: string, tab: WorkTab, extra = ''): Promise<WorkPage> {
   return (await page<WorkPage>(tabPath(org, tab) + extra)).props;
+}
+
+/** The work group and tab that list the shot now, as the site's own link for it (/work/shot/ID) finds them; null: not a workbench */
+export async function locateTask(id: string): Promise<{ org: string; tab: WorkTab } | null> {
+  const r = await request(`/work/shot/${encodeURIComponent(id)}`, { headers: { 'X-M3D-Page': '1' } });
+  const m = /^https?:\/\/[^/]+\/([A-Za-z0-9_-]+)\/work(?:\/(fix|review|approved|final))?(?:[?#]|$)/.exec(r.url || '');
+  if (m) return { org: m[1], tab: (m[2] as WorkTab | undefined) ?? 'todo' };
+  if (!r.ok) throw new ApiError(r.status, 'error');
+  return null;
 }
 
 /** The shot's row as the workbench shows it now: in the tab it was in, else in another (it may have moved on) */

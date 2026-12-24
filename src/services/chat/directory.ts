@@ -48,6 +48,17 @@ export function systemLabel(kind: string) {
   return w('chat.ChatList.systemNotice');
 }
 
+/** The list without a group the person is no longer in, and its unread messages off the total */
+export function withoutChat<T extends { conversations: Conv[]; total?: number }>(list: T, id: string): T {
+  const cv = list.conversations.find(x => x.id === id);
+  if (!cv) return list;
+  return {
+    ...list,
+    conversations: list.conversations.filter(x => x !== cv),
+    ...(list.total === undefined ? {} : { total: Math.max(0, list.total - (cv.unread || 0)) }),
+  };
+}
+
 export function conversationSections(
   listed: Conv[],
   directory: Directory | null,

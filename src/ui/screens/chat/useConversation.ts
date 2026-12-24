@@ -1,18 +1,37 @@
 import { useIsFocused } from '@react-navigation/native';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
-import { ApiError, api, post } from '../../../services/api';
-import type { Msg, ReadMark, Row } from '../../../services/chat/messages';
-import { catchUp, mergeMessages, parsePage } from '../../../services/chat/sync';
-import { w } from '../../../services/i18n';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, AppState } from 'react-native';
+import { ApiError, api, errorText, post, sessionId } from '../../../services/api';
+import { hearFileLimit } from '../../../services/chat/fileLimit';
+import { type Msg, type ReadMark, type Row, readersBy } from '../../../services/chat/messages';
+import { catchUp, mergeMessages, pageAround, parsePage } from '../../../services/chat/sync';
+import { t, w } from '../../../services/i18n';
 import * as live from '../../../services/live';
 import type { GroupConv } from './GroupInfo';
 
+/** Group: who read each of my messages, kept per message so an unchanged row keeps the same object */
+function useReaders(readBy: ReadMark[] | null, group: GroupConv | null) {
+  // a poll brings new objects even when nothing changed: compare what they say, so the rows keep still
+  const readKey = readBy ? JSON.stringify([readBy, (group?.members || []).map(x => [x.id, x.name])]) : '';
+  return useMemo(() => {
+    if (!readKey) return null;
+    const [marks, people] = JSON.parse(readKey) as [ReadMark[], [string, string][]];
+    return readersBy(marks, new Map(people));
+  }, [readKey]);
+}
+
+/** Reads the pages of a conversation for the person signed in now */
+function pagesOf(id: string) {
+  const session = sessionId();
+  return async (query: string) => hearFileLimit(await api<unknown>('/chat/api/c/' + id + '/messages' + query), session);
+}
+
 /**
  * The messages of one conversation: loaded when the screen comes into view, caught up after live events and connection gaps,
- * and marked read up to the last message that was really on screen.
+ * and marked read up to the last message that was really on screen. seq: a message to load as well, however old it is
+ * (finding is true until then).
  */
-export function useConversation(id: string) {
+export function useConversation(id: string, seq = 0) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [more, setMore] = useState(false);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -22,6 +41,7 @@ export function useConversation(id: string) {
   const [readBy, setReadBy] = useState<ReadMark[] | null>(null);
   const [title, setTitle] = useState('');
   const [group, setGroup] = useState<GroupConv | null>(null);
+  const readersOf = useReaders(readBy, group);
   const focused = useIsFocused();
   const visible = useRef(false);
   const last = useRef(0);
@@ -30,6 +50,16 @@ export function useConversation(id: string) {
   const merge = useCallback((list: Msg[]) => {
     if (list.length) setMsgs(old => mergeMessages(old, list));
   }, []);
+  /** Changes a message on the site and shows the answer; says why if it did not work. Whether it did */
+  const change = async (step: () => Promise<{ message: Msg }>) => {
+    try {
+      merge([(await step()).message]);
+      return true;
+    } catch (e) {
+      Alert.alert(errorText(e, t.network));
+      return false;
+    }
+  };
 
   const sync = useRef({ busy: false, again: false, reload: false, bounded: false, seen: 0, ack: 0, posting: false });
   const acknowledge = useCallback(async () => {
@@ -59,7 +89,7 @@ export function useConversation(id: string) {
     async (q = '') => {
       const s = sync.current;
       const history = q.startsWith('?before');
-      const fetchPage = (query: string) => api<unknown>('/chat/api/c/' + id + '/messages' + query);
+      const fetchPage = pagesOf(id);
       if (!history) {
         s.reload ||= !q && !!last.current;
         if (s.busy) {
@@ -134,7 +164,8 @@ export function useConversation(id: string) {
     load();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const offChat = live.on('chat', d => {
-      if (d?.id && d.id !== id) return;
+      // no longer in this group: the screen closes (Chat.tsx), there is nothing to read
+      if ((d?.id && d.id !== id) || d?.gone) return;
       // one message changed (edited, recalled, a reaction): that one again
       if (d?.change && Number.isSafeInteger(Number(d.seq)) && Number(d.seq) > 0) {
         refresh(Number(d.seq));
@@ -153,13 +184,39 @@ export function useConversation(id: string) {
     };
   }, [id, focused, load, loadNew, refresh, reloadAll]);
 
-  const loadOlder = () => {
-    if (!more || !msgs[0] || older.current) return;
+  const first = msgs[0]?.seq;
+  const loadOlder = useCallback(() => {
+    if (!more || !first || older.current) return;
     older.current = true;
-    load(`?before=${msgs[0].seq}`).finally(() => {
+    load(`?before=${first}`).finally(() => {
       older.current = false;
     });
-  };
+  }, [more, first, load]);
+  const [finding, setFinding] = useState(seq > 0);
+  const search = useRef(false);
+  useEffect(() => {
+    if (!finding || state !== 'ready' || search.current) return;
+    if (!first || first <= seq) {
+      setFinding(false);
+      return;
+    }
+    search.current = true;
+    older.current = true;
+    pageAround(seq, first, pagesOf(id))
+      .then(
+        found => {
+          merge(found.messages as Msg[]);
+          setMore(found.hasMore);
+        },
+        e => {
+          if (visible.current) Alert.alert(errorText(e, t.network));
+        },
+      )
+      .finally(() => {
+        older.current = false;
+        setFinding(false);
+      });
+  }, [finding, state, first, seq, id, merge]);
   const retry = () => {
     setState('loading');
     load();
@@ -168,14 +225,16 @@ export function useConversation(id: string) {
     msgs,
     more,
     state,
+    finding,
     gone,
     peerRead,
-    readBy,
+    readersOf,
     title,
     group,
     focused,
     visible,
     merge,
+    change,
     viewed,
     reload: reloadAll,
     loadOlder,

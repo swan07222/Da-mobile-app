@@ -15,7 +15,7 @@ import {
   type TaskRef,
   type Transfer,
 } from '../../../services/tasks/transfers';
-import { pollReceipt, Stopped, uploadResult } from '../../../services/tasks/upload';
+import { type Pick, pollReceipt, Stopped, uploadResult } from '../../../services/tasks/upload';
 import type { useAlive } from '../../hooks/useAlive';
 import type { Message } from './useJob';
 
@@ -36,7 +36,7 @@ export function useTaskUpload({
 }) {
   const { org, id } = taskRef;
 
-  const [pick, setPick] = useState<{ uri: string; name: string; size: number; modified: number } | null>(null);
+  const [pick, setPick] = useState<Pick | null>(null);
   useEffect(() => () => discardUpload(pick?.uri), [pick?.uri]);
   const [saved, setSaved] = useState<Transfer | null>(null);
 
