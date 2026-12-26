@@ -39,6 +39,8 @@ export type Pending = {
   text: string;
   upload?: { uri: string; name: string; type: string; size: number };
   failed?: boolean;
+  /** the site said no: only a tap sends it again */
+  refused?: boolean;
   reply?: Reply;
   voice?: number;
 };

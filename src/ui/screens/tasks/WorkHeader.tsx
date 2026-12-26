@@ -115,7 +115,11 @@ export const WorkHeader = memo(function WorkHeader({
           </MyClocks>
         )}
         {tab === 'todo' && data.member && !!fix && fix.n > 0 && (
-          <Pressable onPress={() => setTab('fix')} style={({ pressed }) => [st.fixFirst, pressed && { opacity: 0.85 }]}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setTab('fix')}
+            style={({ pressed }) => [st.fixFirst, pressed && { opacity: 0.85 }]}
+          >
             <Text style={st.fixFirstText}>
               {w('page.org-work.fixesWaiting', { n: fix.n })}{' '}
               <Text style={type(700)}>{w('page.org-work.openNeedsFix', { n: fix.n })} →</Text>

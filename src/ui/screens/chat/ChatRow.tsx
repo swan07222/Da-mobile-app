@@ -53,6 +53,7 @@ export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, tr
   const { m, p } = item;
   const mine = item.from === me;
   const reply = m?.reply || p?.reply;
+  const actions = () => (m ? h.actions(m) : p && h.unsent(p));
   return (
     <View>
       {item.head && (
@@ -84,7 +85,7 @@ export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, tr
           </View>
         ) : (
           <Pressable
-            onLongPress={() => (m ? h.actions(m) : p && h.unsent(p))}
+            onLongPress={actions}
             onPress={() =>
               p?.failed ? h.unsent(p) : m?.file && !m.voice && !m.file.expired && !m.fileExpired ? h.openFile(m) : null
             }
@@ -96,7 +97,7 @@ export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, tr
           >
             {!!m?.forwarded && <Forwarded name={m.forwarded.fromName} mine={mine} />}
             {reply && <ReplyQuote q={reply} mine={mine} onPress={() => h.jump(reply.seq)} />}
-            <MessageBody m={m} p={p} mine={mine} conv={conv} />
+            <MessageBody m={m} p={p} mine={mine} conv={conv} onLongPress={actions} />
             {(m?.editedAt || mine) && (
               <Text style={[st.meta, { textAlign: mine ? 'right' : 'left', marginTop: 2 }, mine && { color: c.work }]}>
                 {m?.editedAt ? `${w('chat.Messages.edited')} ` : ''}
@@ -105,7 +106,7 @@ export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, tr
               </Text>
             )}
             {p?.failed && (
-              <Text style={[st.meta, { color: '#ff9ba0', marginTop: 2 }]}>{w('chat.Messages.notSentRetry')}</Text>
+              <Text style={[st.meta, { color: c.onInkBad, marginTop: 2 }]}>{w('chat.Messages.notSentRetry')}</Text>
             )}
           </Pressable>
         )}
@@ -129,7 +130,7 @@ function ReadTick({ read, readers }: { read: boolean; readers?: Readers }) {
   if (!readers)
     return (
       <Text
-        style={[st.tick, read && { color: c.act }]}
+        style={[st.tick, read && { color: c.onInkAct }]}
         accessibilityLabel={read ? w('chat.Messages.read') : w('chat.Messages.sent')}
       >
         {read ? '✓✓' : '✓'}
@@ -139,7 +140,7 @@ function ReadTick({ read, readers }: { read: boolean; readers?: Readers }) {
   const all = count === total;
   return (
     <Text
-      style={[st.tick, count > 0 && { color: c.act }]}
+      style={[st.tick, count > 0 && { color: c.onInkAct }]}
       suppressHighlighting={false}
       accessibilityRole="button"
       accessibilityLabel={readersText(readers)}

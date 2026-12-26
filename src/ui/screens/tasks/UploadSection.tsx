@@ -45,7 +45,12 @@ export function UploadSection({
             </Text>
           ) : r.state === 'review' ? (
             <>
-              <Pressable onPress={toggleReplace}>
+              <Pressable
+                onPress={toggleReplace}
+                style={st.toggle}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: replaceOpen }}
+              >
                 <Text style={st.summaryLink}>
                   {replaceOpen ? '▾' : '▸'} {w('workbench.Row.foundAMistakeUploadA')}
                 </Text>
@@ -67,5 +72,6 @@ export function UploadSection({
 const st = StyleSheet.create({
   taken: { fontSize: fs.sm, color: c.text2, lineHeight: 20, ...type(400) },
   upnote: { fontSize: fs.sm, color: c.text2, ...type(400) },
+  toggle: { minHeight: 44, justifyContent: 'center' },
   summaryLink: { fontSize: fs.sm, color: c.ink, ...type(600) },
 });

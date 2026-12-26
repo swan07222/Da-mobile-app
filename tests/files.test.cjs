@@ -262,3 +262,44 @@ test('download checks exact length and a server supplied digest', async () => {
   assert.equal(await matches(file, { sha256: 'b' }), false);
   assert.equal(await matches(file, { size: 5, sha256: 'a' }), true);
 });
+
+test('a refused download says so with the status, and the words tell an expired file from a lost connection', async () => {
+  class ApiError extends Error {
+    constructor(status, code) {
+      super(code);
+      this.status = status;
+    }
+  }
+  let said = '';
+  const { download } = service('files', {
+    './api': { ApiError, sessionId: () => 1, checkSession() {}, freshToken: async () => 'a', authHeaders: () => ({}) },
+    './config': site,
+    'expo-sharing': {},
+    'expo-crypto': { randomUUID: () => 'temporary' },
+    'expo-file-system': {
+      File: class {
+        exists = false;
+        static async downloadFileAsync() {
+          throw new Error(said);
+        }
+      },
+    },
+  });
+  let online = true;
+  const { fileErrorText } = service('fileErrors', {
+    './api': { ApiError },
+    './i18n': { t: { fileGone: 'gone', error: 'wrong', network: 'offline', fileFailed: 'again' }, w: key => key },
+    './online': { connected: () => online },
+  });
+  const words = async message => {
+    said = message;
+    return fileErrorText(await download('/f', { parentDirectory: {} }).catch(e => e));
+  };
+  assert.equal(await words('Unable to download a file: response has status: 410'), 'chat.Messages.fileExpired');
+  assert.equal(await words('Unable to download a file: response has status 404'), 'gone');
+  assert.equal(await words('Unable to download a file: response has status: 500'), 'wrong');
+  assert.equal(await words('timeout'), 'again');
+  assert.equal(await words('Invalid download'), 'wrong');
+  online = false;
+  assert.equal(await words('Unable to resolve host'), 'offline');
+});

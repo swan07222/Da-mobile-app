@@ -8,8 +8,10 @@ it never shows the website (no web view). Pages it shows come from the site as d
   `/code/verify`), two-step codes; joining (`/api/v1/auth/join`) checks the address with a code and signs in to an account
   that waits for an admin: the app shows a waiting screen that asks `/api/v1/auth/me` again (every 30 s and when reopened)
   and opens password setup when the server requires it. Tokens in the phone's secure storage; the access token is renewed before it runs out.
-- **Chat**: conversations and project channels, text, photos and files (sent, and opened or saved through the share sheet),
-  unread counts, live updates while open, failed sends retried with a tap. Long-press a message: reply (a quote of the
+- **Chat**: conversations and project channels, text, photos (taken with the camera or up to nine picked at once, shown before
+  they are sent) and files (opened or saved through the share sheet), links, shots shared from the website, a full-screen photo
+  viewer with zoom, unread counts, live updates while open. A message the connection lost is sent again by itself within a day;
+  one the site refused waits for a tap (`src/services/chat/resend.ts`). Lists show small copies of photos (`?thumb=1`). Long-press a message: reply (a quote of the
   message answered; a tap on it shows that message), react (8 emoji, the same chips as on the website and the desktop app),
   copy, forward (to up to 10 chats), edit and recall. With the message field empty, hold the microphone to record and release to send.
   Slide up and release to cancel. Recordings shorter than 0.8 seconds are discarded. The limit is five minutes.
@@ -23,10 +25,11 @@ it never shows the website (no web view). Pages it shows come from the site as d
   `/<org>/work…`; a shot shows its clocks, review reasons, notes and marked frames; take it, download its task ZIP to the
   phone (then open or share it), upload the finished result ZIP (resumable, in pieces, as the website: `src/services/tasks/upload.ts`), appeal.
 - **Briefs** (team leads; the tab shows when the site lets the account open `/briefs`): read briefs and their attachments,
-  leave feedback, upload the team's sample. Publishing briefs stays on the website (dispatch only).
+  leave feedback, upload the team's sample (in pieces with a percentage; one request to a site without that route). An unsent
+  comment or note stays as a draft. Publishing briefs stays on the website (dispatch only).
 - **Android updates** use the public `/api/v1/app/release` endpoint. Checks run on launch, on return to the app, when opening Me and every four hours while active. Android JobScheduler schedules background checks every four hours with a network constraint. Android may delay jobs during sleep, battery restrictions or after a force-stop.
   - Choose **Enable** at first launch or turn on **Me → Preferences → Automatic updates**. On Android 8+, allow installs from Model3D in the system settings. Turning the switch off keeps checks and manual downloads available.
-  - When enabled, the app downloads eligible updates over the available network, including mobile data. Installation waits for the app to be in the background and for active transfers to finish. Android 12+ can allow self-updates without further interaction. If Android asks for confirmation, tap the update notification. If notifications are blocked, use **Me → Check for updates** to install through the browser.
+  - When enabled, the app downloads eligible updates on networks without a data charge (Wi-Fi). The verified APK is kept until it is installed or replaced, and the open app offers to install it. Installation in the background waits for the app to be in the background and for active transfers to finish. Android 12+ can allow self-updates without further interaction. If Android asks for confirmation, tap the update notification. If notifications are blocked, install it from the app's own prompt or **Me → Check for updates**.
   - Only the built-in HTTPS origin can serve automatic updates. The worker follows server rollout eligibility and verifies the size, SHA-256, package ID, version, increasing versionCode and installed signing certificates before committing a PackageInstaller session.
   - **Me → Preferences → Check for updates** can also offer a public staged APK for manual download. A required update blocks normal use until installed. iOS uses the App Store or TestFlight.
 - **Phone notifications**: the install registers with the platform; notifications go through JPush (Google's service does
@@ -36,7 +39,7 @@ it never shows the website (no web view). Pages it shows come from the site as d
 - Tabs follow the account's roles (`/api/v1/auth/me`): Chats, Notices, Tasks (work group members), Briefs (leads), Me.
 
 Android uses internet access, vibration and legacy storage permissions for older file pickers. User-started transfers use a data sync foreground service and a wake lock. On Android 13 and later the app requests notification permission for progress and recovery alerts.
-Camera, biometrics and the Play install referrer are removed (`blockedPermissions` in app.json); the microphone is asked for only when a voice message is recorded.
+Biometrics and the Play install referrer are removed (`blockedPermissions` in app.json); the camera is asked for only when a photo is taken in a chat, the microphone only when a voice message is recorded.
 
 Server side: `website/docs/specs/apps/spec.md` (branch `apps-backend`).
 
@@ -65,9 +68,12 @@ What is done for each of them (in the code, so later builds keep it):
   and skips automatic sign-in until an explicit login succeeds. Signing out also clears Android JPush alerts and temporary
   uploads. Unsent chat messages, their files and drafts stay in the account's private
   documents until sent, discarded or an explicit sign-out (`src/services/chat/outbox.ts`). They are not separately encrypted.
-  The chat list marks them, and a person taps to send a failed message again.
-- The company logo, launcher and splash follow the device appearance. Content uses the light palette.
-  `plugins/light-only.js` prevents automatic color inversion. Rebuild the logo assets with `node scripts/brand.cjs`
+  The chat list marks them. Before signing out the app names the uploads, messages and drafts that would be lost.
+- Without a connection the app opens with the account signed in last and shows what it kept: the menu, the chat list, the newest
+  messages of chats opened before and the first page of the work tabs (`src/services/cache.ts`). These copies are encrypted with a key in
+  the phone's secure storage; the key is deleted whenever the sign-in ends. The site confirms the account as soon as it answers.
+- The company logo, launcher, splash and content follow the device appearance (`light` and `night` in `src/ui/theme.ts`; a change
+  reloads the app from Home). `plugins/light-only.js` prevents Android's automatic color inversion on top of that. Rebuild the logo assets with `node scripts/brand.cjs`
   after changing the artwork, then regenerate the native projects with Expo prebuild.
 - The Back key on Android goes back to Chats from another tab before it leaves the app.
 - A server error (5xx) or no network no longer signs people out; "mute notifications" is kept across starts.
@@ -122,6 +128,9 @@ src/
     database.ts          SQLite preferences and transfer journal
     files.ts, background.ts
                          Private files and the Android transfer service
+    cache.ts, drafts.ts, unsaved.ts
+                         Encrypted copies for offline use, typed words, and what a sign-out would lose
+    diagnostics.ts       Fixed categories of errors and crashes sent to the platform
     i18n.ts, site-words.ts, format.ts
                          Translations and date, size and money formatting
   ui/                    Screens and components: import services, never the other way round
@@ -151,15 +160,15 @@ tests/                   Node tests, one file per topic; shared fakes in helpers
 - The sign-in comparison uses the website’s two `soundstage-*.webp` files from `frontend/public/img/home3d`. Both frames have the same crop. The display face is the site's Archivo at width 70 and weight 800. These assets are bundled so launch and sign-in work without a connection to an asset host.
 - For visual checks, use a separate debug application ID and the synthetic server in `tests/ui-site.cjs`. Check Chinese and English, short screens, keyboard focus, and the system's reduced-motion setting. The comparison should still respond to touch with animations disabled.
 
-## Android release 1.0.8
+## Android release 1.0.9
 
-The current source targets version 1.0.8 (build 15), released 2026-12-22 to 100% of installs; it shows the unread count on the app icon. Version 1.0.5 (build 12) was published without push and withdrawn within minutes; never reuse that version. Version 1.0.3 (build 10) introduced automatic updates. Earlier releases need manual installation. Version 1.0.1 build 8 was released to a 10% cohort. Older servers omit the build number, so increase the public version for every rollout on those servers. Build 7 is the previous non-push beta. Signed builds 1–4 of 1.0.1 omit the build parameter. The new release endpoint treats these as build 4. Build 5 and later report the native versionCode. Always increase it and give each APK a unique filename.
+The current source targets version 1.0.9 (build 16). Version 1.0.8 (build 15), released 2026-12-22 to 100% of installs, shows the unread count on the app icon. Version 1.0.5 (build 12) was published without push and withdrawn within minutes; never reuse that version. Version 1.0.3 (build 10) introduced automatic updates. Earlier releases need manual installation. Version 1.0.1 build 8 was released to a 10% cohort. Older servers omit the build number, so increase the public version for every rollout on those servers. Build 7 is the previous non-push beta. Signed builds 1–4 of 1.0.1 omit the build parameter. The new release endpoint treats these as build 4. Build 5 and later report the native versionCode. Always increase it and give each APK a unique filename.
 
-- Deploy the website backend changes first. Chat advertises `boundedReads` and accepts `readThroughSeq`. The app withholds receipts on older servers. The small `/{org}/work/api/v1/deadlines` endpoint falls back to the workbench on HTTP 404.
-- The server owns accounts, permissions, tasks and chat. Startup verifies the current account online. TanStack Query reuses contacts and quick replies for up to 60 seconds within a session. Other concurrent reads share an in-flight promise that is removed on success or failure. Writes and connection changes invalidate those reads. The app never queues business actions for automatic replay.
+- Deploy the website backend changes first. Small photo copies, resumable brief samples and the `js` and `native` error kinds need them; against an older site the app shows full photos and sends a sample in one request. Chat advertises `boundedReads` and accepts `readThroughSeq`. The app withholds receipts on older servers. The small `/{org}/work/api/v1/deadlines` endpoint falls back to the workbench on HTTP 404.
+- The server owns accounts, permissions, tasks and chat. Startup verifies the current account online, and shows only kept copies until it could. TanStack Query reuses contacts and quick replies for up to 60 seconds within a session. Other concurrent reads share an in-flight promise that is removed on success or failure. Writes and connection changes invalidate those reads. Chat messages are the only thing sent again automatically, with the id that keeps them from being saved twice. The app never queues business actions for automatic replay.
 - Visible conversations and notices supply their own badge totals. Typing signals do not refresh lists or badges. Covered lists pause live refreshes and recheck when the user returns.
 - SQLite stores pinned conversation IDs, the diagnostic preference and transfer metadata per site and account. The first use imports legacy pins and pending ZIP records. ZIP contents stay in private files. SQLite is not separately encrypted. Refresh credentials remain in SecureStore.
-- Error reporting is off by default. When enabled under Me, a render failure sends a fixed category to the platform's authenticated app error endpoint. The server records the account and app version. A separate opt-in covers ZIP transfer error types. Neither includes exception text, filenames or stack traces. The server stores the Android build with the version. Its local /metrics endpoint counts accepted reports by category only. The optional Prometheus rule in `scripts/mobile-alerts.yml` starts at five reports of one kind in ten minutes. Adjust this sample threshold to the installation's traffic before enabling alerts.
+- Error reporting is on until the person turns it off under Me. A render failure, another error in the app's code, and on Android 11+ a crash or freeze found at the next start each send a fixed category to the platform's authenticated app error endpoint. The server records the account and app version. A separate switch covers transfer error types. Neither includes exception text, filenames or stack traces. The server stores the Android build with the version. Its local /metrics endpoint counts accepted reports by category only. The optional Prometheus rule in `scripts/mobile-alerts.yml` starts at five reports of one kind in ten minutes. Adjust this sample threshold to the installation's traffic before enabling alerts.
 - File uploads use the React Native XHR transport through `whatwg-fetch` so local URI parts stream from the device. The default Expo 58 fetch serializer rejects these parts before sending a request. Other requests still use Expo fetch.
 - Chat retrieves missed messages in batches and acknowledges up to the highest visible message when the conversation is active. Downloads verify exact size and SHA-256 when supplied.
 
@@ -171,7 +180,7 @@ The current source targets version 1.0.8 (build 15), released 2026-12-22 to 100%
 ## Android background behavior
 
 - Start a task file transfer while the app is visible. After it starts, switching apps or locking the phone keeps the transfer running subject to Android limits. Allow notifications to see progress and the Stop action. The app waits for you to return before opening the share sheet or checking a submitted result.
-- Only one transfer runs at a time. Leaving the task screen, signing out, removing the app from Recents or hitting the two-hour service limit can interrupt it. Check pending ZIPs under Me. Recovery requires an online account check and user action.
+- Only one transfer runs at a time. Leaving the task screen, signing out, removing the app from Recents or hitting the two-hour service limit can interrupt it. Check pending ZIPs under Me. Recovery requires a connection and user action.
 - WorkManager schedules a network-dependent reminder for the latest recoverable transfer after at least two minutes. It checks an opaque ticket and retries while that transfer is active. Android can delay the reminder. Successful completion, explicit cancellation, viewing pending transfers and signing out clear it. The worker never uploads files.
 - The server checks deadlines and groups alerts by workgroup and deadline type. Remote alerts require a configured server, a push-enabled build and notifications left on. Local transfer notifications work independently of JPush.
 - iOS has no equivalent native transfer service in this build. Keep the app visible during transfers on iOS.
@@ -202,8 +211,8 @@ The current source targets version 1.0.8 (build 15), released 2026-12-22 to 100%
    beside the project, so a short copy such as `E:\m3a` needs `MODEL3D_ANDROID_SIGNING=E:/Developing/Model3D/private/mobile-signing/signing.properties`.
    `npx expo prebuild -p android` (the signing plugin wires the key in), then
    `cd android && ./gradlew assembleRelease` → `android/app/build/outputs/apk/release/app-release.apk`.
-4. Build version 1.0.8 with Android versionCode 15. Both live only in `package.json` (`version`, `androidVersionCode`); bump them there for a release. On Windows use `MODEL3D_CMAKE_DIR=E:/b`. The packaging plugin compresses the native libraries, which Android extracts at installation, and shrinks unused resources.
-5. After verifying the signing certificate, versionCode and checksum, copy the APK to the server. Publish using `node backend/scripts/app-release.js android model3d-1.0.8-build15.apk --version 1.0.8 --build 15 --percent 100 --en "Unread count on the app icon, plus fixes" --zh "应用图标显示未读消息数，并修复若干问题"`. Verify that 1.0.7 receives an optional offer and 1.0.8 receives none.
+4. Build version 1.0.9 with Android versionCode 16. Both live only in `package.json` (`version`, `androidVersionCode`); bump them there for a release. On Windows use `MODEL3D_CMAKE_DIR=E:/b`. The packaging plugin compresses the native libraries, which Android extracts at installation, and shrinks unused resources.
+5. After verifying the signing certificate, versionCode and checksum, copy the APK to the server. Publish using `node backend/scripts/app-release.js android model3d-1.0.9-build16.apk --version 1.0.9 --build 16 --percent 100 --en "…" --zh "…"` with the notes for this version. Verify that 1.0.8 receives an optional offer and 1.0.9 receives none.
 
 ## Mobile interface checks
 

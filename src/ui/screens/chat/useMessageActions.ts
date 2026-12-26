@@ -41,8 +41,9 @@ export function useMessageActions(
         to: lang === 'zh' && !/[㐀-鿿]/.test(m.text) ? 'zh' : undefined,
       });
       show(d.text);
-    } catch {
-      show(t.translateFail);
+    } catch (e) {
+      setTranslations(({ [m.seq]: _, ...rest }) => rest);
+      Alert.alert(t.translateFail, errorText(e, t.network, ''));
     }
   }
   const recall = (m: Msg) =>
@@ -71,7 +72,14 @@ export function useMessageActions(
     if (changeable) items.push({ text: w('chat.Messages.recall'), destructive: true, onPress: () => recall(m) });
     menu(
       w('chat.Messages.messageActions'),
-      replyLine({ text: m.text.slice(0, 80), file: m.file?.name || '', voice: Boolean(m.voice), image: m.file?.image }),
+      !m.text && !m.file && m.shots?.length
+        ? w('chat.ChatList.shot')
+        : replyLine({
+            text: m.text.slice(0, 80),
+            file: m.file?.name || '',
+            voice: Boolean(m.voice),
+            image: m.file?.image,
+          }),
       items,
       t.cancel,
     );

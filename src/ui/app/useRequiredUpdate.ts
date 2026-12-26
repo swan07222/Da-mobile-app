@@ -9,6 +9,7 @@ import {
   knownRequired,
   releaseLabel,
   setAutomaticUpdates,
+  updateReady,
 } from '../../services/update';
 import { offerUpdate } from '../screens/account/updates';
 
@@ -34,7 +35,7 @@ export function useRequiredUpdate() {
       const choose = async (enable: boolean) => {
         try {
           await setAutomaticUpdates(enable);
-          if (!enable && u.latest && u.update === 'offer') offerUpdate(u.latest);
+          if (!enable && u.latest && u.update === 'offer') offerUpdate(u.latest, false);
         } catch {
           Alert.alert(t.updateFailed);
         }
@@ -47,9 +48,13 @@ export function useRequiredUpdate() {
       ]);
       return;
     }
-    if (u.update === 'offer' && u.latest && offered.current !== releaseLabel(u.latest)) {
-      offered.current = releaseLabel(u.latest);
-      offerUpdate(u.latest, mode === 'on');
+    if (u.update === 'offer' && u.latest) {
+      // Said once when it appears, and once more when the phone has it and it only has to be installed
+      const ready = await updateReady(u.latest);
+      const news = releaseLabel(u.latest) + (ready ? ' ready' : '');
+      if (offered.current === news || AppState.currentState !== 'active') return;
+      offered.current = news;
+      offerUpdate(u.latest, ready, mode === 'on');
     }
   }, []);
 

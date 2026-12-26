@@ -4,6 +4,7 @@ import {
   type Account,
   ApiError,
   signOut as apiSignOut,
+  lastAccount,
   me,
   resume,
   sessionId,
@@ -16,25 +17,39 @@ import { clearPushNotifications } from '../../services/device';
 import { clearUploadCache } from '../../services/files';
 import * as live from '../../services/live';
 import { clearWaitingNotification } from '../../services/notify';
-import { connected, observeConnection } from '../../services/online';
+import { connected, observeConnection, setConnected } from '../../services/online';
 import { forgetAccount } from '../../services/tasks/transfers';
 
-/** Who is signed in: restored when the app opens, asked for again after a connection loss, and cleared on sign-out */
+/**
+ * Who is signed in: restored when the app opens, asked for again after a connection loss, and cleared on sign-out. Opened
+ * without a connection, the account signed in last shows what the phone kept until the site has answered.
+ */
 export function useSession() {
   const [state, setState] = useState<'loading' | 'out' | 'in' | 'retry' | 'signOutFailed'>('loading');
   const [account, setAccount] = useState<Account | null>(null);
   const [reachable, setReachable] = useState(connected());
 
-  const signedIn = useCallback((a: Account) => {
-    setAccount(a);
+  // Opened offline: the site has not confirmed the account yet
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  // The same answer keeps the same object: what depends on the account (the live connection, push) is not set up again
+  const show = useCallback((a: Account) => {
+    setAccount(old => (old && JSON.stringify(old) === JSON.stringify(a) ? old : a));
     setState('in');
   }, []);
+  const signedIn = useCallback(
+    (a: Account) => {
+      setUnconfirmed(false);
+      show(a);
+    },
+    [show],
+  );
   const reset = useCallback(() => {
     stopTransfers();
     live.stop();
     clearWaitingNotification();
     clearPushNotifications();
     clearUploadCache();
+    setUnconfirmed(false);
     setAccount(null);
     setState('out');
   }, []);
@@ -69,11 +84,18 @@ export function useSession() {
       if (result) signedIn(result);
       else reset();
     } catch (e) {
-      if (id === sessionId()) setState(unreachable(e) || (e instanceof ApiError && e.status !== 401) ? 'retry' : 'out');
+      if (id !== sessionId()) return;
+      if (!unreachable(e) && !(e instanceof ApiError && e.status !== 401)) return setState('out');
+      const last = await lastAccount();
+      if (id !== sessionId()) return;
+      if (!last) return setState('retry');
+      setConnected(false);
+      setUnconfirmed(true);
+      show(last);
     } finally {
       restoring.current = false;
     }
-  }, [reset, signedIn]);
+  }, [reset, signedIn, show]);
 
   useEffect(() => {
     clearUploadCache();
@@ -83,7 +105,7 @@ export function useSession() {
   }, [reset]);
 
   useEffect(() => {
-    if (state !== 'retry' && (state !== 'in' || reachable)) return;
+    if (state !== 'retry' && (state !== 'in' || (reachable && !unconfirmed))) return;
     let active = true;
     const retry = () => {
       if (!active || AppState.currentState !== 'active') return;
@@ -102,7 +124,7 @@ export function useSession() {
       clearInterval(timer);
       sub.remove();
     };
-  }, [state, reachable, restore, signedIn]);
+  }, [state, reachable, unconfirmed, restore, signedIn]);
 
   const failed = useCallback(() => setState('out'), []);
   return { state, account, reachable, signedIn, signOut, restore, failed };

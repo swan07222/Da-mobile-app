@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { api, post, sessionId } from '../../../services/api';
+import { keepAnswer, keptAnswer } from '../../../services/cache';
 import { type Conv, type Directory, type Last, type Person, systemLabel } from '../../../services/chat/directory';
 import { hearFileLimit } from '../../../services/chat/fileLimit';
 import { unsentChats, watchOutbox } from '../../../services/chat/outbox';
@@ -78,12 +79,22 @@ export function useUnsent() {
 
 const RESYNC = ['resync'] as const;
 const CHAT_EVENTS = ['resync', 'chat'] as const;
-/** chat: also after every chat event */
-export function useLoad<T>(load: () => Promise<T>, event?: 'chat') {
+/** chat: also after every chat event. kept: the name its last answer is kept under, shown until the site has answered */
+export function useLoad<T>(load: () => Promise<T>, event?: 'chat', kept = '') {
   const [data, setData] = useState<T | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const revision = useRef(0);
+  useEffect(() => {
+    if (!kept) return;
+    let mounted = true;
+    void keptAnswer<T>(kept).then(last => {
+      if (mounted && last) setData(now => now ?? last);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [kept]);
   const refresh = useCallback(
     async (manual = true) => {
       const ticket = ++revision.current;
@@ -93,6 +104,7 @@ export function useLoad<T>(load: () => Promise<T>, event?: 'chat') {
         if (ticket === revision.current) {
           setData(next);
           setFailed(false);
+          if (kept) void keepAnswer(kept, next);
         }
       } catch {
         if (ticket === revision.current) setFailed(true);
@@ -100,7 +112,7 @@ export function useLoad<T>(load: () => Promise<T>, event?: 'chat') {
         if (ticket === revision.current) setBusy(false);
       }
     },
-    [load],
+    [load, kept],
   );
   /** Changes what is shown at once; a load asked for before this is dropped */
   const edit = useCallback((change: (data: T) => T) => {

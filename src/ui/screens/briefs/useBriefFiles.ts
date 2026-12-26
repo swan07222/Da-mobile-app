@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { fileErrorText } from '../../../services/fileErrors';
 import { download, localFile, share } from '../../../services/files';
 import { useAlive } from '../../hooks/useAlive';
 
 /** Downloads the files of a brief, one at a time, and offers each to the phone's apps. getting: the one under way, p 0..1 */
-export function useBriefFiles(id: string, base: string, onFail: () => void) {
+export function useBriefFiles(id: string, base: string, onFail: (text: string) => void) {
   const [getting, setGetting] = useState<{ key: string; p: number } | null>(null);
   const alive = useAlive();
   const downloading = useRef<AbortController | null>(null);
@@ -23,8 +24,8 @@ export function useBriefFiles(id: string, base: string, onFail: () => void) {
         ctrl.signal,
       );
       if (alive.current && !ctrl.signal.aborted) await share(file, f.name);
-    } catch {
-      if (alive.current) onFail();
+    } catch (e) {
+      if (alive.current) onFail(fileErrorText(e));
     }
     downloading.current = null;
     if (alive.current) setGetting(null);

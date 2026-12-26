@@ -1,4 +1,5 @@
-import { Image, type StyleProp, StyleSheet, useColorScheme, View, type ViewStyle } from 'react-native';
+import { Image, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
+import { dark } from '../theme';
 
 // Keep the original logo's layout box. Dark assets include transparent margins for the glow.
 export function CompanyLogo({
@@ -10,7 +11,6 @@ export function CompanyLogo({
   accessibilityLabel?: string;
   mark?: boolean;
 }) {
-  const dark = useColorScheme() === 'dark';
   const source = mark
     ? dark
       ? require('../../../assets/brand-dark.png')

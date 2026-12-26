@@ -26,7 +26,7 @@ export function Workbench({
   open: (r: RowData, tab: WorkTab) => void;
 }) {
   const list = useWorkbench(org, request);
-  const { tab, setTab, shown, data, rows, sections, busy, error, refresh, more } = list;
+  const { tab, setTab, shown, data, ready, rows, sections, busy, error, more } = list;
   const now = useNow();
 
   // Rows keep one handler, so a new render of the list does not redraw them all.
@@ -34,12 +34,12 @@ export function Workbench({
   latest.current = open;
   const openRow = useCallback((r: RowData) => latest.current(r, shown.current), [shown]);
 
-  if (!data) return error ? <Empty title={error} action={t.retry} onAction={() => list.load(tab)} /> : <Empty busy />;
+  if (!data) return error ? <Empty title={error} action={t.retry} onAction={list.refresh} /> : <Empty busy />;
 
   const header = (
     <View>
       <WorkHeader data={data} rows={rows} tab={tab} error={error} now={now} setTab={setTab} />
-      {(rows.length > 0 || !!data.q) && <WorkFilter list={list} data={data} />}
+      {ready && (rows.length > 0 || !!data.q) && <WorkFilter list={list} data={data} />}
     </View>
   );
 
@@ -52,7 +52,7 @@ export function Workbench({
       stickySectionHeadersEnabled={false}
       onEndReached={more}
       onEndReachedThreshold={0.5}
-      refreshControl={<RefreshControl refreshing={busy && !!data} onRefresh={refresh} colors={[c.ink]} />}
+      refreshControl={<RefreshControl refreshing={list.pulled} onRefresh={list.pull} colors={[c.ink]} />}
       ListHeaderComponent={header}
       contentContainerStyle={{ paddingBottom: 24 }}
       renderSectionHeader={({ section }) =>
@@ -69,7 +69,22 @@ export function Workbench({
         )
       }
       ListEmptyComponent={
-        rows.length || data.q ? (
+        !ready ? (
+          // the error itself stands in the header
+          error ? (
+            <Button
+              kind="ghost"
+              title={t.retry}
+              icon="retry"
+              onPress={list.refresh}
+              style={{ alignSelf: 'center', marginTop: 24 }}
+            />
+          ) : (
+            <View style={{ height: 220 }}>
+              <Empty busy />
+            </View>
+          )
+        ) : rows.length || data.q ? (
           <Empty
             title={w('page.org-work.noTasksMatch')}
             text={w('page.org-work.clearTheSearchOrChoose')}
@@ -81,7 +96,7 @@ export function Workbench({
         )
       }
       ListFooterComponent={
-        data.paged.page < data.paged.pages ? (
+        ready && data.paged.page < data.paged.pages ? (
           <Button
             kind="ghost"
             small

@@ -2,7 +2,7 @@
 // once instead of polling. Signed in with the access token in the Authorization header (apps send no Origin and no cookie).
 // Reconnects with growing pauses; while the app is in the background it is closed (notifications come by push instead).
 import { AppState } from 'react-native';
-import { accessToken, clientHeaders, refresh } from './api';
+import { accessToken, accessValid, clientHeaders, refresh } from './api';
 import { currentSite } from './config';
 import { changed } from './online';
 
@@ -18,6 +18,9 @@ let connecting = false;
 let tries = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let online = false;
+// The site may refuse a token that still looks valid: after a refused connection one renewal is tried, then again after the next
+// connection that opened. A connection that merely dropped needs none.
+let renewed = false;
 
 function setOnline(v: boolean) {
   if (online === v) return;
@@ -44,7 +47,7 @@ async function connect(renew = false) {
   const run = lifecycle;
   connecting = true;
   try {
-    if ((renew || !accessToken()) && !(await refresh())) {
+    if ((renew || !accessValid()) && !(await refresh())) {
       if (run === lifecycle) schedule();
       return;
     }
@@ -60,8 +63,11 @@ async function connect(renew = false) {
       headers: { ...clientHeaders, Authorization: `Bearer ${accessToken()}` },
     });
     ws = sock;
+    let opened = false;
     sock.onopen = () => {
       if (ws !== sock) return;
+      opened = true;
+      renewed = false;
       tries = 0;
       setOnline(true);
       emit('open', {});
@@ -86,7 +92,7 @@ async function connect(renew = false) {
       if (ws !== sock) return;
       ws = null;
       setOnline(false);
-      schedule();
+      schedule(!opened);
     };
     sock.onerror = () => {
       /* onclose follows */
@@ -98,12 +104,14 @@ async function connect(renew = false) {
   }
 }
 
-function schedule() {
+function schedule(refused = false) {
   if (!wanted || !foreground || timer) return;
+  const renew = refused && !renewed;
+  if (renew) renewed = true;
   const wait = Math.min(30000, 1000 * 2 ** Math.min(tries++, 5));
   timer = setTimeout(() => {
     timer = null;
-    connect(true);
+    connect(renew);
   }, wait);
 }
 

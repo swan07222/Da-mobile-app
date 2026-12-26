@@ -26,12 +26,12 @@ const myState = (s: Status): [string, Tone] =>
 export function Briefs({ open }: { open: (id: string, title: string) => void }) {
   const [rows, setRows] = useState<BriefRow[] | null>(null);
   const [counts, setCounts] = useState({ open: 0, unread: 0 });
-  const [busy, setBusy] = useState(false);
+  /** The person pulled the list: only that shows the wheel */
+  const [pulled, setPulled] = useState(false);
   const [error, setError] = useState('');
   const revision = useRef(0);
   const load = useCallback(async () => {
     const ticket = ++revision.current;
-    setBusy(true);
     try {
       const p = (await page<{ rows: BriefRow[]; openCount: number; unreadCount: number }>('/briefs')).props;
       if (ticket !== revision.current) return;
@@ -41,15 +41,18 @@ export function Briefs({ open }: { open: (id: string, title: string) => void }) 
     } catch (e) {
       if (ticket === revision.current) setError(errorText(e, t.network, t.error));
     }
-    if (ticket === revision.current) setBusy(false);
   }, []);
+  const pull = () => {
+    setPulled(true);
+    void load().finally(() => setPulled(false));
+  };
   useFocusRefresh(load, revision, REFRESH_ON);
   if (!rows) return error ? <Empty title={error} action={t.retry} onAction={load} /> : <Empty busy />;
   return (
     <FlatList
       data={rows}
       keyExtractor={b => b.id}
-      refreshControl={<RefreshControl refreshing={busy} onRefresh={load} colors={[c.ink]} />}
+      refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} colors={[c.ink]} />}
       contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 32 }}
       ListHeaderComponent={
         <View style={{ gap: 10, marginBottom: 4 }}>
@@ -118,8 +121,8 @@ export function Briefs({ open }: { open: (id: string, title: string) => void }) 
 function Tile({ n, text, hot }: { n: number; text: string; hot?: boolean }) {
   return (
     <View style={[st.tile, hot && { borderColor: c.act, backgroundColor: c.act }]}>
-      <Text style={st.tileN}>{n}</Text>
-      <Text style={st.tileText}>{text}</Text>
+      <Text style={[st.tileN, hot && { color: c.actInk }]}>{n}</Text>
+      <Text style={[st.tileText, hot && { color: c.actInk }]}>{text}</Text>
     </View>
   );
 }

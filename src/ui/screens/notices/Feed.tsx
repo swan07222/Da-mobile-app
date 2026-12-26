@@ -209,7 +209,7 @@ export function Feed({ openPath, onUnread }: { openPath: (path: string) => void;
               accessibilityRole="button"
               style={({ pressed }) => [
                 st.nt,
-                !n.read && { backgroundColor: '#fffdf3' },
+                !n.read && { backgroundColor: c.fresh },
                 pressed && { backgroundColor: c.subtle },
               ]}
             >
@@ -217,7 +217,7 @@ export function Feed({ openPath, onUnread }: { openPath: (path: string) => void;
                 <Icon
                   name={n.kind === 'submitted' ? 'upload' : n.kind?.includes('review') ? 'tasks' : 'bell'}
                   size={18}
-                  color={n.read ? c.muted : c.ink}
+                  color={n.read ? c.muted : c.actInk}
                 />
               </View>
               <View style={{ flex: 1, gap: 5 }}>

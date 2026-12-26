@@ -29,6 +29,11 @@ export function setAccess(account: string, token: string, until: number) {
   accessUntil = until;
 }
 
+/** An account remembered from the last sign-in, while the site cannot be asked: its own files can be opened, nothing else */
+export function setOwner(account: string) {
+  owner = account;
+}
+
 export function invalidate() {
   generation++;
   clearQueries();

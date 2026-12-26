@@ -217,3 +217,38 @@ test('interrupted reads, impossible offsets and oscillating conflicts never fina
     assert.equal(finishes, 0);
   }
 });
+
+test('a sample goes in pieces with its note, or in one request to a site from before that', async () => {
+  class ApiError extends Error {
+    constructor(status) {
+      super('refused');
+      this.status = status;
+    }
+  }
+  const pieces = [];
+  const posts = [];
+  let fail;
+  const { sendSample } = service('sample', {
+    './api': { ApiError, postForm: async (path, form) => posts.push([path, form.get('note'), form.get('sample')]) },
+    './files': { appendFile: (form, field, file) => form.append(field, file.name) },
+    './tasks/upload': {
+      sendInPieces: async (path, file, _signal, onProgress, _before, finish) => {
+        pieces.push([path, file.name, finish.note]);
+        if (fail?.before) throw new ApiError(fail.before);
+        onProgress({ received: 1, total: 2 });
+        if (fail?.after) throw new ApiError(fail.after);
+      },
+    },
+  });
+  const file = { uri: 'file:///a', name: 'a.zip', size: 2, modified: 0, mime: 'application/zip' };
+  const seen = [];
+  const send = () => sendSample('/briefs/b', file, 'hello', new AbortController().signal, p => seen.push(p.received));
+  await send();
+  assert.deepEqual(pieces, [['/briefs/b/uploads', 'a.zip', 'hello']]);
+  assert.deepEqual([seen, posts], [[1], []]);
+  fail = { before: 404 };
+  await send();
+  assert.deepEqual(posts, [['/briefs/b/sample', 'hello', 'a.zip']]);
+  for (fail of [{ before: 409 }, { after: 404 }]) await assert.rejects(send(), ApiError);
+  assert.equal(posts.length, 1, 'only a site without the pieces gets it in one request');
+});

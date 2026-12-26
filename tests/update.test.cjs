@@ -177,3 +177,24 @@ test('required update survives offline restart, clears on rollback and is specif
   await updates('1').checkUpdate();
   assert.equal(await updates('1').knownRequired(), false);
 });
+
+test('a version already on the phone is offered for installing only when it is the one on offer', async () => {
+  let waiting = 'ab12';
+  let installed = 0;
+  const update = Model3DUpdates =>
+    service('update', {
+      './config': site,
+      './api': {},
+      './device': {},
+      'expo-secure-store': {},
+      'react-native': { Platform: { OS: 'android' }, NativeModules: { Model3DUpdates } },
+    });
+  const app = update({ ready: async () => waiting, install: async () => void installed++ });
+  assert.equal(await app.updateReady({ sha256: 'AB12' }), true);
+  assert.equal(await app.updateReady({ sha256: 'cd34' }), false);
+  waiting = null;
+  assert.equal(await app.updateReady({ sha256: 'AB12' }), false);
+  await app.installUpdate();
+  assert.equal(installed, 1);
+  assert.equal(await update({}).updateReady({ sha256: 'AB12' }), false, 'an older native build cannot say');
+});

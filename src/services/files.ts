@@ -4,7 +4,7 @@
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { accountId, authHeaders, checkSession, freshToken, sessionId } from './api';
+import { ApiError, accountId, authHeaders, checkSession, freshToken, sessionId } from './api';
 import { currentSite } from './config';
 
 // Phones keep names of up to 255 bytes, and a Chinese character takes three: leave room and count bytes.
@@ -204,7 +204,9 @@ export async function download(
     } catch {
       /* gone already */
     }
-    throw e;
+    // The site's answer is only in the words of the native error
+    const status = Number(/response has status:? (\d{3})/.exec(String((e as Error)?.message))?.[1]);
+    throw status ? new ApiError(status, 'download') : e;
   }
 }
 

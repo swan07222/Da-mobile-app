@@ -24,19 +24,36 @@ export type Pick = { uri: string; name: string; size: number; modified: number }
 type Progress = { received: number; total: number; retryIn?: number; resumedFrom?: number };
 type Result = { state: string; ok?: boolean; text?: string };
 
-/**
- * Sends the picked ZIP as the shot's result. Resolves with the server's answer at finish ('queued' / 'checking': the check
- * runs on the server; 'done' with ok). Throws Stopped (signal aborted) or ApiError (refused, with the server's reason).
- */
-export async function uploadResult(
+/** Sends the picked ZIP as the shot's result, see sendInPieces */
+export const uploadResult = (
   org: string,
   taskId: string,
   pick: Pick,
   signal: AbortSignal,
   onProgress: (p: Progress) => void,
   beforeFinish?: (id: string) => void,
+) =>
+  sendInPieces(
+    `/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(taskId)}/uploads`,
+    pick,
+    signal,
+    onProgress,
+    beforeFinish,
+  );
+
+/**
+ * Sends a file to an address with this protocol (a shot's result; a brief's sample, website briefs/routes/sample-uploads.js). Resolves with the server's answer at finish ('queued' / 'checking': the check
+ * runs on the server; 'done' with ok). Throws Stopped (signal aborted) or ApiError (refused, with the server's reason).
+ */
+export async function sendInPieces(
+  base: string,
+  pick: Pick,
+  signal: AbortSignal,
+  onProgress: (p: Progress) => void,
+  beforeFinish?: (id: string) => void,
+  /** Fields sent with the finish */
+  finish?: Record<string, string>,
 ): Promise<Result & { id: string }> {
-  const base = `/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(taskId)}/uploads`;
   const session = sessionId();
   const active = () => {
     if (signal.aborted) throw new Stopped();
@@ -146,7 +163,11 @@ export async function uploadResult(
     active();
     beforeFinish?.(start.id);
     active();
-    const end = await uploadResponse<Result>(`${base}/${start.id}/finish`, { method: 'POST', signal });
+    const end = await uploadResponse<Result>(`${base}/${start.id}/finish`, {
+      method: 'POST',
+      signal,
+      ...(finish && { body: encodeForm(finish), headers: FORM_TYPE, timeoutMs: 5 * 60e3 }),
+    });
     return { ...end, id: start.id };
   } catch (error) {
     if (signal.aborted) throw new Stopped();

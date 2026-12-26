@@ -20,6 +20,7 @@ import {
   persist,
   sessionId,
   setAccess,
+  setOwner,
   shareRefresh,
   signedOut,
 } from './state';
@@ -29,6 +30,10 @@ const REFRESH_SITE_KEY = 'm3d.refreshSite';
 // This contains no credentials. It must survive a failed SecureStore deletion.
 const SIGNED_OUT = 'm3d.signedOut';
 const ACCOUNT_KEY = 'm3d.account'; // legacy profile removed on sign-out
+/** Who was signed in last and where, for opening the app without a connection */
+const LAST_KEY = 'm3d.lastAccount';
+/** Unlocks the answers kept on the phone (services/cache.ts). It goes with the sign-in, whoever ended it */
+export const CACHE_KEY = 'm3d.cacheKey';
 
 export type Account = {
   id: string;
@@ -66,6 +71,7 @@ export async function keep(t: Tokens, id: number, login = false) {
       // Never pair the previous server's token with a new origin if a write is interrupted.
       await SecureStore.deleteItemAsync(REFRESH_KEY);
       await SecureStore.deleteItemAsync(ACCOUNT_KEY);
+      await SecureStore.deleteItemAsync(CACHE_KEY);
     }
     await SecureStore.setItemAsync(REFRESH_SITE_KEY, site);
     if (t.refreshToken) await SecureStore.setItemAsync(REFRESH_KEY, t.refreshToken);
@@ -76,8 +82,47 @@ export async function keep(t: Tokens, id: number, login = false) {
     }
   });
   checkSession(id);
+  void remember(t.account);
   setAccess(t.account.id, t.accessToken, Date.now() + Math.max(60, Number(t.expiresIn) || 900) * 1000 - 60000);
   return t.account;
+}
+
+let remembered = '';
+/** Keeps the account for a start without a connection. Its own failure only costs that */
+export async function remember(account: Account) {
+  const id = sessionId();
+  const text = JSON.stringify({ site: currentSite(), account });
+  if (text === remembered) return;
+  await persist(async () => {
+    checkSession(id);
+    await SecureStore.setItemAsync(LAST_KEY, text);
+    remembered = text;
+  }).catch(() => {});
+}
+
+/**
+ * The account signed in last, when the site cannot be reached: its kept answers and files are shown, and every request still
+ * needs the site's yes. null after a sign-out, for another site, or without a saved sign-in.
+ */
+export async function lastAccount(): Promise<Account | null> {
+  const id = sessionId();
+  try {
+    if (isRestoreBlocked() || storage.getItemSync(SIGNED_OUT) !== null) return null;
+    const [token, site, text] = await Promise.all([
+      SecureStore.getItemAsync(REFRESH_KEY),
+      SecureStore.getItemAsync(REFRESH_SITE_KEY),
+      SecureStore.getItemAsync(LAST_KEY),
+    ]);
+    const kept = JSON.parse(text || 'null') as { site?: string; account?: Account } | null;
+    if (!token || site !== currentSite() || kept?.site !== site) return null;
+    const account = kept?.account;
+    if (typeof account?.id !== 'string' || !account.id || !Array.isArray(account.roles)) return null;
+    if (id !== sessionId() || (ownerId() && ownerId() !== account.id)) return null;
+    setOwner(account.id);
+    return account;
+  } catch {
+    return null;
+  }
 }
 
 /** Swap the kept refresh token for new tokens; false when the sign-in is over */
@@ -151,10 +196,13 @@ async function clearCredentials() {
   await SecureStore.deleteItemAsync(REFRESH_KEY);
   await SecureStore.deleteItemAsync(REFRESH_SITE_KEY);
   await SecureStore.deleteItemAsync(ACCOUNT_KEY);
+  await SecureStore.deleteItemAsync(LAST_KEY);
+  await SecureStore.deleteItemAsync(CACHE_KEY);
 }
 
 function forget(revoke?: (token: string | null) => void) {
   invalidate();
+  remembered = '';
   blockRestore(true);
   try {
     storage.setItemSync(SIGNED_OUT, '1');

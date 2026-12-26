@@ -341,3 +341,49 @@ test('a saved token is never sent to a different site after restart', async () =
   assert.equal(await other.api.resume(), null);
   assert.equal(calls, 0);
 });
+
+test('without a connection the account signed in last is known, and only until its sign-in ends', async () => {
+  const markers = new Map();
+  const secure = new Map();
+  let answer;
+  const kv = {
+    getItemSync: k => markers.get(k) ?? null,
+    setItemSync: (k, v) => markers.set(k, v),
+    removeItemSync: k => markers.delete(k),
+  };
+  const storage = {
+    getItemAsync: async k => secure.get(k) ?? null,
+    setItemAsync: async (k, v) => void secure.set(k, v),
+    deleteItemAsync: async k => void secure.delete(k),
+  };
+  const phone = (where = site) => client(async url => answer(url), storage, where, undefined, kv).api;
+  const account = { id: 'ann', name: 'Ann', roles: ['tasker'], mustSetPassword: false };
+  const first = phone();
+  assert.equal(await first.lastAccount(), null, 'nobody yet');
+  answer = async () => response({ ...tokens('ann'), account });
+  await first.signIn('ann', 'sample');
+  await first.refresh();
+  secure.set(first.CACHE_KEY, 'key');
+
+  answer = async () => {
+    throw new Error('offline');
+  };
+  const offline = phone();
+  await assert.rejects(offline.resume(), e => e.status === 0);
+  assert.deepEqual(await offline.lastAccount(), account);
+  assert.equal(offline.accountId(), 'ann');
+  assert.equal(offline.accessToken(), '', 'it opens nothing at the site');
+  await assert.rejects(offline.api('/work'), e => e.status === 0);
+  assert.equal(await phone({ currentSite: () => 'https://other.test' }).lastAccount(), null);
+
+  // the site answers again: another account cannot slip in, the same one goes on
+  answer = async () => response(tokens('stranger'));
+  await assert.rejects(offline.refresh(), e => e.code === 'account-changed');
+  let ended = 0;
+  offline.setSignedOutHandler(() => ended++);
+  answer = async () => response({}, 401);
+  assert.equal(await offline.refresh(), false);
+  assert.equal(ended, 1);
+  assert.equal(await phone().lastAccount(), null);
+  assert.equal(secure.size, 0, 'the key to the kept answers went with the sign-in');
+});

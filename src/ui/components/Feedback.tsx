@@ -1,11 +1,12 @@
 // What a screen says about its own state: loading, nothing here, a result line, how far along
-import { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, useColorScheme, View } from 'react-native';
-import { t } from '../../services/i18n';
-import { c, fs, r, type } from '../theme';
+
 import { StatusBar } from 'expo-status-bar';
-import { CompanyLogo } from './CompanyLogo';
+import { useEffect, useRef } from 'react';
+import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { t } from '../../services/i18n';
+import { c, dark, fs, r, type } from '../theme';
 import { Button } from './Button';
+import { CompanyLogo } from './CompanyLogo';
 import { Icon } from './Icon';
 import { useMotion } from './Motion';
 
@@ -29,19 +30,14 @@ function useLoop(duration: number, easing: (n: number) => number) {
 
 /** Match the native splash logo and background while fonts and the saved session load. */
 export function Launch() {
-  const dark = useColorScheme() === 'dark';
   const { value: position, enabled } = useLoop(1250, SLIDE);
   return (
-    <View
-      style={[s.launch, dark && { backgroundColor: '#121314' }]}
-      accessibilityRole="progressbar"
-      accessibilityLabel={t.loading}
-    >
+    <View style={s.launch} accessibilityRole="progressbar" accessibilityLabel={t.loading}>
       <StatusBar style={dark ? 'light' : 'dark'} />
       <CompanyLogo mark style={{ width: 88, height: 88 }} />
       <View style={s.signature}>
-        <Text style={[s.product, dark && { color: '#ececea' }]}>{t.appName}</Text>
-        <View style={[s.track, dark && { backgroundColor: '#3a3b3f' }]}>
+        <Text style={s.product}>{t.appName}</Text>
+        <View style={s.track}>
           <Animated.View
             style={{
               width: 40,
@@ -170,7 +166,7 @@ export function Progress({ pct, warn }: { pct: number; warn?: boolean }) {
 }
 
 const s = StyleSheet.create({
-  launch: { flex: 1, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
+  launch: { flex: 1, backgroundColor: dark ? c.bg : c.surface, alignItems: 'center', justifyContent: 'center' },
   signature: { position: 'absolute', top: '50%', marginTop: 50, alignItems: 'center', gap: 20 },
   track: { height: 4, width: 112, backgroundColor: c.hover, overflow: 'hidden', borderRadius: 2 },
   product: { fontSize: 24, fontWeight: '800', letterSpacing: -0.7, color: c.ink },

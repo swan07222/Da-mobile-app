@@ -2,6 +2,7 @@
 // person left here. Everything the phone keeps of the group goes, then the screens that show it hear about it. Being added
 // back needs nothing: the list brings the group again and opening it starts afresh.
 import { post } from '../api';
+import { dropAnswer } from '../cache';
 import { forgetDownloads } from '../files';
 import * as live from '../live';
 import { changed } from '../online';
@@ -22,6 +23,7 @@ function drop(id: string, own: boolean) {
   changed();
   forgetChat(id);
   forgetDownloads(['chat', id]);
+  dropAnswer(`chat-${id}`);
   for (const f of watchers) f(id, own);
 }
 

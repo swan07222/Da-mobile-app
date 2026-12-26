@@ -11,11 +11,11 @@ import Chat from '../screens/chat/Chat';
 import Home from '../screens/home/Home';
 import { FindTask } from '../screens/tasks/FindTask';
 import Task from '../screens/tasks/Task';
-import { c, type } from '../theme';
+import { c, dark, type } from '../theme';
 
 const S = createNativeStackNavigator<Stack>();
 const THEME = {
-  dark: false,
+  dark,
   colors: {
     primary: c.ink,
     background: c.bg,

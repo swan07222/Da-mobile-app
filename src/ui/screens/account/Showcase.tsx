@@ -71,9 +71,9 @@ export function Showcase() {
           <Animated.View pointerEvents="none" style={[s.rule, { left: 0, transform: [{ translateX: offset }] }]}>
             <View style={s.handle}>
               <View style={{ transform: [{ rotate: '180deg' }] }}>
-                <Icon name="chevron" size={13} />
+                <Icon name="chevron" size={13} color={c.actInk} />
               </View>
-              <Icon name="chevron" size={13} />
+              <Icon name="chevron" size={13} color={c.actInk} />
             </View>
           </Animated.View>
           <Pressable
@@ -114,7 +114,7 @@ const s = StyleSheet.create({
     paddingVertical: 3,
     paddingHorizontal: 7,
     borderRadius: 4,
-    color: c.onInk,
+    color: '#fff',
     fontSize: 12,
     ...type(600),
   },

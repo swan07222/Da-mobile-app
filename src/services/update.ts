@@ -43,6 +43,17 @@ export async function setAutomaticUpdates(enabled: boolean): Promise<boolean> {
   return !!native && (await native.setEnabled(enabled));
 }
 
+/** Has the phone already downloaded and checked this version, so that it only has to be installed? */
+export async function updateReady(rel: Release): Promise<boolean> {
+  try {
+    return !!native?.ready && (await native.ready()) === rel.sha256.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+/** Installs the downloaded version; Android asks the person. Fails while a file is being transferred (code TRANSFER) */
+export const installUpdate = (): Promise<void> => native.install();
+
 export function watchUpdates(check: () => void) {
   if (Platform.OS !== 'android') return () => {};
   const foreground = AppState.addEventListener('change', state => {

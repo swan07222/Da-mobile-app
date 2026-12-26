@@ -57,7 +57,7 @@ export default function Brief({ id }: { id: string }) {
       if (alive.current) setBusy('');
     }
   };
-  const files = useBriefFiles(id, base, () => setMsg({ ok: false, text: t.network }));
+  const files = useBriefFiles(id, base, text => setMsg({ ok: false, text }));
   const { getting, getFile } = files;
 
   if (!d) return error ? <Empty title={error} action={t.retry} onAction={load} /> : <Empty busy />;

@@ -2,8 +2,11 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { type Account, sessionId } from '../../services/api';
 import { canSeeBriefs } from '../../services/briefs';
+import { keepAnswer, keptAnswer } from '../../services/cache';
 import { watchMembership } from '../../services/chat/membership';
+import { watchResend } from '../../services/chat/resend';
 import { watchDevice } from '../../services/device';
+import { reportCrashes } from '../../services/diagnostics';
 import * as live from '../../services/live';
 import { loadPlaces, type Places } from '../../services/places';
 
@@ -19,8 +22,10 @@ export function usePlaces(account: Account | null, signedIn: boolean) {
     setPlaces(null);
     setBriefs(false);
   }, [signedIn]);
+  // By id: a new name or role must not close and open the live connection
+  const id = account?.id;
   useEffect(() => {
-    if (!account) return;
+    if (!id) return;
 
     const session = sessionId();
     let disposed = false;
@@ -35,7 +40,9 @@ export function usePlaces(account: Account | null, signedIn: boolean) {
         if (!latest()) return;
         try {
           const menu = await loadPlaces();
-          if (latest()) setPlaces(menu);
+          if (!latest()) return;
+          setPlaces(menu);
+          void keepAnswer('places', menu);
         } catch {
           if (!latest()) return;
           const available = await canSeeBriefs();
@@ -43,13 +50,18 @@ export function usePlaces(account: Account | null, signedIn: boolean) {
         }
       }, 500);
     };
-    const offs = [...['open', 'notice', 'work'].map(e => live.on(e, lookPlaces)), watchMembership()];
+    // The menu as it was last time, until the site answers
+    void keptAnswer<Places>('places').then(menu => {
+      if (menu && current()) setPlaces(old => old ?? menu);
+    });
+    const offs = [...['open', 'notice', 'work'].map(e => live.on(e, lookPlaces)), watchMembership(), watchResend()];
     const sub = AppState.addEventListener('change', s => {
       if (s === 'active') lookPlaces();
     });
     const stopDevice = watchDevice();
     lookPlaces();
     live.start();
+    reportCrashes();
     return () => {
       disposed = true;
       stopDevice();
@@ -60,6 +72,6 @@ export function usePlaces(account: Account | null, signedIn: boolean) {
       sub.remove();
       live.stop();
     };
-  }, [account]);
+  }, [id]);
   return { places, briefs };
 }

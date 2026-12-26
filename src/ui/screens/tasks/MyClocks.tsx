@@ -40,7 +40,7 @@ export function MyClocks({
         />
       )}
       {mine.fixes > 0 && (
-        <Pressable onPress={openFixes}>
+        <Pressable onPress={openFixes} hitSlop={8} accessibilityRole="link">
           <MineLine
             link
             late={mine.fixAt !== null && mine.fixAt - now < SOON_MS}

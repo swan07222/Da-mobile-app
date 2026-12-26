@@ -1,19 +1,19 @@
-import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { postForm } from '../../../services/api';
 import type { BriefPage } from '../../../services/briefs';
 import { fmtTimeFull } from '../../../services/format';
 import { w } from '../../../services/i18n';
 import { Button, Input } from '../../components';
+import { useDraftText } from '../../hooks/useDraftText';
 import { type Act, Section, st as shared } from './parts';
 
 /** My comments on a brief, and the box to leave one while it is open */
 export function BriefComments({ d, base, busy, act }: { d: BriefPage; base: string; busy: string; act: Act }) {
-  const [text, setText] = useState('');
+  const { text, change, sent } = useDraftText(`comment:${d.brief.id}`);
   const sendFeedback = () =>
     act('feedback', async () => {
       await postForm(`${base}/feedback`, { text: text.trim() });
-      setText('');
+      sent();
       return w('page.brief.commentSubmitted');
     });
 
@@ -40,7 +40,7 @@ export function BriefComments({ d, base, busy, act }: { d: BriefPage; base: stri
             multiline
             maxLength={3000}
             value={text}
-            onChangeText={setText}
+            onChangeText={change}
             placeholder={w('page.brief.yourViewOnScopeDifficulty')}
             style={{ minHeight: 96 }}
           />

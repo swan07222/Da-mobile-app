@@ -42,14 +42,14 @@ export function Button({
       ]}
     >
       {busy ? (
-        <ActivityIndicator color={kind === 'ink' ? c.onInk : c.ink} size="small" />
+        <ActivityIndicator color={kind === 'ink' ? c.onInk : kind === 'primary' ? c.actInk : c.ink} size="small" />
       ) : (
         <View style={s.btnRow}>
           {icon && icon !== 'arrow' && (
             <Icon name={icon} size={small ? 15 : 17} color={(k.text.color as string) || c.ink} />
           )}
           <Text style={[s.btnText, small && { fontSize: fs.sm }, k.text]}>{title}</Text>
-          {icon === 'arrow' && <Icon name={icon} size={19} color={c.actInk} />}
+          {icon === 'arrow' && <Icon name={icon} size={19} color={(k.text.color as string) || c.ink} />}
         </View>
       )}
     </Pressable>

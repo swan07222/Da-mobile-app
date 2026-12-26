@@ -10,7 +10,11 @@ class ApiError extends Error {
 }
 
 function workbench(page, api, request) {
-  return service('tasks/workbench', { '../api': { page, api, request, ApiError }, zod: require('zod') });
+  return service('tasks/workbench', {
+    '../cache': {},
+    '../api': { page, api, request, ApiError },
+    zod: require('zod'),
+  });
 }
 
 test('a moved task is looked up in the original tab first, then in workbench order', async () => {

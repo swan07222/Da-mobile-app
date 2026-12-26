@@ -25,10 +25,13 @@ export function Reactions({
           key={x.emoji}
           onPress={() => onToggle(x.emoji)}
           onLongPress={() => Alert.alert(x.emoji, x.names.join('\n'))}
+          accessibilityRole="button"
+          accessibilityState={{ selected: x.mine }}
+          hitSlop={{ top: 4, bottom: 4 }}
           accessibilityLabel={w('chat.Messages.reactedBy', { names: x.names.join(', '), emoji: x.emoji })}
           style={({ pressed }) => [st.reaction, x.mine && st.reactionMine, pressed && { opacity: 0.6 }]}
         >
-          <Text style={st.reactionText}>
+          <Text style={[st.reactionText, x.mine && { color: c.actInk }]}>
             {x.emoji}
             {x.count > 1 ? ` ${x.count}` : ''}
           </Text>
@@ -68,6 +71,7 @@ export function ReactBar({
                 onPick(e);
               }}
               style={({ pressed }) => [st.reactPick, pressed && { backgroundColor: c.hover }]}
+              accessibilityRole="button"
               accessibilityLabel={e}
             >
               <Text style={{ fontSize: 26 }}>{e}</Text>
@@ -80,15 +84,17 @@ export function ReactBar({
 }
 
 const st = StyleSheet.create({
-  reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 3 },
+  reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   reaction: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 26,
-    paddingHorizontal: 7,
+    justifyContent: 'center',
+    minWidth: 44,
+    minHeight: 36,
+    paddingHorizontal: 10,
     borderWidth: 1,
     borderColor: c.line,
-    borderRadius: 13,
+    borderRadius: 18,
     backgroundColor: c.surface,
   },
   reactionMine: { borderColor: c.ink, backgroundColor: c.act },

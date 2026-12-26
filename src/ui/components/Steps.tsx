@@ -17,7 +17,11 @@ export function JoinSteps({ current }: { current?: number }) {
         return (
           <View key={text} style={st.step}>
             <Text
-              style={[st.n, active && { backgroundColor: c.act }, done && { backgroundColor: c.ink, color: c.onInk }]}
+              style={[
+                st.n,
+                active && { backgroundColor: c.act, color: c.actInk },
+                done && { backgroundColor: c.ink, color: c.onInk },
+              ]}
             >
               {done ? '✓' : i + 1}
             </Text>

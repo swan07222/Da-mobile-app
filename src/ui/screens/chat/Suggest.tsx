@@ -29,6 +29,7 @@ export function Suggest({
           key={p.id}
           disabled={!!busy}
           onPress={() => start(p)}
+          accessibilityRole="button"
           style={({ pressed }) => [st.suggest, pressed && { backgroundColor: c.hover }]}
         >
           <Avatar id={p.id} name={p.name} initials={p.initials} photo={p.photo} size={30} />

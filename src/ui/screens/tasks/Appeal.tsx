@@ -10,7 +10,12 @@ export function Appeal({ busy, send }: { busy: boolean; send: (reason: string) =
   const [reason, setReason] = useState('');
   return (
     <View style={{ marginTop: 10 }}>
-      <Pressable onPress={() => setOpen(v => !v)}>
+      <Pressable
+        onPress={() => setOpen(v => !v)}
+        style={st.toggle}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+      >
         <Text style={st.summaryLink}>
           {open ? '▾' : '▸'} {w('workbench.Row.disagreeAskAnotherReviewerTo')}
         </Text>
@@ -42,6 +47,7 @@ export function Appeal({ busy, send }: { busy: boolean; send: (reason: string) =
 }
 
 const st = StyleSheet.create({
+  toggle: { minHeight: 44, justifyContent: 'center' },
   small: { fontSize: fs.xs, color: c.muted, lineHeight: 17, ...type(400) },
   summaryLink: { fontSize: fs.sm, color: c.ink, ...type(600) },
 });

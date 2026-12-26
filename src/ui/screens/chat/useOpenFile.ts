@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { Alert } from 'react-native';
 import type { Msg } from '../../../services/chat/messages';
+import { fileErrorText } from '../../../services/fileErrors';
 import { download, localFile, share } from '../../../services/files';
-import { t } from '../../../services/i18n';
 
 /** Downloads a message's file with the sign-in and shares it to the app that opens it; leaving the chat stops the downloads */
 export function useOpenFile(id: string) {
@@ -23,8 +23,8 @@ export function useOpenFile(id: string) {
       const f = await download(`/chat/files/${id}/${m.seq}`, target, undefined, ctrl.signal);
       if (ctrl.signal.aborted) return;
       await share(f, m.file.name);
-    } catch {
-      if (!ctrl.signal.aborted) Alert.alert(t.network);
+    } catch (e) {
+      if (!ctrl.signal.aborted) Alert.alert(fileErrorText(e));
     } finally {
       downloads.current.delete(m.seq);
     }

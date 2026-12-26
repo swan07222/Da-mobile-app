@@ -25,7 +25,7 @@ test('background suspends sockets and stale close callbacks cannot disconnect th
         },
       },
       './config': site,
-      './api': { accessToken: () => 'abc' },
+      './api': { accessToken: () => 'abc', accessValid: () => true, refresh: async () => true },
     },
     {
       WebSocket: class {
@@ -66,6 +66,61 @@ test('background suspends sockets and stale close callbacks cannot disconnect th
   stopResync();
   live.stop();
   assert.equal(timers.size, 0);
+});
+
+test('a dropped connection keeps its token; a refused one renews it once, and a token that ran out is renewed first', async () => {
+  const sockets = [];
+  const timers = [];
+  let renewals = 0;
+  let valid = true;
+  const live = service(
+    'live',
+    {
+      './online': { changed() {} },
+      'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) } },
+      './config': site,
+      './api': {
+        accessToken: () => 'abc',
+        accessValid: () => valid,
+        refresh: async () => {
+          renewals++;
+          valid = true;
+          return true;
+        },
+      },
+    },
+    {
+      WebSocket: class {
+        constructor() {
+          sockets.push(this);
+        }
+        close() {}
+      },
+      setTimeout: cb => timers.push(cb),
+      clearTimeout() {},
+    },
+  );
+  const again = async () => {
+    timers.pop()();
+    await new Promise(setImmediate);
+  };
+  live.start();
+  sockets[0].onopen();
+  sockets[0].onclose();
+  await again();
+  assert.equal(renewals, 0, 'it had worked: nothing to renew');
+  sockets[1].onclose();
+  await again();
+  assert.equal(renewals, 1, 'refused before it opened');
+  sockets[2].onclose();
+  await again();
+  assert.equal(renewals, 1, 'not with every try while the site is away');
+  sockets[3].onopen();
+  valid = false;
+  sockets[3].onclose();
+  await again();
+  assert.equal(renewals, 2);
+  assert.equal(sockets.length, 5);
 });
 
 test('catch-up walks all 800 messages and refuses a repeated cursor', async () => {

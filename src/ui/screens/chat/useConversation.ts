@@ -2,6 +2,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState } from 'react-native';
 import { ApiError, api, errorText, post, sessionId } from '../../../services/api';
+import { dropAnswer, keepAnswer, keptAnswer } from '../../../services/cache';
 import { hearFileLimit } from '../../../services/chat/fileLimit';
 import { type Msg, type ReadMark, type Row, readersBy } from '../../../services/chat/messages';
 import { catchUp, mergeMessages, pageAround, parsePage } from '../../../services/chat/sync';
@@ -26,6 +27,11 @@ function pagesOf(id: string) {
   return async (query: string) => hearFileLimit(await api<unknown>('/chat/api/c/' + id + '/messages' + query), session);
 }
 
+/** What the phone keeps of a chat: its newest messages, shown until the site has answered */
+type Kept = { msgs: Msg[]; title: string; group: GroupConv | null; peerRead: number; readBy: ReadMark[] | null };
+const KEPT_MESSAGES = 60;
+const KEEP_MS = 500;
+
 /**
  * The messages of one conversation: loaded when the screen comes into view, caught up after live events and connection gaps,
  * and marked read up to the last message that was really on screen. seq: a message to load as well, however old it is
@@ -45,7 +51,36 @@ export function useConversation(id: string, seq = 0) {
   const focused = useIsFocused();
   const visible = useRef(false);
   const last = useRef(0);
+  // The messages shown are the kept ones. The site's first answer takes their place: there may be a gap between the two
+  const fromPhone = useRef(false);
   const older = useRef(false);
+
+  useEffect(() => {
+    // Opened at a found message: that needs the site
+    if (seq) return;
+    let mounted = true;
+    void keptAnswer<Kept>(`chat-${id}`).then(kept => {
+      if (!mounted || last.current || !Array.isArray(kept?.msgs) || !kept.msgs.length) return;
+      fromPhone.current = true;
+      setMsgs(old => mergeMessages(kept.msgs, old));
+      setTitle(kept.title);
+      setGroup(kept.group);
+      setPeerRead(kept.peerRead);
+      setReadBy(kept.readBy);
+      setState('ready');
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [id, seq]);
+  useEffect(() => {
+    if (!last.current || fromPhone.current || state !== 'ready') return;
+    const timer = setTimeout(() => {
+      const kept: Kept = { msgs: msgs.slice(-KEPT_MESSAGES), title, group, peerRead, readBy };
+      void keepAnswer(`chat-${id}`, kept);
+    }, KEEP_MS);
+    return () => clearTimeout(timer);
+  }, [id, state, msgs, title, group, peerRead, readBy]);
 
   const merge = useCallback((list: Msg[]) => {
     if (list.length) setMsgs(old => mergeMessages(old, list));
@@ -112,7 +147,10 @@ export function useConversation(id: string, seq = 0) {
             boundedReads?: boolean;
             readBy?: ReadMark[];
           };
-          merge(data.messages as Msg[]);
+          if (fromPhone.current) {
+            fromPhone.current = false;
+            setMsgs(mergeMessages([], data.messages as Msg[]));
+          } else merge(data.messages as Msg[]);
           setPeerRead(Number(conv.peerRead) || 0);
           setReadBy(conv.type === 'group' && Array.isArray(conv.readBy) ? conv.readBy : null);
           setTitle(conv.title || '');
@@ -134,8 +172,10 @@ export function useConversation(id: string, seq = 0) {
           }
         } while (s.again && visible.current);
       } catch (e) {
-        if (e instanceof ApiError && (e.status === 404 || e.status === 403))
+        if (e instanceof ApiError && (e.status === 404 || e.status === 403)) {
+          dropAnswer(`chat-${id}`);
           setGone(w('chat.store.thisConversationIsGoneOr'));
+        }
         setState(state => (state === 'loading' ? 'failed' : state));
       } finally {
         if (!history) s.busy = false;

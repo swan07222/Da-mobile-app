@@ -6,9 +6,9 @@
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlatList } from 'react-native';
-import { type Row, rowsOf } from '../../../services/chat/messages';
+import { type Msg, type Row, rowsOf } from '../../../services/chat/messages';
 import { t } from '../../../services/i18n';
-import { Empty, KeyboardScreen } from '../../components';
+import { Empty, ImageViewer, KeyboardScreen } from '../../components';
 import { c } from '../../theme';
 import { Composer } from './Composer';
 import { ForwardPicker } from './ForwardPicker';
@@ -35,7 +35,9 @@ export default function Chat({ id, seq, me, navigation }: { id: string; seq?: nu
   const openInfo = useCallback(() => setInfo(true), []);
   useChatHeader(navigation, title, group, openInfo);
   const left = useLeftGroup(id, group?.title || title, focused, navigation);
-  const openFile = useOpenFile(id);
+  const shareFile = useOpenFile(id);
+  const [photo, setPhoto] = useState<Msg | null>(null);
+  const openFile = (m: Msg) => (m.file?.image ? setPhoto(m) : void shareFile(m));
   const { actions, react, translations, reactBar, forwardPicker } = useMessageActions(id, me, conversation.change, box);
   const headerHeight = useHeaderHeight();
 
@@ -86,6 +88,11 @@ export default function Chat({ id, seq, me, navigation }: { id: string; seq?: nu
         <GroupInfo conv={group} me={me} visible={info} onClose={() => setInfo(false)} onChanged={conversation.reload} />
       )}
       <ForwardPicker from={id} {...forwardPicker} />
+      <ImageViewer
+        image={photo?.file ? { path: `/chat/files/${id}/${photo.seq}`, title: photo.file.name } : null}
+        onClose={() => setPhoto(null)}
+        onShare={() => photo && shareFile(photo)}
+      />
     </KeyboardScreen>
   );
 }

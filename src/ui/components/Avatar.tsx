@@ -44,7 +44,7 @@ export function Avatar({
           <Text
             numberOfLines={1}
             maxFontSizeMultiplier={1.2}
-            style={[{ color: c.onInk, fontSize: Math.round(size * 0.36) }, type(600)]}
+            style={[{ color: ink ? c.onInk : '#fff', fontSize: Math.round(size * 0.36) }, type(600)]}
           >
             {letters}
           </Text>

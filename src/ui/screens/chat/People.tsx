@@ -33,6 +33,7 @@ export function People({
   const [picked, setPicked] = useState<string[]>([]);
   const [name, setName] = useState('');
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [q, setQ] = useState('');
   const { busy, error, setError, act } = useAct();
   useEffect(() => {
@@ -42,7 +43,12 @@ export function People({
     setPicked([]);
     setName('');
     setGrouping(Boolean(invite));
+  }, [visible, invite, setError]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another attempt is a reason to ask again
+  useEffect(() => {
+    if (!visible) return;
     let active = true;
+    setFailed(false);
     loadPeople().then(
       d => {
         if (active) {
@@ -57,7 +63,7 @@ export function People({
     return () => {
       active = false;
     };
-  }, [visible, invite, setError]);
+  }, [visible, attempt]);
 
   const groups = useMemo(() => (data ? peopleGroups(data, q, have) : []), [data, q, have]);
   const ready = invite ? picked.length > 0 : picked.length >= 2 && Boolean(name.trim());
@@ -130,7 +136,7 @@ export function People({
           )}
           {!data ? (
             failed ? (
-              <Empty title={t.network} action={t.retry} onAction={() => loadPeople().then(setData, () => {})} />
+              <Empty title={t.network} action={t.retry} onAction={() => setAttempt(n => n + 1)} />
             ) : (
               <Empty busy />
             )
@@ -150,6 +156,8 @@ export function People({
               renderItem={({ item }) => (
                 <Pressable
                   onPress={() => pick(item.p)}
+                  accessibilityRole={grouping ? 'checkbox' : 'button'}
+                  accessibilityState={grouping ? { checked: picked.includes(item.p.id) } : { busy: busy === item.p.id }}
                   style={({ pressed }) => [st.item, pressed && { backgroundColor: c.hover }]}
                 >
                   <Avatar

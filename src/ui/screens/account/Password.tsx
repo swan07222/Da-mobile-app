@@ -7,6 +7,7 @@ import { t } from '../../../services/i18n';
 import { Button, Field, Flash, KeyboardScreen } from '../../components';
 import { CompanyLogo } from '../../components/CompanyLogo';
 import { c, title } from '../../theme';
+import { askSignOut } from './askSignOut';
 
 type Settings = { forced: boolean; askName: boolean; error?: string };
 const path = '/account/password';
@@ -122,7 +123,7 @@ export default function Password({
             disabled={!!settings && (!password || !confirm)}
             onPress={() => run(!!settings)}
           />
-          <Button kind="link" title={t.signOut} onPress={signOut} />
+          <Button kind="link" title={t.signOut} onPress={() => askSignOut(signOut, true)} />
         </ScrollView>
       </KeyboardScreen>
     </SafeAreaView>

@@ -10,7 +10,8 @@ import { Icon } from '../../components';
 import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 import { c, fs, r, type } from '../../theme';
 import { ChatPicker, type Gif, pickerLabel } from './ChatPicker';
-import { EditBar, GifBar, ReplyBar } from './ComposerBars';
+import { EditBar, GifBar, ReplyBar, StagedBar } from './ComposerBars';
+import type { Upload } from './pickAttachment';
 import { QuickReplies } from './QuickReplies';
 import { Recorder } from './Recorder';
 
@@ -21,6 +22,8 @@ export function Composer({
   setText,
   gif,
   setGif,
+  staged,
+  unstage,
   replying,
   cancelReply,
   editing,
@@ -34,6 +37,9 @@ export function Composer({
   text: string;
   gif: Gif | null;
   setGif: (value: Gif | null) => void;
+  /** Photos and files chosen, not sent yet */
+  staged: Upload[];
+  unstage: (upload: Upload) => void;
   setText: (text: string) => void;
   replying: Reply | null;
   cancelReply: () => void;
@@ -48,7 +54,9 @@ export function Composer({
   const [picking, setPicking] = useState(false);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const caret = useRef<{ start: number; end: number } | null>(null);
-  const allowGif = !editing && !gif;
+  const allowAttach = !editing && !gif;
+  const allowGif = allowAttach && !staged.length;
+  const something = !!gif || staged.length > 0 || !!text.trim();
   function insert(piece: string, apart = false) {
     const next = insertAt(text, piece, caret.current, apart);
     if (!next) {
@@ -85,6 +93,7 @@ export function Composer({
         />
       )}
       {gif && <GifBar gif={gif} remove={() => setGif(null)} />}
+      {staged.length > 0 && <StagedBar staged={staged} remove={unstage} />}
       {replying && !editing && <ReplyBar replying={replying} cancel={cancelReply} />}
       {editing && <EditBar cancel={cancelEdit} />}
       {showReplies && replies.length > 0 && (
@@ -116,7 +125,7 @@ export function Composer({
             accessibilityElementsHidden={recording}
             importantForAccessibility={recording ? 'no-hide-descendants' : 'auto'}
           >
-            {allowGif && (
+            {allowAttach && (
               <Pressable
                 accessibilityRole="button"
                 onPress={attach}
@@ -168,7 +177,7 @@ export function Composer({
               maxLength={MAX_TEXT}
             />
           </View>
-          {recording || (!editing && !gif && !text.trim()) ? (
+          {recording || (!editing && !something) ? (
             <Recorder focused={focused} onDone={sendVoice} onRecording={setRecording} />
           ) : (
             <Pressable
@@ -178,9 +187,9 @@ export function Composer({
               style={({ pressed }) => [
                 st.send,
                 pressed && { backgroundColor: c.actHover },
-                !gif && !text.trim() && { opacity: 0.45 },
+                !something && { opacity: 0.45 },
               ]}
-              disabled={!gif && !text.trim()}
+              disabled={!something}
             >
               <Icon name={editing ? 'check' : 'send'} size={22} color={c.actInk} />
             </Pressable>

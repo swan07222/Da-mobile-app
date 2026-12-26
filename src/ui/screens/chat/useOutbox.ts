@@ -12,15 +12,21 @@ export function useOutbox(id: string, merge: (list: Msg[]) => void) {
     const stop = watchOutbox(({ id: chat, cid, item, message }) => {
       if (chat !== id || !cid) return;
       if (message) merge([message]);
-      setPending(old => [...old.filter(x => x.cid !== cid), ...(item ? [item] : [])]);
+      setPending(old => {
+        if (!item) return old.filter(x => x.cid !== cid);
+        // in its place: several photos keep the order they were picked in
+        return old.some(x => x.cid === cid) ? old.map(x => (x.cid === cid ? item : x)) : [...old, item];
+      });
     });
     // A send may have ended between the first render and now
     setPending(box.load().items);
     return stop;
   }, [box, id, merge]);
+  /** False when it is being sent again just now, and so cannot be taken back */
   const discard = (p: Pending) => {
-    box.discard(p);
+    if (!box.discard(p)) return false;
     setPending(old => old.filter(x => x.cid !== p.cid));
+    return true;
   };
   return { box, saved, pending, discard };
 }

@@ -79,7 +79,7 @@ const s = StyleSheet.create({
     borderRadius: r,
     paddingLeft: 14,
   },
-  focus: { borderColor: c.ink, backgroundColor: '#fffdf1' },
+  focus: { borderColor: c.ink, backgroundColor: c.fresh },
   inner: { flex: 1, minWidth: 0, backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 10, minHeight: 48 },
   eye: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   area: { minHeight: 96, paddingTop: 10, paddingBottom: 10, textAlignVertical: 'top' },

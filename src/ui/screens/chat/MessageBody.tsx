@@ -1,15 +1,29 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import { linkParts } from '../../../services/chat/links';
 import type { Msg, Pending } from '../../../services/chat/messages';
 import { fmtBytes } from '../../../services/format';
 import { w } from '../../../services/i18n';
-import { Icon, SiteImage } from '../../components';
+import { Icon, openLink, SiteImage } from '../../components';
 import { c, fs, r, type } from '../../theme';
+import { ShotCards } from './ShotCards';
 import { Voice } from './Voice';
 
 const extOf = (name: string) => (/\.([a-z0-9]{1,5})$/i.exec(name)?.[1] || '').toUpperCase();
 
-/** What a bubble holds: a photo, a file card, the words */
-export function MessageBody({ m, p, mine, conv }: { m?: Msg; p?: Pending; mine: boolean; conv: string }) {
+/** What a bubble holds: a photo, a file card, shared shots, the words. onLongPress: the bubble's own, for what takes the touch from it */
+export function MessageBody({
+  m,
+  p,
+  mine,
+  conv,
+  onLongPress,
+}: {
+  m?: Msg;
+  p?: Pending;
+  mine: boolean;
+  conv: string;
+  onLongPress?: () => void;
+}) {
   const fg = mine ? { color: c.onInk } : null;
   const text = m?.text ?? p?.text ?? '';
   const file = m?.file;
@@ -22,7 +36,16 @@ export function MessageBody({ m, p, mine, conv }: { m?: Msg; p?: Pending; mine: 
           <Text style={[st.text, fg]}>{w('chat.Messages.voiceMessage')}</Text>
         </View>
       ) : null}
-      {p?.upload && !p.voice && <FileCard file={p.upload} mine={mine} />}
+      {p?.upload && !p.voice && !p.upload.type.startsWith('image/') && <FileCard file={p.upload} mine={mine} />}
+      {p?.upload?.type.startsWith('image/') && (
+        <Image
+          source={{ uri: p.upload.uri }}
+          style={st.image}
+          resizeMode="cover"
+          accessible
+          accessibilityLabel={p.upload.name}
+        />
+      )}
       {file && expired && (
         <View style={[st.file, mine && { borderColor: c.muted }]}>
           <Text style={[st.fileName, fg]} numberOfLines={1}>
@@ -34,14 +57,35 @@ export function MessageBody({ m, p, mine, conv }: { m?: Msg; p?: Pending; mine: 
       {file && !expired && m?.voice && <Voice conv={conv} seq={m.seq} ms={m.voice.ms} mine={mine} />}
       {m && file && !expired && file.image && (
         <SiteImage
-          path={`/chat/files/${conv}/${m.seq}`}
+          // the small copy; an older site answers with the photo itself, and a tap opens that
+          path={`/chat/files/${conv}/${m.seq}?thumb=1`}
           style={st.image}
           resizeMode="cover"
           accessibilityLabel={file.name}
         />
       )}
       {file && !expired && !file.image && !m?.voice && <FileCard file={file} mine={mine} downloadable />}
-      {!!text && <Text style={[st.text, fg]}>{text}</Text>}
+      {!!m?.shots?.length && <ShotCards ids={m.shots} onLongPress={onLongPress} />}
+      {!!text && (
+        <Text style={[st.text, fg]}>
+          {linkParts(text).map((part, i) =>
+            part.link ? (
+              <Text
+                // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one text never move
+                key={i}
+                accessibilityRole="link"
+                style={[st.link, mine && { color: c.onInkAct }]}
+                onPress={() => openLink(part.text)}
+                onLongPress={onLongPress}
+              >
+                {part.text}
+              </Text>
+            ) : (
+              part.text
+            ),
+          )}
+        </Text>
+      )}
     </>
   );
 }
@@ -84,6 +128,7 @@ function FileCard({
 
 const st = StyleSheet.create({
   text: { fontSize: fs.md, color: c.text, lineHeight: 23, ...type(400) },
+  link: { color: c.ink, textDecorationLine: 'underline', ...type(600) },
   image: { width: 220, maxWidth: '100%', aspectRatio: 1, borderRadius: r, backgroundColor: c.hover },
   file: {
     minWidth: 180,

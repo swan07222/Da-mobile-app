@@ -35,10 +35,10 @@ export function Conversations({
 }) {
   const { width, fontScale } = useWindowDimensions();
   const stacked = width / fontScale < 345;
-  const convs = useLoad(loadConvs, 'chat');
+  const convs = useLoad(loadConvs, 'chat', 'chats');
   const { edit } = convs;
   useEffect(() => watchGone(id => edit(list => withoutChat(list, id))), [edit]);
-  const people = useLoad(loadPeople);
+  const people = useLoad(loadPeople, undefined, 'people');
   const focused = useIsFocused();
   useBadgeSync('chat', focused && convs.failed, onUnread);
   const byId = useMemo(() => new Map(people.data?.people.map(p => [p.id, p])), [people.data]);
@@ -109,7 +109,7 @@ export function Conversations({
           accessibilityRole="button"
           accessibilityLabel={w('chat.ChatList.newMessage')}
         >
-          <Icon name="plus" size={22} color={c.ink} />
+          <Icon name="plus" size={22} color={c.actInk} />
         </Pressable>
       </View>
       <SectionList

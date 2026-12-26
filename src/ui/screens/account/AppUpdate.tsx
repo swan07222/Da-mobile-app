@@ -3,11 +3,11 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import { installedVersion } from '../../../services/api';
 import { fmtBytes } from '../../../services/format';
 import { fill, t } from '../../../services/i18n';
-import { type Check, checkUpdate, releaseLabel } from '../../../services/update';
+import { type Check, checkUpdate, releaseLabel, updateReady } from '../../../services/update';
 import { Button, Flash, Icon } from '../../components';
 import { c, fs, type } from '../../theme';
 import { st as shared } from './parts';
-import { downloadUpdate, notesOf, offerUpdate } from './updates';
+import { notesOf, offerUpdate, useGetUpdate } from './updates';
 
 /** The app's version, the check for a newer one (Android) and what it found */
 export function AppUpdate({ stacked, onRequired }: { stacked: boolean; onRequired: (u: Check) => void }) {
@@ -28,7 +28,7 @@ export function AppUpdate({ stacked, onRequired }: { stacked: boolean; onRequire
         }
         setCheck(u);
         if (say) {
-          if (u.update === 'offer' && u.latest) offerUpdate(u.latest);
+          if (u.update === 'offer' && u.latest) offerUpdate(u.latest, await updateReady(u.latest));
           else setResult('current');
         }
       } catch {
@@ -44,6 +44,7 @@ export function AppUpdate({ stacked, onRequired }: { stacked: boolean; onRequire
   }, [look]);
 
   const rel = check && check.update !== 'none' ? check.latest : null;
+  const update = useGetUpdate(rel);
   return (
     <>
       {!!rel && (
@@ -53,10 +54,10 @@ export function AppUpdate({ stacked, onRequired }: { stacked: boolean; onRequire
             {fill(t.newVersion, { v: releaseLabel(rel) })}
           </Text>
           {!!notesOf(rel) && <Text style={shared.notes}>{notesOf(rel)}</Text>}
-          <Text style={shared.hint}>{t.apkHint}</Text>
+          <Text style={shared.hint}>{update.ready ? t.updateReady : t.apkHint}</Text>
           <Button
-            title={`${t.downloadApk}${rel.size ? ` (${fmtBytes(rel.size)})` : ''}`}
-            onPress={() => downloadUpdate(rel)}
+            title={update.ready ? t.installNow : `${t.downloadApk}${rel.size ? ` (${fmtBytes(rel.size)})` : ''}`}
+            onPress={update.get}
             style={{ marginTop: 6 }}
           />
         </View>

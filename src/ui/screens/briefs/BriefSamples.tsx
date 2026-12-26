@@ -1,13 +1,17 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { postForm } from '../../../services/api';
+import { ApiError } from '../../../services/api';
+import { beginTransfer } from '../../../services/background';
 import type { BriefPage } from '../../../services/briefs';
-import { appendFile, discardUpload } from '../../../services/files';
+import { discardUpload } from '../../../services/files';
 import { fmtBytes, fmtTimeFull } from '../../../services/format';
 import { t, w } from '../../../services/i18n';
+import { type SampleFile, sendSample } from '../../../services/sample';
+import { Stopped } from '../../../services/tasks/upload';
 import { Button, FilePick, Input, Pill, Progress, type Tone } from '../../components';
 import { useAlive } from '../../hooks/useAlive';
+import { useDraftText } from '../../hooks/useDraftText';
 import { c, type } from '../../theme';
 import { type Act, type Message, Section, st as shared } from './parts';
 import type { BriefFiles } from './useBriefFiles';
@@ -38,8 +42,10 @@ export function BriefSamples({
   files: BriefFiles;
 }) {
   const { getting, getFile } = files;
-  const [sampleNote, setSampleNote] = useState('');
-  const [pick, setPick] = useState<{ uri: string; name: string; size: number; mime: string } | null>(null);
+  const note = useDraftText(`sample:${d.brief.id}`);
+  const [pick, setPick] = useState<SampleFile | null>(null);
+  const [up, setUp] = useState<{ pct: number; said?: string } | null>(null);
+  const stop = useRef<AbortController | null>(null);
   const uploading = useRef('');
   useEffect(
     () => () => {
@@ -68,22 +74,43 @@ export function BriefSamples({
     }
     setMsg(null);
     const mime = video ? (a.mimeType && /^video\//.test(a.mimeType) ? a.mimeType : 'video/mp4') : 'application/zip';
-    setPick({ uri: a.uri, name: a.name, size: a.size || 0, mime });
+    setPick({ uri: a.uri, name: a.name, size: a.size || 0, modified: a.lastModified || 0, mime });
   }
-  const sendSample = () =>
+  /** Goes on when the brief is left; stopped or cut off, the same file continues where it was */
+  const send = () =>
     pick &&
     act('sample', async () => {
-      const f = new FormData();
-      f.append('note', sampleNote.trim());
-      appendFile(f, 'sample', { uri: pick.uri, name: pick.name, type: pick.mime });
+      const ctrl = new AbortController();
+      stop.current = ctrl;
       uploading.current = pick.uri;
+      setUp({ pct: 0 });
+      let lease: Awaited<ReturnType<typeof beginTransfer>> | undefined;
       try {
-        await postForm(`${base}/sample`, f, 30 * 60e3);
+        lease = await beginTransfer(ctrl, true, false).catch(e => {
+          // another file is on its way: its own words
+          throw new ApiError(409, 'busy', String((e as Error).message));
+        });
+        await sendSample(base, pick, note.text.trim(), ctrl.signal, p => {
+          const pct = p.total ? Math.floor((p.received / p.total) * 100) : 0;
+          lease?.progress(pct);
+          const said = p.retryIn
+            ? w('workbench.QuickUpload.droppedWaiting', { s: p.retryIn })
+            : p.resumedFrom
+              ? w('workbench.QuickUpload.resuming', { done: fmtBytes(p.resumedFrom), total: fmtBytes(p.total) })
+              : undefined;
+          if (alive.current) setUp({ pct, said });
+        });
+      } catch (e) {
+        if (e instanceof Stopped) throw new ApiError(400, 'stopped', w('workbench.QuickUpload.cancelledResume'));
+        throw e;
       } finally {
+        lease?.finish();
+        stop.current = null;
         uploading.current = '';
-        if (!alive.current) discardUpload(pick.uri);
+        if (alive.current) setUp(null);
+        else discardUpload(pick.uri);
       }
-      setSampleNote('');
+      note.sent();
       setPick(null);
       return w('page.brief.sampleUploaded');
     });
@@ -140,17 +167,32 @@ export function BriefSamples({
           <Text style={shared.label}>{w('page.brief.noteOptional')}</Text>
           <Input
             maxLength={500}
-            value={sampleNote}
-            onChangeText={setSampleNote}
+            value={note.text}
+            onChangeText={note.change}
             placeholder={w('page.brief.approachScheduleEstimateEtc')}
           />
           <Button
             title={w('page.brief.uploadSample')}
-            onPress={sendSample}
+            onPress={send}
             busy={busy === 'sample'}
             disabled={!pick}
             style={{ alignSelf: 'flex-start' }}
           />
+          {up && (
+            <View style={{ gap: 6 }}>
+              <Progress pct={up.pct} />
+              <Text style={shared.meta}>
+                {up.pct}%{up.said ? ` · ${up.said}` : ''}
+              </Text>
+              <Button
+                kind="ghost"
+                small
+                title={t.stop}
+                onPress={() => stop.current?.abort()}
+                style={{ alignSelf: 'flex-start' }}
+              />
+            </View>
+          )}
         </View>
       )}
     </Section>

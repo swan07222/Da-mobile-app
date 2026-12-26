@@ -4,7 +4,7 @@ import { currentSite } from '../config';
 import { ApiError } from './errors';
 import { authRequest, json, raw, readJson } from './http';
 import { api } from './request';
-import { type Account, keep, refresh, type Tokens } from './session';
+import { type Account, keep, refresh, remember, type Tokens } from './session';
 import { checkSession, ownerId, sessionId } from './state';
 
 /** Is there a Model3D platform at the current address? */
@@ -58,10 +58,11 @@ export async function me(): Promise<Account> {
   const { account } = await api<{ account: Account }>('/api/v1/auth/me');
   checkSession(id);
   if (!account || account.id !== ownerId()) throw new ApiError(401, 'account-changed');
+  void remember(account);
   return account;
 }
 
-/** Opening protected screens always requires a fresh server-confirmed account. */
+/** The account as the site confirms it now. When the site cannot be reached this throws, and lastAccount says who it was */
 export async function resume(): Promise<Account | null> {
   const id = sessionId();
   if (!(await refresh())) return null;

@@ -5,9 +5,10 @@ import type { Account } from '../../../services/api';
 import { lang, t, w } from '../../../services/i18n';
 import type { Places } from '../../../services/places';
 import type { Check } from '../../../services/update';
-import { Avatar, Button, confirm } from '../../components';
+import { Avatar, Button } from '../../components';
 import { c, fs, type } from '../../theme';
 import { AppUpdate } from './AppUpdate';
+import { askSignOut } from './askSignOut';
 import { CubeDrawing } from './CubeDrawing';
 import { PendingTransfers } from './PendingTransfers';
 import { Preferences } from './Preferences';
@@ -75,11 +76,7 @@ export default function Me({
       <Preferences stacked={stacked} />
       <Text style={st.caption}>{t.reporting}</Text>
       <Reporting />
-      <Button
-        kind="danger"
-        title={w('ui.Shell.signOut')}
-        onPress={() => confirm(t.signOutAsk, '', { text: w('ui.Shell.signOut'), destructive: true, onPress: signOut })}
-      />
+      <Button kind="danger" title={w('ui.Shell.signOut')} onPress={() => askSignOut(signOut)} />
     </ScrollView>
   );
 }

@@ -1,6 +1,7 @@
 // The website's line icons (frontend/public/base.css .ic-*), the same drawings, for the phone: <Icon name="mic" />.
 // Made from the site's CSS; pause, check and image are drawn here in the same style.
 import { type JsxAST, parse, SvgAst } from 'react-native-svg';
+import { c } from '../theme';
 
 const ICONS = {
   smile: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><path d='M9 10v.5m6-.5v.5M8.5 14a4 4 0 0 0 7 0'/></svg>`,
@@ -9,7 +10,7 @@ const ICONS = {
   inbox: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M3 13l4-8h10l4 8v6H3zM3 13h6l1 2h4l1-2h6'/></svg>`,
   arrow: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 12h16m-7-7 7 7-7 7'/></svg>`,
   bell: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20q2 2 4 0'/></svg>`,
-  tasks: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><rect x='4' y='4.5' width='16' height='17' rx='3'/><rect x='8' y='2' width='8' height='5' rx='2' fill='white'/><path d='m8 14 3 3 5-6'/></svg>`,
+  tasks: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><rect x='4' y='4.5' width='16' height='17' rx='3'/><rect x='8' y='2' width='8' height='5' rx='2' fill='${c.surface}'/><path d='m8 14 3 3 5-6'/></svg>`,
   user: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='8' r='4'/><path d='M4 21a8 7 0 0 1 16 0'/></svg>`,
   eye: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M2 12Q12 -3 22 12Q12 27 2 12Z'/><circle cx='12' cy='12' r='3'/></svg>`,
   hidden: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M3 3l18 18M9 5Q16 3 22 12l-3 4M6 7l-4 5q6 9 14 6M10 10a3 3 0 0 0 4 4'/></svg>`,
@@ -51,6 +52,6 @@ function drawing(name: IconName) {
   return ast;
 }
 
-export function Icon({ name, size = 20, color = '#0a0a0a' }: { name: IconName; size?: number; color?: string }) {
+export function Icon({ name, size = 20, color = c.ink }: { name: IconName; size?: number; color?: string }) {
   return <SvgAst ast={drawing(name)} override={{ width: size, height: size, color }} />;
 }

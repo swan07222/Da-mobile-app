@@ -1,28 +1,37 @@
 import type React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { fmtClock, fmtTime } from '../../../services/format';
 import { w } from '../../../services/i18n';
 import { noteText } from '../../../services/tasks/words';
 import type { RowData } from '../../../services/tasks/workbench';
-import { SiteImage } from '../../components';
+import { ImageViewer, SiteImage, type Viewed } from '../../components';
 import { c, fs, r as radius, type } from '../../theme';
 
 /** The reviewer's note: red box for a shot sent back, grey for a passed one with words (Row.tsx ReviewNote, without the appeal) */
 export function ReviewNote({ r, base, children }: { r: RowData; base: string; children?: React.ReactNode }) {
+  const [open, setOpen] = useState<Viewed | null>(null);
   const v = r.review;
   if (!v) return null;
   const marks = v.marks.length > 0 && (
     <View style={{ marginTop: 8, gap: 8 }}>
       <Text style={st.small}>{w('workbench.Row.markedFramesClickAnImage', { n: v.marks.length })}</Text>
-      {v.marks.map(m => (
-        <View key={m.id}>
-          <SiteImage path={`${base}/marks/${encodeURIComponent(m.id)}`} style={st.mark} resizeMode="contain" />
-          <Text style={st.small}>
-            {fmtClock(m.t)}
-            {m.note ? ` · ${m.note}` : ''}
-          </Text>
-        </View>
-      ))}
+      {v.marks.map(m => {
+        const path = `${base}/marks/${encodeURIComponent(m.id)}`;
+        const title = fmtClock(m.t) + (m.note ? ` · ${m.note}` : '');
+        return (
+          <Pressable
+            key={m.id}
+            accessibilityRole="imagebutton"
+            accessibilityLabel={title}
+            onPress={() => setOpen({ path, title })}
+          >
+            <SiteImage path={path} style={st.mark} resizeMode="contain" />
+            <Text style={st.small}>{title}</Text>
+          </Pressable>
+        );
+      })}
+      <ImageViewer image={open} onClose={() => setOpen(null)} />
     </View>
   );
   if (r.state === 'approved' || r.state === 'final') {

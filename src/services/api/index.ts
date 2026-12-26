@@ -18,11 +18,21 @@ export { api, page, post, postForm, request, uploadResponse } from './request';
 export {
   type Account,
   authHeaders,
+  CACHE_KEY,
   freshImage,
   freshToken,
+  lastAccount,
   refresh,
   serverLogout,
   signOut,
   siteImage,
 } from './session';
-export { accessToken, accountId, checkSession, sessionId, setPasswordHandler, setSignedOutHandler } from './state';
+export {
+  accessToken,
+  accessValid,
+  accountId,
+  checkSession,
+  sessionId,
+  setPasswordHandler,
+  setSignedOutHandler,
+} from './state';

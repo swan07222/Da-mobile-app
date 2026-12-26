@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ApiError, api, page, request } from '../api';
+import { keepAnswer, keptAnswer } from '../cache';
 import type { WorkTab } from '../notify';
 
 export type NotePart = { text: string; sec?: number; t?: number };
@@ -112,6 +113,12 @@ const tabPath = (org: string, tab: WorkTab) => `/${encodeURIComponent(org)}/work
 export async function loadWork(org: string, tab: WorkTab, extra = ''): Promise<WorkPage> {
   return (await page<WorkPage>(tabPath(org, tab) + extra)).props;
 }
+
+const keptName = (org: string, tab: WorkTab) => `work-${org}-${tab}`;
+/** Keeps a tab's first page for the next opening and for the time without a connection; what was said once is not said again */
+export const keepWork = (org: string, tab: WorkTab, d: WorkPage) =>
+  keepAnswer(keptName(org, tab), { ...d, message: '', errorMsg: '', uploaded: null });
+export const keptWork = (org: string, tab: WorkTab) => keptAnswer<WorkPage>(keptName(org, tab));
 
 /** The work group and tab that list the shot now, as the site's own link for it (/work/shot/ID) finds them; null: not a workbench */
 export async function locateTask(id: string): Promise<{ org: string; tab: WorkTab } | null> {

@@ -7,12 +7,13 @@ import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import type React from 'react';
 import { useEffect } from 'react';
-import { Text, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Text } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { loadSite } from './src/services/config';
 import { t } from './src/services/i18n';
 import { watchUpdates } from './src/services/update';
 import { Navigation } from './src/ui/app/Navigation';
+import { useAppearance } from './src/ui/app/useAppearance';
 import { usePlaces } from './src/ui/app/usePlaces';
 import { useRequiredUpdate } from './src/ui/app/useRequiredUpdate';
 import { useSession } from './src/ui/app/useSession';
@@ -24,7 +25,7 @@ import Password from './src/ui/screens/account/Password';
 import SignIn from './src/ui/screens/account/SignIn';
 import { RequiredUpdate } from './src/ui/screens/account/updates';
 import Waiting from './src/ui/screens/account/Waiting';
-import { c, FONTS } from './src/ui/theme';
+import { c, dark, FONTS } from './src/ui/theme';
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts(FONTS);
@@ -32,6 +33,7 @@ export default function App() {
   const { required, setRequired, askUpdate, recall } = useRequiredUpdate();
   const waiting = Boolean(account?.status && account.status !== 'active');
   const active = state === 'in' && !!account && !required && !waiting && !account.mustSetPassword;
+  useAppearance(active);
   const { places, briefs } = usePlaces(active ? account : null, !!account);
 
   useEffect(() => {
@@ -58,17 +60,17 @@ export default function App() {
     body = <Navigation account={account} places={places} briefs={briefs} signOut={signOut} onRequired={setRequired} />;
   return (
     <SafeAreaProvider style={{ backgroundColor: c.bg }}>
-      <StatusBar style="dark" />
+      <StatusBar style={dark ? 'light' : 'dark'} />
       <MotionProvider>
         <Recovery key={required ? 'required' : state}>{body}</Recovery>
         {!required && state === 'in' && <MenuHost />}
       </MotionProvider>
       {!required && state === 'in' && !reachable && (
-        <View style={{ paddingVertical: 8, paddingHorizontal: 12, backgroundColor: c.warnSoft }}>
+        <SafeAreaView edges={['bottom']} style={{ padding: 8, backgroundColor: c.warnSoft }}>
           <Text style={{ color: c.warn, textAlign: 'center' }}>
             {t.network} · {t.reconnecting}
           </Text>
-        </View>
+        </SafeAreaView>
       )}
     </SafeAreaProvider>
   );

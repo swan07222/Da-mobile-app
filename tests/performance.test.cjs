@@ -112,7 +112,7 @@ test('typing causes zero badge/list reads, mixed events still refresh, and inact
     'live',
     {
       'react-native': { AppState },
-      './api': { accessToken: () => 'abc' },
+      './api': { accessToken: () => 'abc', accessValid: () => true },
       './config': { currentSite: () => 'https://example.test' },
       './online': { changed: () => expired++ },
     },

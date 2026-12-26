@@ -13,6 +13,7 @@ function fixture(post = async () => ({})) {
         return post(path, body);
       },
     },
+    '../cache': { dropAnswer: name => calls.push('answer ' + name) },
     '../files': { forgetDownloads: folder => calls.push('files ' + folder.join('/')) },
     '../live': {
       on: (name, f) => {
@@ -34,7 +35,7 @@ function fixture(post = async () => ({})) {
 test('the event that says a person is out of a group clears it and tells the screens', () => {
   const x = fixture();
   x.event({ id: 'g1', gone: true });
-  assert.deepEqual(x.calls, ['reads', 'outbox g1', 'files chat/g1']);
+  assert.deepEqual(x.calls, ['reads', 'outbox g1', 'files chat/g1', 'answer chat-g1']);
   assert.deepEqual(x.heard, [['g1', false]]);
 });
 

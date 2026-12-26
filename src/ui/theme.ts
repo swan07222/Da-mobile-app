@@ -1,8 +1,8 @@
 // Shared with the website and desktop app (base.css). Mobile controls keep touch-sized hit areas.
-import type { TextStyle } from 'react-native';
+import { Appearance, type TextStyle } from 'react-native';
 import { lang } from '../services/i18n';
 
-export const c = {
+const light = {
   bg: '#f2f2f1',
   surface: '#ffffff',
   subtle: '#f8f8f7',
@@ -43,7 +43,63 @@ export const c = {
   // on ink: a reply quote inside my own message
   onInkMuted: '#c9c9c6',
   inkSoft: '#1e1f22',
+  onInkAct: '#f2d64b',
+  onInkBad: '#ff9ba0',
+  onInkLine: '#55565a',
+  // a field being typed in, a notice not read yet
+  fresh: '#fffdf1',
 };
+
+// The same roles at night, neutral like the launch screen (app.json splash.dark). Ink turns light and what stands on it dark, as
+// on the website; yellow stays, always with actInk on it.
+const night: typeof light = {
+  bg: '#121314',
+  surface: '#1c1d1f',
+  subtle: '#232427',
+  hover: '#2c2d31',
+  line: '#3a3b3f',
+  lineStrong: '#77787c',
+  text: '#ececea',
+  text2: '#d4d4d1',
+  muted: '#b4b4b0',
+  faint: '#a3a39f',
+  ink: '#ececea',
+  onInk: '#121314',
+  act: '#f2d64b',
+  actHover: '#e3c42c',
+  actInk: '#0a0a0a',
+  work: '#606165',
+  workSoft: '#2c2d31',
+  workLine: '#4a4b4f',
+  brandSoft: '#232427',
+  brandLine: '#4a4b4f',
+  online: '#3fb98c',
+  red: '#ff8187',
+  bad: '#ff8187',
+  badSoft: '#3a1f22',
+  badLine: '#6b3338',
+  warn: '#f0b35c',
+  warnSoft: '#35290f',
+  warnLine: '#6b5222',
+  okSoft: '#2c2d31',
+  okLine: '#4a4b4f',
+  testBg: '#35290f',
+  testText: '#f5c26b',
+  testLine: '#6b5222',
+  sampleBg: '#17283c',
+  sampleText: '#9cc3f0',
+  sampleLine: '#2f5580',
+  onInkMuted: '#55565a',
+  inkSoft: '#d4d4d1',
+  onInkAct: '#6b5500',
+  onInkBad: '#a8141f',
+  onInkLine: '#a9a9a5',
+  fresh: '#26251c',
+};
+
+/** Chosen once, as the app starts: styles are made from it when their file is read (app/useAppearance.ts follows a change) */
+export const dark = Appearance.getColorScheme() === 'dark';
+export const c = dark ? night : light;
 
 export const r = 8;
 export const fs = { xs: 12, sm: 14, base: 15, md: 16, lg: 20, xl: 28 };

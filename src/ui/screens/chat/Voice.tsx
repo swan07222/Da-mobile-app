@@ -2,9 +2,10 @@ import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-au
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { fileErrorText } from '../../../services/fileErrors';
 import { download, localFile } from '../../../services/files';
 import { fmtClock } from '../../../services/format';
-import { t, w } from '../../../services/i18n';
+import { w } from '../../../services/i18n';
 import { Icon } from '../../components';
 import { c, fs, type } from '../../theme';
 
@@ -26,15 +27,15 @@ export function Voice({ conv, seq, ms, mine }: { conv: string; seq: number; ms: 
       const target = localFile(['chat', conv, String(seq)], `${seq}-voice.audio`);
       const f = await download(`/chat/files/${conv}/${seq}`, target, undefined, ctrl.signal);
       setUri(f.uri);
-    } catch {
-      if (!ctrl.signal.aborted) Alert.alert(t.network);
+    } catch (e) {
+      if (!ctrl.signal.aborted) Alert.alert(fileErrorText(e));
     }
     loading.current = null;
     if (!ctrl.signal.aborted) setBusy(false);
   }
 
   if (uri) return <VoicePlayer uri={uri} ms={ms} mine={mine} />;
-  const iconColor = mine ? c.ink : c.onInk;
+  const iconColor = mine ? c.actInk : c.onInk;
   return (
     <VoiceBar
       mine={mine}
@@ -71,7 +72,7 @@ function VoicePlayer({ uri, ms, mine }: { uri: string; ms: number; mine: boolean
       seconds={s.playing || s.currentTime ? s.currentTime : total}
       done={pct}
       onPress={() => (s.playing ? player.pause() : player.play())}
-      icon={<Icon name={s.playing ? 'pause' : 'play'} size={16} color={mine ? c.ink : c.onInk} />}
+      icon={<Icon name={s.playing ? 'pause' : 'play'} size={16} color={mine ? c.actInk : c.onInk} />}
     />
   );
 }
@@ -94,8 +95,8 @@ function VoiceBar({
   return (
     <Pressable onPress={onPress} style={st.voice} accessibilityRole="button" accessibilityLabel={label}>
       <View style={[st.play, mine && st.playMine]}>{icon}</View>
-      <View style={[st.wave, mine && { backgroundColor: '#55565a' }]}>
-        <View style={[st.waveDone, { width: `${done * 100}%` }, mine && { backgroundColor: c.act }]} />
+      <View style={[st.wave, mine && { backgroundColor: c.onInkLine }]}>
+        <View style={[st.waveDone, { width: `${done * 100}%` }, mine && { backgroundColor: c.onInkAct }]} />
       </View>
       <Text style={[st.voiceTime, mine && { color: c.onInkMuted }]}>{fmtClock(seconds)}</Text>
     </Pressable>

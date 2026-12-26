@@ -55,7 +55,16 @@ test('English and Chinese beta labels and deadline messages resolve', () => {
 
 test('mobile text stays legible on primary, secondary, warning and error surfaces', () => {
   const fonts = Object.fromEntries(fs.readdirSync('assets/fonts').map(file => ['../../assets/fonts/' + file, file]));
-  const { c } = service('theme', { ...fonts, '../services/i18n': { lang: 'en' } });
+  const palette = scheme =>
+    service('theme', {
+      ...fonts,
+      '../services/i18n': { lang: 'en' },
+      'react-native': { Appearance: { getColorScheme: () => scheme } },
+    }).c;
+  const day = palette('light');
+  const night = palette('dark');
+  assert.notEqual(day.bg, night.bg);
+  assert.deepEqual(palette(null), day);
   const luminance = hex =>
     hex
       .slice(1)
@@ -77,34 +86,101 @@ test('mobile text stays legible on primary, secondary, warning and error surface
     ['warn', 'warnSoft'],
     ['bad', 'badSoft'],
     ['onInk', 'red'],
+    ['bad', 'surface'],
+    ['warn', 'surface'],
+    ['text', 'fresh'],
+    ['onInkAct', 'ink'],
+    ['onInkBad', 'ink'],
+    ['work', 'ink'],
+    ['testText', 'testBg'],
+    ['sampleText', 'sampleBg'],
   ]) {
-    const [low, high] = [luminance(c[fg]), luminance(c[bg])].sort((a, b) => a - b);
-    assert.ok((high + 0.05) / (low + 0.05) >= 4.5, fg + ' on ' + bg);
+    for (const c of [day, night]) {
+      const [low, high] = [luminance(c[fg]), luminance(c[bg])].sort((a, b) => a - b);
+      assert.ok((high + 0.05) / (low + 0.05) >= 4.5, `${fg} on ${bg}${c === night ? ' at night' : ''}`);
+    }
   }
 });
 
-test('opt-in errors omit file names and ignore previous sessions', () => {
+// diagnostics.ts of one phone: what it sent, the person's switches and the marks that outlive a restart
+function reports({ exits = [], fail = () => false } = {}) {
   const sent = [];
-  const consent = new Set();
-  const { reportFailure } = service('diagnostics', {
+  const switches = new Map();
+  const marks = new Map();
+  const diagnostics = service('diagnostics', {
+    'expo-sqlite/kv-store': {
+      getItemSync: k => marks.get(k) ?? null,
+      setItemSync: (k, v) => marks.set(k, v),
+      removeItemSync: k => marks.delete(k),
+    },
+    'react-native': {
+      Platform: { OS: 'android' },
+      NativeModules: { Model3DUpdates: { exits: async since => exits.filter(x => x.at > since) } },
+    },
     './api': {
       appBuild: '5',
       ApiError: class extends Error {},
       sessionId: () => 1,
-      post: async (_, body) => sent.push(body),
+      post: async (_, body) => {
+        if (fail()) throw new Error('network');
+        sent.push(body);
+      },
     },
-    './database': { preference: k => (consent.has(k) ? '1' : '0') },
+    './database': { preference: k => switches.get(k) },
   });
+  return { ...diagnostics, sent, switches, marks };
+}
+
+test('error reports hold a category only, stop with the switch and ignore previous sessions', () => {
+  const { reportFailure, sent, switches } = reports();
   const sensitive = new TypeError('private path /task/abc.zip');
+  switches.set('diagnostics', '0');
   reportFailure('render', sensitive);
-  consent.add('diagnostics');
+  switches.delete('diagnostics');
   reportFailure('render', sensitive);
+  switches.set('transferDiagnostics', '0');
   reportFailure('upload', sensitive);
-  consent.add('transferDiagnostics');
+  switches.set('transferDiagnostics', '1');
   reportFailure('download', sensitive, 0);
   reportFailure('receipt', sensitive);
   assert.deepEqual(sent, [
     { kind: 'render', message: 'TypeError', where: '5' },
     { kind: 'receipt', message: 'Error', where: '5' },
   ]);
+});
+
+test('an error outside the screens is reported, one that ends the app at the next start, each once', async () => {
+  let offline = true;
+  const exits = [
+    { at: 300, kind: 'Crash' },
+    { at: 200, kind: 'NotResponding' },
+  ];
+  const phone = reports({ exits, fail: () => offline });
+  const passed = [];
+  let handler = (e, fatal) => passed.push([e.message, fatal]);
+  phone.watchErrors({
+    getGlobalHandler: () => handler,
+    setGlobalHandler: f => {
+      handler = f;
+    },
+  });
+  handler(new RangeError('secret'), true);
+  assert.deepEqual(passed, [['secret', true]], 'React Native still handles it');
+  assert.deepEqual([...phone.marks.values()], ['RangeError']);
+  await phone.reportCrashes();
+  assert.deepEqual(phone.sent, []);
+  offline = false;
+  await phone.reportCrashes();
+  assert.deepEqual(
+    phone.sent.map(x => [x.kind, x.message]),
+    [
+      ['js', 'RangeError'],
+      ['native', 'NotResponding'],
+    ],
+    'the crash is the same event as the error',
+  );
+  await phone.reportCrashes();
+  assert.equal(phone.sent.length, 2);
+  handler(new TypeError('secret'), false);
+  assert.deepEqual(phone.sent.at(-1), { kind: 'js', message: 'TypeError', where: '5' });
 });

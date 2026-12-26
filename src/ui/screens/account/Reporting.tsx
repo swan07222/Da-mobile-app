@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
-import { preference, savePreference } from '../../../services/database';
+import { savePreference } from '../../../services/database';
+import { reportsOn } from '../../../services/diagnostics';
 import { lang, t } from '../../../services/i18n';
 import { st, Toggle } from './parts';
 
-/** A yes or no kept with the account on this phone; no when it was never set or the storage cannot be read */
-function useFlag(key: string) {
+/** A yes or no kept with the account on this phone; no when the storage cannot be read, as nothing is sent then */
+function useFlag(key: Parameters<typeof reportsOn>[0]) {
   const [on, setOn] = useState(() => {
     try {
-      return preference(key) === '1';
+      return reportsOn(key);
     } catch {
       return false;
     }
@@ -43,14 +44,14 @@ function Row({
   );
 }
 
-/** What the app may tell the platform when something goes wrong (services/diagnostics.ts); off until the person turns it on */
+/** What the app may tell the platform when something goes wrong (services/diagnostics.ts); on until the person turns it off */
 export function Reporting() {
   const [screens, setScreens] = useFlag('diagnostics');
   const [transfers, setTransfers] = useFlag('transferDiagnostics');
   const screenLabel =
     lang === 'zh'
-      ? '向平台发送页面错误类型（与账号关联）'
-      : 'Send screen error types to the platform with my account ID';
+      ? '向平台发送崩溃和页面错误的类型（与账号关联，不含内容）'
+      : 'Send the type of a crash or screen error to the platform with my account ID, never any content';
 
   const transferLabel =
     lang === 'zh'

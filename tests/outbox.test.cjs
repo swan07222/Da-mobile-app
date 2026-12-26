@@ -57,7 +57,7 @@ test('a message that fails after its chat was left is there after a restart and 
   assert.equal(item.failed, true);
   assert.equal(app.unsentChats().get('c1').failed, 'hello');
   assert.deepEqual(app.outbox('c2').load().items, []);
-  assert.equal(state.sent.length, 1, 'nothing is sent again by itself');
+  assert.equal(state.sent.length, 1, 'opening the chat sends nothing');
 
   state.answer = async () => ({});
   await assert.rejects(app.outbox('c1').send(item), /Invalid reply/);
@@ -269,4 +269,156 @@ test('an unknown chat is ignored, and a person added back writes again', async (
   await box.send(text('message-1', 'hello again'));
   assert.equal(state.sent.length, 1);
   assert.equal(app.unsentChats().get('c1').draft, 'after');
+});
+
+const refused = status => async () => {
+  throw Object.assign(new Error('refused'), { status });
+};
+const NOW = Date.parse('2026-01-01T12:00:00.000Z');
+
+test('what the connection lost is offered for another try, what the site refused or is old is not', async () => {
+  const { state, boot } = phone();
+  const app = boot();
+  const box = app.outbox('c1');
+  state.answer = offline;
+  await assert.rejects(box.send(text('message-1', 'lost')));
+  await assert.rejects(box.send({ ...text('message-2', 'old'), at: '2025-12-01T10:00:00.000Z' }));
+  state.answer = refused(413);
+  await assert.rejects(box.send(text('message-3', 'too big')));
+  state.answer = refused(503);
+  await assert.rejects(app.outbox('c2').send(text('message-4', 'site down')));
+  const names = service => service.lostMessages(NOW - 24 * 3600e3).map(x => [x.id, x.items.map(i => i.text)]);
+  assert.deepEqual(names(app), [
+    ['c1', ['lost']],
+    ['c2', ['site down']],
+  ]);
+  assert.deepEqual(names(boot()), names(app), 'also after a restart');
+  assert.equal(boot().unsentCount().messages, 4);
+  // a tap on the refused one is a new try, and counts again as lost when the connection fails
+  state.answer = offline;
+  await assert.rejects(box.send(box.load().items.find(x => x.cid === 'message-3')));
+  assert.deepEqual(names(app)[0][1].sort(), ['lost', 'too big']);
+});
+
+test('several photos are kept at once and sent one after the other; one on its way cannot be taken back', async () => {
+  const { state, boot } = phone();
+  const box = boot().outbox('c1');
+  const finish = [];
+  state.answer = () => new Promise(resolve => finish.push(resolve));
+  const first = box.send(text('message-1', 'one'));
+  const second = box.send(text('message-2', 'two'), first);
+  await settle();
+  assert.equal(box.load().items.length, 2);
+  assert.equal(state.sent.length, 1);
+  assert.equal(box.discard(text('message-1', 'one')), false);
+  finish[0]({ message: { seq: 1 } });
+  await first;
+  await settle();
+  assert.equal(state.sent.length, 2);
+  finish[1]({ message: { seq: 2 } });
+  await second;
+  assert.deepEqual(box.load().items, []);
+});
+
+// resend.ts over a real outbox, with a connection the test turns on and off
+function resender({ state, boot }) {
+  const app = boot();
+  const on = { connection: new Set(), open: new Set() };
+  const timers = new Map();
+  let up = true;
+  const add = (set, f) => {
+    set.add(f);
+    return () => set.delete(f);
+  };
+  const { watchResend } = load(
+    'chat/resend',
+    {
+      '../api': {
+        sessionId: () => state.session,
+        checkSession: id => {
+          if (id !== state.session) throw new Error('signed-out');
+        },
+      },
+      '../live': { on: (_, f) => add(on.open, f) },
+      '../online': { connected: () => up, observeConnection: f => add(on.connection, f) },
+      './outbox': app,
+    },
+    {
+      setTimeout: (f, ms) => {
+        const id = {};
+        timers.set(id, { f, ms });
+        return id;
+      },
+      clearTimeout: id => timers.delete(id),
+    },
+  );
+  const recent = (cid, words) => ({ cid, at: new Date().toISOString(), text: words });
+  const connect = value => {
+    up = value;
+    for (const f of on.connection) f(value);
+  };
+  return { app, on, timers, watchResend, recent, connect };
+}
+const quiet = async () => {
+  for (let i = 0; i < 10; i++) await settle();
+};
+
+test('a message the connection lost is sent again when it is back, once and with its cid', async () => {
+  const p = phone();
+  const { app, on, timers, watchResend, recent, connect } = resender(p);
+  const stop = watchResend();
+  connect(false);
+  p.state.answer = offline;
+  await assert.rejects(app.outbox('c1').send(recent('message-1', 'hello')));
+  await quiet();
+  assert.equal(p.state.sent.length, 1);
+  assert.equal(timers.size, 0, 'without a connection it waits for that');
+  p.state.answer = async () => ({ message: { seq: 5 } });
+  connect(true);
+  for (const f of on.open) f();
+  await quiet();
+  assert.deepEqual(
+    p.state.sent.map(x => JSON.parse(x.body).cid),
+    ['message-1', 'message-1'],
+  );
+  assert.equal(app.unsentCount().messages, 0);
+  stop();
+  assert.equal(on.open.size + on.connection.size, 0);
+});
+
+test('while the site itself fails the pauses grow, and a refusal ends them', async () => {
+  const p = phone();
+  const { app, timers, watchResend, recent } = resender(p);
+  const stop = watchResend();
+  p.state.answer = refused(503);
+  // two at once wait for the same pause
+  await assert.rejects(app.outbox('c2').send(recent('message-2', 'also')));
+  await assert.rejects(app.outbox('c1').send(recent('message-1', 'hello')));
+  await quiet();
+  const next = async () => {
+    const [[id, { f, ms }]] = timers;
+    timers.delete(id);
+    f();
+    await quiet();
+    return ms;
+  };
+  assert.deepEqual([await next(), await next(), await next()], [15000, 30000, 60000]);
+  p.state.answer = refused(403);
+  await next();
+  assert.equal(timers.size, 0);
+  assert.equal(app.unsentCount().messages, 2, 'they stay for a tap');
+  stop();
+});
+
+test('nothing is sent again for a person who signed out meanwhile', async () => {
+  const p = phone();
+  const { app, watchResend, recent, connect } = resender(p);
+  watchResend();
+  connect(false);
+  p.state.answer = offline;
+  await assert.rejects(app.outbox('c1').send(recent('message-1', 'hello')));
+  p.state.session = 2;
+  connect(true);
+  await quiet();
+  assert.equal(p.state.sent.length, 1);
 });

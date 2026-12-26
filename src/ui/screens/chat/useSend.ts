@@ -20,10 +20,10 @@ export function fits(file: NonNullable<Pending['upload']>, voice?: number) {
 export function useSend(box: ReturnType<typeof outbox>, reload: () => void) {
   const alive = useAlive();
   /** Goes on when the chat is left; a message that was not sent is there again when it is opened (services/chat/outbox.ts) */
-  return async function send(p: Pending) {
+  return async function send(p: Pending, after?: Promise<unknown>) {
     if (p.upload && !fits(p.upload, p.voice)) return;
     try {
-      await box.send(p);
+      await box.send(p, after);
     } catch (e) {
       if (!alive.current) return;
       if (e instanceof ApiError && e.status === 413) {

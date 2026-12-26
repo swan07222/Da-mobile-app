@@ -1,7 +1,7 @@
 // What the person wrote that the server does not have yet: a draft per chat, and messages being sent or not sent. Kept in the
 // account's private documents, so leaving the chat or closing the app loses nothing; an explicit sign-out removes it with the
-// account's other files. A failed message waits for a tap: nothing is sent again by itself. Its cid stays the same, and the
-// server answers a repeated cid with the message it already saved.
+// account's other files. A message the connection lost is sent again by itself (resend.ts); one the site refused waits for a tap.
+// Its cid stays the same, and the server answers a repeated cid with the message it already saved.
 import { File } from 'expo-file-system';
 import { z } from 'zod';
 import { api, checkSession, sessionId } from '../api';
@@ -27,6 +27,7 @@ const chat = z.object({
       upload: z.object({ name: z.string(), type: z.string(), size: z.number() }).optional(),
       reply: reply.optional(),
       voice: z.number().optional(),
+      refused: z.boolean().optional(),
     }),
   ),
 });
@@ -66,7 +67,7 @@ function update(id: string, change: (saved: Saved) => Saved) {
 }
 
 /** item: a message being sent or not sent, as it is now; message: the server's answer that replaces it; neither: a draft changed */
-type OutboxEvent = { id: string; cid?: string; item?: Pending; message?: Msg };
+export type OutboxEvent = { id: string; cid?: string; item?: Pending; message?: Msg };
 const watchers = new Set<(e: OutboxEvent) => void>();
 export function watchOutbox(f: (e: OutboxEvent) => void) {
   watchers.add(f);
@@ -101,6 +102,31 @@ export function forgetChat(id: string) {
   emit({ id });
 }
 
+/** Sending the same again cannot change this answer: the site refused the message (not a lost connection or a pause it asks for) */
+const isRefusal = (e: unknown) => {
+  const status = Number((e as { status?: number } | null)?.status) || 0;
+  return status >= 400 && status < 500 && status !== 401 && status !== 408;
+};
+
+/** Messages the connection lost, by chat, oldest first. since: older ones wait for a tap, as they may no longer be wanted */
+export function lostMessages(since: number): { id: string; items: Pending[] }[] {
+  try {
+    return Object.entries(readAll()).flatMap(([id, x]) => {
+      const lost = new Set(
+        x.items.filter(i => !i.refused && !sending.has(i.cid) && Date.parse(i.at) >= since).map(i => i.cid),
+      );
+      const items = lost.size
+        ? outbox(id)
+            .load()
+            .items.filter(i => lost.has(i.cid))
+        : [];
+      return items.length ? [{ id, items }] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
 /** For the chat list: each chat's draft, and the last message that was not sent in words (its text or file name; '' for a voice message) */
 export function unsentChats(): Map<string, { draft: string; failed?: string }> {
   try {
@@ -112,6 +138,19 @@ export function unsentChats(): Map<string, { draft: string; failed?: string }> {
     );
   } catch {
     return new Map();
+  }
+}
+
+/** How many messages the server does not have, and how many chats hold a draft */
+export function unsentCount() {
+  try {
+    const all = Object.values(readAll());
+    return {
+      messages: all.reduce((n, x) => n + x.items.length, 0),
+      drafts: all.filter(x => x.draft.trim()).length,
+    };
+  } catch {
+    return { messages: 0, drafts: 0 };
   }
 }
 
@@ -148,7 +187,7 @@ export function outbox(id: string) {
         }
         upload = { ...upload, uri: copy.uri };
       }
-      const item = { ...p, upload, failed: undefined };
+      const item = { ...p, upload, failed: undefined, refused: undefined };
       update(id, x => ({ ...x, items: [...x.items.filter(i => i.cid !== p.cid), item] }));
       if (p.upload && p.upload.uri !== copy?.uri) discardUpload(p.upload.uri);
       return item;
@@ -163,7 +202,9 @@ export function outbox(id: string) {
     }
   }
 
+  /** False, and nothing changes, while it is on its way */
   function discard(p: Pending) {
+    if (sending.has(p.cid)) return false;
     attempt(() => {
       update(id, x => ({ ...x, items: x.items.filter(i => i.cid !== p.cid) }));
       const copy = p.upload && kept(p.cid);
@@ -171,6 +212,7 @@ export function outbox(id: string) {
     }, undefined);
     discardUpload(p.upload?.uri);
     emit({ id });
+    return true;
   }
 
   return {
@@ -200,8 +242,11 @@ export function outbox(id: string) {
       }, undefined);
     },
 
-    /** Sends it, or sends it again. Watchers hear every step, also when the chat was left or opened again meanwhile. */
-    async send(p: Pending) {
+    /**
+     * Sends it, or sends it again. Watchers hear every step, also when the chat was left or opened again meanwhile.
+     * after: kept at once, but sent only when this has ended (several photos arrive in the order they were picked)
+     */
+    async send(p: Pending, after?: Promise<unknown>) {
       if (sending.has(p.cid) || signal.aborted) return;
       sending.add(p.cid);
       let item: Pending = { ...p, failed: false };
@@ -209,6 +254,7 @@ export function outbox(id: string) {
       try {
         item = await keep(item);
         emit({ id, cid: p.cid, item });
+        await after;
         let body: FormData | string;
         if (item.upload) {
           const f = new FormData();
@@ -239,7 +285,13 @@ export function outbox(id: string) {
           emit({ id, cid: p.cid });
           return;
         }
-        emit({ id, cid: p.cid, item: { ...item, failed: true } });
+        const refused = isRefusal(e);
+        if (refused)
+          attempt(
+            () => update(id, x => ({ ...x, items: x.items.map(i => (i.cid === p.cid ? { ...i, refused } : i)) })),
+            undefined,
+          );
+        emit({ id, cid: p.cid, item: { ...item, failed: true, refused } });
         throw e;
       }
     },

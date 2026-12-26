@@ -121,7 +121,7 @@ export function Recorder({
         ]}
       >
         <View pointerEvents="none">
-          <Icon name={cancelling ? 'x' : 'mic'} size={22} color={state && !cancelling ? c.ink : c.onInk} />
+          <Icon name={cancelling ? 'x' : 'mic'} size={22} color={state && !cancelling ? c.actInk : c.onInk} />
         </View>
       </View>
     </>
