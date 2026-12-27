@@ -1,7 +1,7 @@
 {
   "name": "model3d-mobile",
-  "version": "1.0.9",
-  "androidVersionCode": 16,
+  "version": "1.0.10",
+  "androidVersionCode": 17,
   "main": "index.ts",
   "dependencies": {
     "@react-navigation/elements": "^2.9.48",
@@ -51,8 +51,8 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
-    "jimp-compact": "0.16.1",
     "@types/react": "~19.3.0",
+    "jimp-compact": "0.16.1",
     "typescript": "~6.0.3",
     "ws": "7.5.15"
   },
