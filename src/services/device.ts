@@ -1,8 +1,11 @@
+// This phone at the platform: one install per device, and whether it gets notifications, which only the signed-in account
+// decides. JPush, which delivers them, is not touched before the person turns them on: that is its own rule, and what
+// services/privacy.ts tells people.
 import Constants from 'expo-constants';
-// One install per device. Only the signed-in account can enable push for this session.
 import * as Crypto from 'expo-crypto';
 import * as Device from 'expo-device';
 import * as SecureStore from 'expo-secure-store';
+import storage from 'expo-sqlite/kv-store';
 import type JPush from 'jpush-react-native';
 import { AppState, Platform } from 'react-native';
 import { checkSession, installedVersion, post, sessionId } from './api';
@@ -14,10 +17,25 @@ import { allowNotifications } from './platform/notifications';
 
 const KEY = 'm3d.install';
 export const pushAvailable = Constants.expoConfig?.extra?.pushEnabled === true;
+
+const STARTED = 'm3d.pushStarted';
+/** Notifications were turned on on this phone before: there may be something of JPush's to clear */
+export function pushStarted() {
+  try {
+    return pushAvailable && storage.getItemSync(STARTED) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** What JPush may collect besides, all of it on unless switched off: a notification arrives without these */
+const SPARE = { imei: false, imsi: false, mac: false, wifi: false, bssid: false, ssid: false, cell: false, gps: false };
+
 // Clear only JPush alerts, leaving Android installer and transfer notices alone.
 export function clearPushNotifications() {
+  if (!pushStarted()) return;
   setAppBadge(0);
-  if (!pushAvailable || Platform.OS !== 'android') return;
+  if (Platform.OS !== 'android') return;
   try {
     const sdk: typeof JPush = require('jpush-react-native').default;
     sdk.clearAllNotifications();
@@ -34,8 +52,8 @@ export function pushEnabled() {
   }
 }
 
-// On by default: an account that never used the switch is set up at sign-in. Turning it off is remembered.
-function pushUndecided() {
+/** This account was not asked yet (screens/account/PushAsk.tsx asks); a yes and a no are both remembered */
+export function pushUndecided() {
   try {
     return pushAvailable && preference('push') == null;
   } catch {
@@ -44,7 +62,7 @@ function pushUndecided() {
 }
 
 const pushHandlers = new Set<() => void>();
-/** The saved setting changed, perhaps by the default setup while the settings screen is open */
+/** The saved setting changed, perhaps on another screen */
 export function onPushChange(f: () => void) {
   pushHandlers.add(f);
   return () => {
@@ -105,11 +123,13 @@ export async function setPushEnabled(enabled: boolean) {
   const update = change;
   if (!pushAvailable || !update) throw new Error('Notifications unavailable');
   const session = sessionId();
-  if (enabled && !(await allowNotifications())) return false;
+  const allowed = !enabled || (await allowNotifications());
   checkSession(session);
   if (update !== change) throw new Error('Session changed');
-  await update(enabled);
-  return true;
+  if (allowed) await update(enabled);
+  // Refused to the phone's own question: that is an answer too
+  else if (pushUndecided()) await update(false);
+  return allowed;
 }
 
 export function watchDevice() {
@@ -122,7 +142,8 @@ export function watchDevice() {
 
   // Resolve only after this install has a real ID and the server accepts it.
   const start = async () => {
-    const sdk: typeof JPush = require('jpush-react-native').default;
+    // (its types leave this one out)
+    const sdk: typeof JPush & { setGeofenceEnable: (on: boolean) => void } = require('jpush-react-native').default;
     let subscribed = true;
     const valid = () => subscribed && current();
     let resolve!: () => void;
@@ -164,6 +185,11 @@ export function watchDevice() {
       sdk.addNotificationListener(tapped);
       sdk.addConnectEventListener(connect);
       if (Platform.OS === 'android') sdk.setBackgroundEnable(true);
+      sdk.setCollectControl(SPARE);
+      sdk.setGeofenceEnable(false);
+      sdk.setSmartPushEnable(false);
+      sdk.setDataInsightsEnable(false);
+      storage.setItemSync(STARTED, '1');
       sdk.init();
       sdk.resumePush();
       readId = read;
@@ -185,10 +211,13 @@ export function watchDevice() {
   const update = async (enabled: boolean) => {
     if (!current()) return;
     if (!enabled) {
+      const was = pushEnabled();
       savePush('0');
       remove?.();
       clearPushNotifications();
-      return register(session, '');
+      const told = register(session, '');
+      // never on: the platform has nothing to stop
+      return was ? told : told.catch(() => {});
     }
     if (enabling) return;
     if (readId) return readId();
@@ -207,24 +236,10 @@ export function watchDevice() {
     }
   };
   change = update;
-  // The system asks once. A refusal turns the switch off; any other failure is tried again when the app returns.
-  let asking = false;
-  const setUpDefault = async () => {
-    asking = true;
-    try {
-      const allowed = await allowNotifications();
-      // Signed out, or decided with the switch, while the system was asking
-      if (!current() || !pushUndecided()) return;
-      if (allowed) return await update(true);
-      savePush('0');
-      await register(session, '');
-    } finally {
-      asking = false;
-    }
-  };
+  // What fails is tried again when the app comes back
   const retry = () => {
-    if (!current() || enabling || asking) return;
-    const request = pushUndecided() ? setUpDefault() : pushEnabled() ? update(true) : register(session, '');
+    if (!current() || enabling) return;
+    const request = pushEnabled() ? update(true) : register(session, '');
     request.catch(() => {});
   };
   retry();

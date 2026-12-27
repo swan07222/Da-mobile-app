@@ -76,6 +76,13 @@
           "enableBackgroundPlayback": false
         }
       ],
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": false,
+          "supportsPictureInPicture": false
+        }
+      ],
       "expo-localization",
       "./plugins/short-native-build-path",
       "expo-font",

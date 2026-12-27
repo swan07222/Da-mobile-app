@@ -12,13 +12,15 @@ import { preference, savePreference } from '../../../services/database';
 import { t, w } from '../../../services/i18n';
 import { useFocusRefresh } from '../../hooks/useFocusRefresh';
 
-export const roleTag = (p: Person | undefined) => (p ? p.roles.split(/, |、/)[0] || '' : '');
+/** Their first role, without how they work ("Tasker · online"): beside the dot that says who is online it reads as presence */
+export const roleTag = (p: Person | undefined) => (p ? p.roles.split(/, |、/)[0].split(/ · |（/)[0] : '');
 /** Project channels are not on the chat page (website chat store isListed) */
 export const isListed = (cv: Conv) => cv.type !== 'project';
 
 /** The line under the name: who wrote last and what */
 export function previewOf(last: Last | null, me: string) {
   if (!last) return { text: w('chat.ChatList.noMessagesYet'), none: true };
+  if (last.deleted) return { text: w('chat.Messages.messageDeleted'), none: true };
   const who = last.from === me ? `${w('chat.ChatList.you')}: ` : '';
   if (last.recalled) return { text: who + w('chat.ChatList.recalled'), none: true };
   if (last.system) return { text: who + systemLabel(last.system) };

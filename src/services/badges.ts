@@ -51,8 +51,8 @@ export function setAppBadge(count: number) {
   const n = Math.max(0, Math.min(99, Math.floor(Number(count) || 0)));
   if (n === shownOnIcon) return;
   try {
-    const { pushAvailable } = require('./device') as typeof import('./device');
-    if (!pushAvailable) return;
+    const { pushStarted } = require('./device') as typeof import('./device');
+    if (!pushStarted()) return;
     const sdk: typeof import('jpush-react-native').default = require('jpush-react-native').default;
     sdk.setBadge({ badge: n, appBadge: n });
     shownOnIcon = n;

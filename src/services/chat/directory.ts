@@ -10,6 +10,8 @@ export type Last = {
   file: string;
   voice?: boolean;
   recalled?: boolean;
+  /** Deleted since the site sent this list: the next one brings the message before it */
+  deleted?: boolean;
   system?: string;
 };
 export type Conv = {
@@ -22,6 +24,8 @@ export type Conv = {
   unread: number;
   last: Last | null;
   online?: boolean;
+  /** The numbers of the messages deleted last */
+  deleted?: number[];
 };
 export type Person = {
   id: string;
@@ -34,8 +38,8 @@ export type Person = {
   groups: { key: string; kind: 'team' | 'org' | 'staff' | 'client'; name: string; lead?: boolean }[];
 };
 export type Directory = { people: Person[]; ownTeam: string };
-type Section = 'pinned' | 'team' | 'clients' | 'others' | 'direct';
-const ORDER: Section[] = ['pinned', 'team', 'clients', 'others', 'direct'];
+type Section = 'pinned' | 'team' | 'groups' | 'clients' | 'others' | 'direct';
+const ORDER: Section[] = ['pinned', 'team', 'groups', 'clients', 'others', 'direct'];
 
 export const peerOf = (cv: Conv, me: string) =>
   cv.type === 'group' ? '' : (cv.members || []).find(m => m.id !== me)?.id || '';
@@ -59,6 +63,15 @@ export function withoutChat<T extends { conversations: Conv[]; total?: number }>
   };
 }
 
+/** The chats without the words of a last message that was deleted since. The same list when there is none */
+export function withoutDeleted(list: Conv[], deleted: ReadonlyMap<string, ReadonlySet<number>>): Conv[] {
+  const said = ({ id, last }: Conv) => !!last && !last.deleted && !!deleted.get(id)?.has(last.seq);
+  if (!list.some(said)) return list;
+  return list.map(cv =>
+    cv.last && said(cv) ? { ...cv, last: { ...cv.last, text: '', file: '', deleted: true } } : cv,
+  );
+}
+
 export function conversationSections(
   listed: Conv[],
   directory: Directory | null,
@@ -66,6 +79,8 @@ export function conversationSections(
   me: string,
   pins: string[],
   query: string,
+  /** Only chats with something unread */
+  unread = false,
 ) {
   // Legacy pin lists may contain duplicates. Keep the first position, as indexOf did.
   const rank = new Map<string, number>();
@@ -74,9 +89,10 @@ export function conversationSections(
   });
   const sections = new Map<Section, Conv[]>();
   for (const cv of listed) {
-    if (query && !cv.title.toLowerCase().includes(query)) continue;
+    if ((unread && !cv.unread) || (query && !cv.title.toLowerCase().includes(query))) continue;
     let key: Section;
     if (rank.has(cv.id)) key = 'pinned';
+    else if (cv.type === 'group') key = 'groups';
     else if (!directory) key = 'direct';
     else {
       const groups = byId.get(peerOf(cv, me))?.groups || [];

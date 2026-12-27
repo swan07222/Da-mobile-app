@@ -36,7 +36,7 @@ export default function DeadlineReminder({ groups, open }: { groups: WorkPlace[]
       clearTimeout(timer);
       timer = setTimeout(refresh, 1500);
     };
-    const off = live.on('work', soon);
+    const off = live.onShots(soon);
     const sub = AppState.addEventListener('change', s => {
       if (s === 'active') soon();
     });

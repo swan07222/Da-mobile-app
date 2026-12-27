@@ -17,6 +17,9 @@ function fakeFs(root) {
     get uri() {
       return `${uriOf(this.path)}/`;
     }
+    get name() {
+      return path.basename(this.path);
+    }
     get exists() {
       return fs.existsSync(this.path) && fs.statSync(this.path).isDirectory();
     }
@@ -74,6 +77,7 @@ function setup(t) {
     return f;
   };
   return {
+    root,
     files,
     expoFs,
     put,
@@ -177,6 +181,25 @@ test('an explicit sign-out removes only that account’s downloads and staged up
   files.forgetAccountFiles();
 });
 
+test('what was looked at goes with an explicit sign-out: pictures and pages of the site', t => {
+  const { files, root } = setup(t);
+  const put = (...parts) => {
+    const file = path.join(root, 'cache', ...parts);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'x');
+    return () => fs.existsSync(file);
+  };
+  const picture = put('image_cache', 'v2', '1', 'a.cnt');
+  const page = put('WebView', 'Default', 'HTTP Cache', 'b');
+  const iPhone = put('cn.model3d.mobile', 'Cache.db');
+  const font = put('ExponentAsset-1.ttf');
+  const update = put('updates', 'app.apk');
+  files.forgetAccountFiles();
+  assert.deepEqual([picture(), page(), iPhone(), font(), update()], [false, false, true, true, true]);
+  files.forgetSeen(true);
+  assert.deepEqual([iPhone(), font(), update()], [false, true, true], 'its database is closed when the app starts');
+});
+
 test('cache paths isolate accounts, tasks and untrusted segments', () => {
   let owner = 'a';
   const files = service('files', {
@@ -271,8 +294,20 @@ test('a refused download says so with the status, and the words tell an expired 
     }
   }
   let said = '';
+  // what the site answers when the app asks for the reason
+  let reason = '';
   const { download } = service('files', {
-    './api': { ApiError, sessionId: () => 1, checkSession() {}, freshToken: async () => 'a', authHeaders: () => ({}) },
+    './api': {
+      ApiError,
+      sessionId: () => 1,
+      checkSession() {},
+      freshToken: async () => 'a',
+      authHeaders: () => ({}),
+      refusal: async (path, status) => {
+        assert.equal(path, '/f');
+        return Object.assign(new ApiError(status, reason || `http-${status}`), { code: `http-${status}` });
+      },
+    },
     './config': site,
     'expo-sharing': {},
     'expo-crypto': { randomUUID: () => 'temporary' },
@@ -300,6 +335,22 @@ test('a refused download says so with the status, and the words tell an expired 
   assert.equal(await words('Unable to download a file: response has status: 500'), 'wrong');
   assert.equal(await words('timeout'), 'again');
   assert.equal(await words('Invalid download'), 'wrong');
+  reason = 'Read the project guide first';
+  assert.equal(await words('response has status: 403'), 'Read the project guide first', "the site's own reason");
   online = false;
   assert.equal(await words('Unable to resolve host'), 'offline');
+});
+
+test('the file of a deleted message goes, those of the other messages stay', t => {
+  const { files, put } = setup(t);
+  const [one, two, other] = [
+    put(['chat', 'c1', '1'], 'a.pdf'),
+    put(['chat', 'c1', '2'], 'b.pdf'),
+    put(['chat', 'c2', '1'], 'c.pdf'),
+  ];
+  files.forgetDownloads(['chat', 'c1'], ['1', '7']);
+  files.forgetDownloads(['chat', 'never opened'], ['1']);
+  assert.deepEqual([one.exists, two.exists, other.exists], [false, true, true]);
+  files.forgetDownloads(['chat', 'c1']);
+  assert.deepEqual([two.exists, other.exists], [false, true]);
 });

@@ -1,8 +1,9 @@
 import { useIsFocused } from '@react-navigation/native';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { api, post } from '../../../services/api';
 import { useBadgeSync } from '../../../services/badges';
+import { keepAnswer, keptAnswer } from '../../../services/cache';
 import { fmtAgo, fmtMinute } from '../../../services/format';
 import { w } from '../../../services/i18n';
 import { Button, Chips, Empty, Flash, Icon } from '../../components';
@@ -24,16 +25,17 @@ type NoticeItem = {
 };
 const FILTERS = {
   all: '',
+  mine: 'assigned,rejected,approved,due-soon',
   submitted: 'submitted',
   released: 'released,abandoned,final-abandoned,claim-expired,fix-expired,voided,deleted',
-  reviews: 'review,team-review,appealed,upload-refused,sample-passed,sample-failed',
+  reviews: 'review,team-review,appealed,upload-refused,check-warning,sample-passed,sample-failed',
   client: 'client-approved,client-changes,client-return,delivered',
+  other: 'document,question,project-late,pay',
 };
 type FilterKey = keyof typeof FILTERS;
 
 const REFRESH_ON = ['notice', 'resync'] as const;
-
-const markAllRead = () => post<{ unread: number }>('/notices/api/read', { all: true });
+const KEPT = 'bell';
 
 /** Said beside the list, which stays as it was */
 const Missed = () => (
@@ -42,7 +44,10 @@ const Missed = () => (
   </View>
 );
 
-/** The bell's list, grouped by project (website ui/Bell.tsx) */
+/**
+ * The bell's list, grouped by project (website ui/Bell.tsx). A notice is read by opening it, or all together; looking at the list
+ * marks nothing, so what was not dealt with stays counted. The last ones seen are there without a connection.
+ */
 export function Feed({ openPath, onUnread }: { openPath: (path: string) => void; onUnread: (n: number) => void }) {
   const [filter, setFilter] = useState<FilterKey>('all');
   const [items, setItems] = useState<NoticeItem[]>([]);
@@ -54,10 +59,18 @@ export function Feed({ openPath, onUnread }: { openPath: (path: string) => void;
   /** What could not be loaded while the list stays as it was */
   const [missed, setMissed] = useState<'' | 'pull' | 'more'>('');
   const turn = useRef(0);
-  const seen = useRef(false);
   const loadedFilter = useRef<FilterKey | null>(null);
   const focused = useIsFocused();
   useBadgeSync('notice', focused && state === 'failed', onUnread);
+
+  // What this phone last saw, until the site answers
+  useEffect(() => {
+    void keptAnswer<NoticeItem[]>(KEPT).then(kept => {
+      if (!kept?.length || loadedFilter.current) return;
+      setItems(old => (old.length ? old : kept));
+      setState(old => (old === 'loading' ? 'ready' : old));
+    });
+  }, []);
 
   const count = useCallback(
     (n: number) => {
@@ -72,7 +85,7 @@ export function Feed({ openPath, onUnread }: { openPath: (path: string) => void;
       const mine = ++turn.current;
       const kind = FILTERS[f];
       const before = how === 'more' && list.length ? list[list.length - 1].id : '';
-      if (how === 'first') setState('loading');
+      if (how === 'first' && loadedFilter.current) setState('loading');
       if (how === 'more') setMore(true);
       if (how === 'pull') setPulling(true);
       if (how !== 'refresh') setMissed('');
@@ -95,27 +108,15 @@ export function Feed({ openPath, onUnread }: { openPath: (path: string) => void;
         count(d.unread);
         setState('ready');
         if (how === 'refresh') setMissed(x => (x === 'pull' ? '' : x));
-        // opening the list is reading it (the site's bell panel): the count goes to 0, the dots stay while it is open
-        if (d.unread && !seen.current) {
-          seen.current = true;
-          count(0);
-          markAllRead().then(
-            x => {
-              if (mine === turn.current) {
-                count(x.unread);
-              }
-            },
-            () => {
-              if (mine === turn.current) {
-                seen.current = false;
-                count(d.unread);
-              }
-            },
-          );
-        }
+        if (f === 'all' && how !== 'more') void keepAnswer(KEPT, d.items);
       } catch {
+        const kept = how === 'first' && f === 'all' ? await keptAnswer<NoticeItem[]>(KEPT) : null;
         if (mine === turn.current) {
-          if (how === 'first') setState('failed');
+          if (kept?.length) {
+            setItems(kept);
+            setState('ready');
+            setMissed('pull');
+          } else if (how === 'first') setState('failed');
           else if (how !== 'refresh') setMissed(how);
         }
       }
@@ -130,25 +131,23 @@ export function Feed({ openPath, onUnread }: { openPath: (path: string) => void;
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const refresh = useCallback(() => {
-    seen.current = false;
-    if (loadedFilter.current === filter && itemsRef.current.length) load('refresh', filter, itemsRef.current);
-    else load('first', filter, []);
+    if (loadedFilter.current === filter && itemsRef.current.length) void load('refresh', filter, itemsRef.current);
+    else void load('first', filter, []);
   }, [filter, load]);
   useFocusRefresh(refresh, turn, REFRESH_ON);
 
-  const readAll = () => {
-    setItems(list => list.map(n => ({ ...n, read: true })));
-    count(0);
-    markAllRead().then(
+  /** Shown read at once; the site's own count follows, and when it is not reached the next load says the truth */
+  const read = (which: { all: true } | { ids: string[] }) => {
+    const all = 'all' in which;
+    setItems(list => list.map(n => (all || which.ids.includes(n.id) ? { ...n, read: true } : n)));
+    count(all ? 0 : Math.max(0, unread - which.ids.length));
+    post<{ unread: number }>('/notices/api/read', which).then(
       d => count(d.unread),
       () => {},
     );
   };
   const press = (n: NoticeItem) => {
-    if (!n.read) {
-      setItems(list => list.map(x => (x.id === n.id ? { ...x, read: true } : x)));
-      post('/notices/api/read', { ids: [n.id] }).catch(() => {});
-    }
+    if (!n.read) read({ ids: [n.id] });
     if (n.url) openPath(n.url);
   };
   const groups = useMemo(() => {
@@ -165,19 +164,19 @@ export function Feed({ openPath, onUnread }: { openPath: (path: string) => void;
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
       <View style={st.tools}>
-        <Chips<FilterKey>
-          items={(Object.keys(FILTERS) as FilterKey[]).map(k => ({ key: k, label: w(`ui.Bell.filter.${k}`) }))}
-          value={filter}
-          onChange={setFilter}
-          style={{ paddingHorizontal: 12 }}
-        />
-        <Pressable disabled={allRead} onPress={readAll} style={st.allBtn} accessibilityRole="button">
-          {({ pressed }) => (
-            <Text style={[st.all, allRead && { color: c.faint }, pressed && { opacity: 0.6 }]}>
-              {w('ui.Bell.markAllRead')}
-            </Text>
-          )}
-        </Pressable>
+        <View style={{ flex: 1 }}>
+          <Chips<FilterKey>
+            items={(Object.keys(FILTERS) as FilterKey[]).map(k => ({ key: k, label: w(`ui.Bell.filter.${k}`) }))}
+            value={filter}
+            onChange={setFilter}
+            style={{ paddingHorizontal: 12 }}
+          />
+        </View>
+        {!allRead && (
+          <Pressable onPress={() => read({ all: true })} style={st.allBtn} accessibilityRole="button">
+            {({ pressed }) => <Text style={[st.all, pressed && { opacity: 0.6 }]}>{w('ui.Bell.markAllRead')}</Text>}
+          </Pressable>
+        )}
       </View>
       {state === 'loading' ? (
         <Empty busy text={w('ui.Bell.loading')} />
@@ -228,7 +227,8 @@ export function Feed({ openPath, onUnread }: { openPath: (path: string) => void;
                     {n.code ? ` · ${n.code}` : ''}
                   </Text>
                 </View>
-                {!!n.note && (
+                {/* (a refused upload's note only repeats its title) */}
+                {!!n.note && n.note.toLowerCase() !== n.what?.toLowerCase() && (
                   <Text style={st.ntNote} numberOfLines={2}>
                     {n.note}
                   </Text>
@@ -262,9 +262,23 @@ export function Feed({ openPath, onUnread }: { openPath: (path: string) => void;
 
 const st = StyleSheet.create({
   time: { color: c.faint, fontSize: fs.xs, ...type(400, true) },
-  tools: { borderBottomWidth: 1, borderBottomColor: c.line, backgroundColor: c.surface },
-  allBtn: { alignSelf: 'flex-end', paddingHorizontal: 16, minHeight: 44, justifyContent: 'center' },
-  all: { color: c.ink, fontSize: fs.xs, ...type(600) },
+  tools: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: c.line,
+    backgroundColor: c.surface,
+  },
+  // beside the filters, which scroll behind its edge
+  allBtn: {
+    maxWidth: '34%',
+    minHeight: 44,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+    borderLeftWidth: 1,
+    borderLeftColor: c.line,
+  },
+  all: { color: c.ink, fontSize: fs.xs, textAlign: 'center', ...type(600) },
   ntGroup: {
     paddingHorizontal: 16,
     paddingVertical: 9,

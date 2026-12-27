@@ -18,6 +18,7 @@ const reply = z.looseObject({
 const chat = z.object({
   draft: z.string(),
   reply: reply.optional(),
+  shot: z.string().optional(),
   items: z.array(
     z.object({
       cid: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
@@ -27,6 +28,7 @@ const chat = z.object({
       upload: z.object({ name: z.string(), type: z.string(), size: z.number() }).optional(),
       reply: reply.optional(),
       voice: z.number().optional(),
+      shots: z.array(z.string()).optional(),
       refused: z.boolean().optional(),
     }),
   ),
@@ -58,7 +60,7 @@ function readAll(): Store {
 function update(id: string, change: (saved: Saved) => Saved) {
   const all = readAll();
   const next = change(all[id] ?? { draft: '', items: [] });
-  if (next.draft || next.reply || next.items.length) all[id] = next;
+  if (next.draft || next.reply || next.shot || next.items.length) all[id] = next;
   else delete all[id];
   // Written beside and moved over, so an interrupted write never damages the saved ones
   const partial = kept(INDEX + '.part');
@@ -100,6 +102,19 @@ export function forgetChat(id: string) {
     /* storage unavailable: the site refuses these messages anyway */
   }
   emit({ id });
+}
+
+/** Deleted messages: what waits here does not quote them any more, as the site would leave the quote out */
+export function forgetQuotes(id: string, deleted: ReadonlySet<number>) {
+  const kept = (r?: Reply) => (r && deleted.has(r.seq) ? undefined : r);
+  try {
+    const all = readAll();
+    const saved = Object.hasOwn(all, id) && all[id];
+    if (!saved || ![saved, ...saved.items].some(x => x.reply && !kept(x.reply))) return;
+    update(id, x => ({ ...x, reply: kept(x.reply), items: x.items.map(i => ({ ...i, reply: kept(i.reply) })) }));
+  } catch {
+    /* storage unavailable: the chat leaves them out when it is opened */
+  }
 }
 
 /** Sending the same again cannot change this answer: the site refused the message (not a lost connection or a pause it asks for) */
@@ -216,7 +231,7 @@ export function outbox(id: string) {
   }
 
   return {
-    load(): { draft: string; reply?: Reply; items: Pending[] } {
+    load(): { draft: string; reply?: Reply; shot?: string; items: Pending[] } {
       return attempt(
         () => {
           const saved = readAll()[id];
@@ -227,17 +242,18 @@ export function outbox(id: string) {
             const copy = kept(x.cid);
             return copy.exists ? [{ ...x, upload: { ...x.upload, uri: copy.uri }, failed }] : [];
           });
-          return { draft: saved.draft, reply: saved.reply, items };
+          return { draft: saved.draft, reply: saved.reply, shot: saved.shot, items };
         },
         { draft: '', items: [] },
       );
     },
 
-    saveDraft(draft: string, answering?: Reply) {
+    /** answering: the message it answers; shot: the shot it is about */
+    saveDraft(draft: string, answering?: Reply, shot?: string) {
       attempt(() => {
         const saved = readAll()[id];
-        if ((saved?.draft ?? '') === draft && saved?.reply?.seq === answering?.seq) return;
-        update(id, x => ({ ...x, draft, reply: answering }));
+        if ((saved?.draft ?? '') === draft && saved?.reply?.seq === answering?.seq && saved?.shot === shot) return;
+        update(id, x => ({ ...x, draft, reply: answering, shot }));
         emit({ id });
       }, undefined);
     },
@@ -263,9 +279,12 @@ export function outbox(id: string) {
           if (item.text) f.append('text', item.text);
           if (item.reply) f.append('replyTo', String(item.reply.seq));
           if (item.voice) f.append('voice', String(item.voice));
+          if (item.shots?.length) f.append('shots', item.shots.join(','));
           body = f;
-        } else
-          body = JSON.stringify({ text: item.text, cid: item.cid, ...(item.reply ? { replyTo: item.reply.seq } : {}) });
+        } else {
+          const { text, cid, reply, shots } = item;
+          body = JSON.stringify({ text, cid, ...(reply && { replyTo: reply.seq }), ...(shots?.length && { shots }) });
+        }
         check();
         const { message } = await api<{ message: Msg }>(`/chat/api/c/${id}/messages`, {
           method: 'POST',

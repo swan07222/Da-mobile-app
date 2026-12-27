@@ -162,11 +162,63 @@ test('64 MiB transfer resumes at the confirmed offset and records a receipt befo
     /lost response/,
   );
   assert.deepEqual(events, ['receipt', 'finish']);
+  const from = chunk * 10;
+  // (on a quick line each piece is twice the one before, up to what the site asks for)
   assert.deepEqual(
     offsets,
-    [10, 11, 12, 13, 14, 15].map(n => n * chunk),
+    [0, 1, 3, 7, 11, 15, 19, 23].map(n => from + n * 1024 * 1024),
   );
   assert.equal(maxRead, chunk);
+});
+
+test('a slow or broken line gets small pieces, a good one large ones', async () => {
+  const MB = 1024 * 1024;
+  /** bytes per ms the line carries, piece by piece; 0: it breaks */
+  const send = async (size, line) => {
+    const pieces = [];
+    let clock = 0;
+    let got = 0;
+    const speeds = [...line];
+    const upload = service(
+      'tasks/upload',
+      {
+        'expo-crypto': { CryptoDigestAlgorithm: {}, digest: async () => new ArrayBuffer(32) },
+        'expo-file-system': {
+          File: class {
+            open() {
+              return { readBytes: n => new Uint8Array(n), close() {} };
+            }
+          },
+        },
+        './retry': { WAITS: [0], MAX_TRIES: 3, finalStatus: () => false, sleep: async () => {} },
+        '../api': {
+          ApiError: Error,
+          sessionId: () => 1,
+          checkSession() {},
+          api: async () => ({ id: 'u', received: 0, chunk: 8 * MB }),
+          request: async (url, init) => {
+            if (init.method !== 'PUT') return response({});
+            const speed = speeds.length > 1 ? speeds.shift() : speeds[0];
+            pieces.push(init.body.length / MB);
+            if (!speed) throw new Error('lost');
+            clock += init.body.length / speed;
+            got = Number(url.split('offset=')[1]) + init.body.length;
+            return response({ received: got });
+          },
+          readJson: r => r.json(),
+          uploadResponse: async () => ({ state: 'queued' }),
+        },
+      },
+      { Date: { now: () => clock } },
+    );
+    await upload.uploadResult('g', 't', { size, name: 'a.zip' }, new AbortController().signal, () => {});
+    assert.equal(got, size);
+    return pieces;
+  };
+  assert.deepEqual(await send(20 * MB, [20000]), [1, 2, 4, 8, 5]);
+  assert.deepEqual(await send(3 * MB, [400]), [1, 1, 1], '2.6 s each');
+  assert.deepEqual(await send(2 * MB, [60]), [1, 0.5, 0.25, 0.25], 'never smaller than a quarter');
+  assert.deepEqual(await send(2 * MB, [0, 0, 400]), [1, 0.5, 0.25, 0.5, 1, 0.25]);
 });
 
 test('interrupted reads, impossible offsets and oscillating conflicts never finalize an upload', async () => {
@@ -228,7 +280,11 @@ test('a sample goes in pieces with its note, or in one request to a site from be
   const pieces = [];
   const posts = [];
   let fail;
-  const { sendSample } = service('sample', {
+  const { sendSample, isSample } = service('sample', {
+    './i18n': {},
+    './jobs': {},
+    './drafts': {},
+    './tasks/jobs': {},
     './api': { ApiError, postForm: async (path, form) => posts.push([path, form.get('note'), form.get('sample')]) },
     './files': { appendFile: (form, field, file) => form.append(field, file.name) },
     './tasks/upload': {
@@ -251,4 +307,6 @@ test('a sample goes in pieces with its note, or in one request to a site from be
   assert.deepEqual(posts, [['/briefs/b/sample', 'hello', 'a.zip']]);
   for (fail of [{ before: 409 }, { after: 404 }]) await assert.rejects(send(), ApiError);
   assert.equal(posts.length, 1, 'only a site without the pieces gets it in one request');
+  assert.ok(isSample('a.ZIP') && isSample('a.mov') && isSample('a', 'video/mp4'));
+  assert.ok(!isSample('a.png', 'image/png') && !isSample('zip'));
 });

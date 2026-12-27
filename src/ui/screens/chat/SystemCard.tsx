@@ -8,11 +8,12 @@ import { openPath } from '../../components';
 import { c, fs, r, type } from '../../theme';
 
 /** A delivery, a sign-off or a call, in the middle of the chat, with the way to its project */
-export function SystemCard({ m }: { m: Msg }) {
+export function SystemCard({ m, onLongPress }: { m: Msg; onLongPress?: () => void }) {
   const s = m.system;
   const path = safePath(s?.url);
   return (
-    <View style={st.system}>
+    // One element to a screen reader, unless the link in it must be reached
+    <Pressable onLongPress={onLongPress} accessible={!path} style={st.system}>
       <Text style={st.sysTitle}>{systemLabel(s?.kind || '')}</Text>
       {!!m.text && <Text style={st.sysText}>{m.text}</Text>}
       {!!s?.note && <Text style={st.sysNote}>{s.note}</Text>}
@@ -24,7 +25,7 @@ export function SystemCard({ m }: { m: Msg }) {
           </Pressable>
         )}
       </View>
-    </View>
+    </Pressable>
   );
 }
 

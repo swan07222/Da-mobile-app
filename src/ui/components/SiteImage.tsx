@@ -6,7 +6,7 @@ import { observeConnection } from '../../services/online';
 /**
  * A picture of the site that only signed-in people may see. The access token it is fetched with lasts minutes: a token that
  * has run out is renewed first, and a picture that fails is asked for once more when there is a newer token by then, and again
- * when the connection comes back.
+ * when the connection comes back. Without a connection it is the one the phone kept.
  */
 export function SiteImage({
   path,
@@ -48,7 +48,8 @@ export function SiteImage({
   function failed() {
     const used = source?.headers.Authorization;
     const now = siteImage(path);
-    if (again.current !== path && now?.headers.Authorization !== used) {
+    // (an empty one: there was no connection, and the phone had not kept the picture)
+    if (used && again.current !== path && now?.headers.Authorization !== used) {
       again.current = path;
       setShown({ path, source: now });
     } else {

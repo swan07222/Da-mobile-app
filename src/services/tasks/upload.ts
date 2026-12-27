@@ -13,6 +13,12 @@ import { finalStatus, MAX_TRIES, sleep, WAITS } from './retry';
 
 const MIB = 1024 * 1024;
 const HEAD_BYTES = MIB;
+// A piece is sent whole or not at all. One that takes between these times loses little when a poor line drops, and shows how
+// far the file is; on a good line larger ones save the waiting in between
+const FIRST_PIECE = MIB;
+const LEAST_PIECE = MIB / 4;
+const QUICK_MS = 2000;
+const SLOW_MS = 8000;
 
 export class Stopped extends Error {}
 
@@ -22,7 +28,8 @@ const sha256 = async (bytes: Uint8Array<ArrayBuffer>) =>
 
 export type Pick = { uri: string; name: string; size: number; modified: number };
 type Progress = { received: number; total: number; retryIn?: number; resumedFrom?: number };
-type Result = { state: string; ok?: boolean; text?: string };
+/** received: what the site still has of the file; nothing once its check has turned the file down */
+type Result = { state: string; ok?: boolean; text?: string; received?: { pack?: number } };
 
 /** Sends the picked ZIP as the shot's result, see sendInPieces */
 export const uploadResult = (
@@ -42,8 +49,9 @@ export const uploadResult = (
   );
 
 /**
- * Sends a file to an address with this protocol (a shot's result; a brief's sample, website briefs/routes/sample-uploads.js). Resolves with the server's answer at finish ('queued' / 'checking': the check
- * runs on the server; 'done' with ok). Throws Stopped (signal aborted) or ApiError (refused, with the server's reason).
+ * Sends a file to an address with this protocol (a shot's result; a brief's sample, website briefs/routes/sample-uploads.js).
+ * Resolves with the server's answer at finish ('queued' / 'checking': the check runs on the server; 'done' with ok). Throws
+ * Stopped (signal aborted) or ApiError (refused, with the server's reason).
  */
 export async function sendInPieces(
   base: string,
@@ -54,6 +62,63 @@ export async function sendInPieces(
   /** Fields sent with the finish */
   finish?: Record<string, string>,
 ): Promise<Result & { id: string }> {
+  const session = sessionId();
+  const id = await sendFile(pick, signal, onProgress, {
+    start: (head, size) =>
+      api<Start>(base, {
+        method: 'POST',
+        signal,
+        body: encodeForm({
+          packName: pick.name,
+          packSize: String(size),
+          packModified: String(pick.modified || 0),
+          packHead: head,
+        }),
+        headers: FORM_TYPE,
+      }),
+    at: (id, offset) => `${base}/${id}/pack?offset=${offset}`,
+  });
+  beforeFinish?.(id);
+  try {
+    if (signal.aborted) throw new Stopped();
+    checkSession(session);
+    const end = await uploadResponse<Result>(`${base}/${id}/finish`, {
+      method: 'POST',
+      signal,
+      ...(finish && { body: encodeForm(finish), headers: FORM_TYPE, timeoutMs: 5 * 60e3 }),
+    });
+    return { ...end, id };
+  } catch (error) {
+    if (signal.aborted) throw new Stopped();
+    throw error;
+  }
+}
+
+/**
+ * A file for a task of a general project (website modules/work/routes/tasks.js): it waits on the site, under the id this gives,
+ * until the hand-in takes it. The same file sent again goes on from what arrived.
+ */
+export const sendForTask = (item: string, pick: Pick, signal: AbortSignal, onProgress: (p: Progress) => void) =>
+  sendFile(pick, signal, onProgress, {
+    start: (_, size) =>
+      api<Start>('/work/uploads', {
+        method: 'POST',
+        signal,
+        body: JSON.stringify({ into: item, name: pick.name, size, modified: pick.modified || 0 }),
+      }),
+    at: (id, offset) => `/work/uploads/${id}?offset=${offset}`,
+  });
+
+type Start = { id: string; received: number; chunk: number };
+type Way = {
+  /** Tells the site of the file (head: SHA-256 of its first MB; size: the picker does not always know it) */
+  start: (head: string, size: number) => Promise<Start>;
+  /** Where the piece that begins at this byte goes */
+  at: (id: string, offset: number) => string;
+};
+
+/** The bytes of a file, piece by piece, through lost connections → the id the site gave it */
+async function sendFile(pick: Pick, signal: AbortSignal, onProgress: (p: Progress) => void, way: Way): Promise<string> {
   const session = sessionId();
   const active = () => {
     if (signal.aborted) throw new Stopped();
@@ -73,19 +138,8 @@ export async function sendInPieces(
   try {
     handle.offset = 0;
     const head = await sha256(await read(Math.min(HEAD_BYTES, size)));
-    const form = {
-      packName: pick.name,
-      packSize: String(size),
-      packModified: String(pick.modified || 0),
-      packHead: head,
-    };
     active();
-    const start = await api<{ id: string; received: number; chunk: number }>(base, {
-      method: 'POST',
-      signal,
-      body: encodeForm(form),
-      headers: FORM_TYPE,
-    });
+    const start = await way.start(head, size);
     active();
     let done = start.received;
     if (
@@ -96,7 +150,8 @@ export async function sendInPieces(
       done > size
     )
       throw new ApiError(409, 'invalid-upload');
-    const chunk = Math.max(256 * 1024, Math.min(Math.floor(Number(start.chunk) || 8 * MIB), 32 * MIB));
+    const largest = Math.max(LEAST_PIECE, Math.min(Math.floor(Number(start.chunk) || 8 * MIB), 32 * MIB));
+    let chunk = Math.min(FIRST_PIECE, largest);
     onProgress({ received: done, total: size, resumedFrom: done || undefined });
     let tries = 0;
     let highest = done;
@@ -112,11 +167,13 @@ export async function sendInPieces(
       let status = 0;
       let received: number | undefined;
       let said = '';
+      let began = Date.now();
       try {
         // Writes are held back while the app believes it is offline, and only an answer to a read ends that: ask for a
         // little before sending a whole piece again.
         if (lost) await request('/api/v1/auth/me', { signal });
-        const r = await request(`${base}/${start.id}/pack?offset=${from}`, {
+        began = Date.now();
+        const r = await request(way.at(start.id, from), {
           method: 'PUT',
           signal,
           body: piece,
@@ -136,6 +193,9 @@ export async function sendInPieces(
       }
       active();
       lost = status === 0;
+      const took = Date.now() - began;
+      if (lost || took > SLOW_MS) chunk = Math.max(Math.floor(chunk / 2), LEAST_PIECE);
+      else if (took < QUICK_MS) chunk = Math.min(chunk * 2, largest);
       if (status === 200 || status === 409) {
         if (
           received === undefined ||
@@ -161,14 +221,7 @@ export async function sendInPieces(
       await sleep(wait * 1000, signal);
     }
     active();
-    beforeFinish?.(start.id);
-    active();
-    const end = await uploadResponse<Result>(`${base}/${start.id}/finish`, {
-      method: 'POST',
-      signal,
-      ...(finish && { body: encodeForm(finish), headers: FORM_TYPE, timeoutMs: 5 * 60e3 }),
-    });
-    return { ...end, id: start.id };
+    return start.id;
   } catch (error) {
     if (signal.aborted) throw new Stopped();
     throw error;

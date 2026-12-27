@@ -1,73 +1,77 @@
 import type { File } from 'expo-file-system';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { t, w } from '../../../services/i18n';
-import { abandonText, memberOf, releaseFixText, releaseText } from '../../../services/tasks/words';
+import { forgetJob, type Job } from '../../../services/jobs';
+import { go } from '../../../services/notify';
+import { fetchShotFile, fetchZip } from '../../../services/tasks/jobs';
+import type { TaskRef } from '../../../services/tasks/transfers';
+import { giveUpText, memberOf } from '../../../services/tasks/words';
 import type { RowData } from '../../../services/tasks/workbench';
-import { Button, confirm, type MenuItem, Progress, menu as showMenu } from '../../components';
+import { Button, confirm, JobLine, type MenuItem, offerFile, Said, menu as showMenu } from '../../components';
 import { c, fs, type } from '../../theme';
 import { Card } from './Card';
 import { FinalAbandon } from './FinalAbandon';
-import type { useTaskDownload } from './useTaskDownload';
+import type { ShotForm } from './useShotForms';
 
 const ask = (text: string, ok: string, destructive: boolean, onPress: () => void) =>
   confirm('', text, { text: ok, destructive, onPress });
 
-/** What one can do with the shot: one main action, then the others and the ⋯ menu (website Row.tsx Actions) */
+/** What one can do with the shot: one main action, then the others and the ⋯ menu (website workbench/row/RowActions.tsx) */
 export function TaskActions({
   r,
+  task,
   base,
   zipName,
   local,
+  downloads,
   busy,
-  download,
+  off,
   form,
+  take,
+  askAbout,
 }: {
   r: RowData;
+  task: TaskRef;
   base: string;
   zipName: string;
+  /** The shot's ZIP when it is on the phone */
   local: File | null;
+  /** The shot's files on their way here, or not arrived */
+  downloads: Job[];
   busy: string;
-  download: ReturnType<typeof useTaskDownload>;
-  form: (name: string, path: string, fields: Record<string, string>) => Promise<void>;
+  /** A file of the shot is on its way: its state does not change under it */
+  off: boolean;
+  form: ShotForm;
+  take: () => void;
+  askAbout: () => void;
 }) {
-  const { dl, fetchFile, stopDownload } = download;
   const submission = r.sub;
   const open = r.state === 'todo' || r.state === 'fix';
-  const take = r.claim === 'none';
-  const canRelease = open && r.claim === 'mine';
-
-  const release = (text: string) =>
-    ask(text, w('workbench.Row.release'), false, () => form('release', `${base}/claim`, { action: 'release' }));
+  const free = r.claim === 'none';
+  const giveUp = () =>
+    ask(giveUpText(r), w('workbench.Row.giveUp'), !!r.giveUpFeeMinor, () =>
+      form('give-up', `${base}/claim`, { action: 'give-up' }),
+    );
+  const get = (path: string, name: string, size?: number) => () => void fetchShotFile(task, path, name, size);
 
   // the ⋯ menu of the row
   const menu: MenuItem[] = [];
   if (submission?.mine && r.state === 'fix')
-    menu.push({ text: w('workbench.Row.myLastUpload'), onPress: () => fetchFile('result', submission.name, false) });
+    menu.push({ text: w('workbench.Row.myLastUpload'), onPress: get('result', submission.name, submission.size) });
   if (submission?.comparison && r.state !== 'fix') {
-    menu.push({
-      text: 'comparison.mp4',
-      onPress: () => fetchFile('comparison', `${r.code || r.id}-comparison.mp4`, false),
-    });
-    if (submission.mine)
-      menu.push({ text: '.sha256', onPress: () => fetchFile('sha256', `${submission.name}.sha256`, false) });
+    const video = { path: `${base}/comparison`, title: `${r.code || r.id}-comparison.mp4` };
+    menu.push({ text: 'comparison.mp4', onPress: () => go({ name: 'Video', params: video }) });
+    if (submission.mine) menu.push({ text: '.sha256', onPress: get('sha256', `${submission.name}.sha256`, 1) });
   }
-  if (canRelease && r.state !== 'todo')
-    menu.push({
-      text: w('workbench.Row.release'),
-      onPress: () => release(releaseFixText(r)),
-    });
 
   return (
     <Card>
-      {dl && (
-        <View style={{ gap: 6 }}>
-          <Text style={st.small} numberOfLines={1}>
-            {t.downloading} {dl.name}
-          </Text>
-          <Progress pct={dl.pct} />
-          {!!dl.retryIn && <Text style={st.small}>{t.downloadRetry.replace('{s}', String(dl.retryIn))}</Text>}
-          <Button kind="ghost" small title={t.stop} onPress={stopDownload} />
-        </View>
+      {downloads.map(job =>
+        job.state === 'over' ? (
+          <Said key={job.id} message={job.message} forget={() => forgetJob(job.id)} />
+        ) : (
+          <JobLine key={job.id} job={job} />
+        ),
       )}
       {open && r.claim === 'other' && (
         <>
@@ -75,55 +79,55 @@ export function TaskActions({
           {!!r.rejected && (
             <Button
               kind="ghost"
+              icon="download"
               title={w('workbench.Row.downloadRejectedUpload')}
-              disabled={!!dl}
-              onPress={() => fetchFile('repair-download', r.rejected, false)}
+              onPress={get('repair-download', r.rejected)}
             />
           )}
         </>
       )}
       {open && r.claim !== 'other' && !r.trialOf && (
         <>
-          {local && !take && (
-            <Button
-              kind="ghost"
-              title={`${t.openZip} · ${zipName}`}
-              disabled={!!dl}
-              onPress={() => fetchFile('download', zipName, true, local)}
-            />
+          {local && !free && (
+            <Button kind="ink" title={`${t.openZip} · ${zipName}`} onPress={() => void offerFile(local, zipName)} />
           )}
           <Button
-            kind={take ? 'primary' : 'ink'}
+            kind={free ? 'primary' : local ? 'ghost' : 'ink'}
             icon="download"
-            disabled={!!dl}
+            disabled={off}
             title={
-              take
+              free
                 ? w('workbench.Row.claimDownload')
-                : r.rejected
-                  ? w('workbench.Row.downloadRejectedUpload')
-                  : r.state === 'fix'
-                    ? w('workbench.Row.starterZip')
-                    : w('common.download')
+                : local
+                  ? t.downloadAgain
+                  : r.rejected
+                    ? w('workbench.Row.downloadRejectedUpload')
+                    : r.state === 'fix'
+                      ? w('workbench.Row.starterZip')
+                      : w('common.download')
             }
-            onPress={() => fetchFile('download', zipName, true)}
+            onPress={() => void fetchZip(task, r, !!local)}
           />
-          {take && <Text style={st.small}>{w('workbench.Row.downloadingMakesYouResponsibleFor')}</Text>}
+          {free && (
+            <>
+              <Text style={st.small}>{w('workbench.Row.downloadingMakesYouResponsibleFor')}</Text>
+              <Button
+                kind="link"
+                title={t.takeOnly}
+                disabled={off}
+                busy={busy === 'take'}
+                onPress={() => ask(t.takeAsk, t.take, false, take)}
+              />
+            </>
+          )}
         </>
       )}
       {submission?.mine && r.state !== 'fix' && (
         <Button
           kind="ghost"
+          icon="download"
           title={w('workbench.Row.deliverable')}
-          disabled={!!dl}
-          onPress={() => fetchFile('result', submission.name, false)}
-        />
-      )}
-      {canRelease && r.state === 'todo' && (
-        <Button
-          kind="link"
-          title={w('workbench.Row.release')}
-          busy={busy === 'release'}
-          onPress={() => release(releaseText(r))}
+          onPress={get('result', submission.name, submission.size)}
         />
       )}
       {r.state === 'review' && !!r.withdraw && (
@@ -131,7 +135,7 @@ export function TaskActions({
           <Button
             kind="ghost"
             title={w('workbench.Row.cancelReview')}
-            disabled={r.withdraw === 'locked'}
+            disabled={off || r.withdraw === 'locked'}
             busy={busy === 'withdraw'}
             onPress={() =>
               ask(w('workbench.Row.cancelReviewConfirm'), w('workbench.Row.withdrawUpload'), false, () =>
@@ -142,16 +146,21 @@ export function TaskActions({
           {r.withdraw === 'locked' && <Text style={st.small}>{w('workbench.Row.cancelReviewLocked')}</Text>}
         </>
       )}
-      {r.canAbandon && (
+      <Button
+        kind="ghost"
+        icon="chat"
+        title={w('workbench.Row.askAboutThisShot')}
+        busy={busy === 'ask'}
+        onPress={askAbout}
+      />
+      {/* one way to give a shot up: the question says where it goes and what it costs */}
+      {!!r.giveUp && (
         <Button
-          kind="danger"
-          title={w('workbench.Row.abandon')}
-          busy={busy === 'abandon'}
-          onPress={() =>
-            ask(abandonText(r), w('workbench.Row.abandon'), true, () =>
-              form('abandon', `${base}/claim`, { action: 'abandon' }),
-            )
-          }
+          kind={r.giveUpFeeMinor ? 'danger' : 'link'}
+          title={w('workbench.Row.giveUp')}
+          disabled={off}
+          busy={busy === 'give-up'}
+          onPress={giveUp}
         />
       )}
       {r.canFinalAbandon && (

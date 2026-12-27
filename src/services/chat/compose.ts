@@ -29,6 +29,8 @@ export type Compose = {
   /** The message being edited, and the draft that comes back afterwards */
   editing: { seq: number; draft: string } | null;
   replying: Reply | null;
+  /** The shot it is about, by its id */
+  shot: string | null;
 };
 
 /** What is kept as the chat's draft: never the text of a message being edited */
@@ -43,12 +45,18 @@ export const startEdit = (b: Compose, m: { seq: number; text: string }): Compose
 export const endEdit = (b: Compose): Compose => ({ ...b, text: draftOf(b), editing: null });
 /** Answers a message with the draft, leaving an edit first */
 export const startReply = (b: Compose, replying: Reply): Compose => ({ ...endEdit(b), replying });
+/** The message it answers or edits was recalled or deleted: the draft stays, on its own */
+export function leaveGone(b: Compose, gone: { has(seq: number): boolean }): Compose {
+  const next = b.editing && gone.has(b.editing.seq) ? endEdit(b) : b;
+  return next.replying && gone.has(next.replying.seq) ? { ...next, replying: null } : next;
+}
 /** An unsent message goes back into the box, above anything already written there */
-export function takeBack(b: Compose, p: Pick<Pending, 'text' | 'reply'>): Compose {
+export function takeBack(b: Compose, p: Pick<Pending, 'text' | 'reply' | 'shots'>): Compose {
   const draft = draftOf(b);
   return {
     text: draft.trim() ? `${p.text}\n${draft}` : p.text,
     editing: null,
     replying: p.reply ?? b.replying,
+    shot: p.shots?.[0] ?? b.shot,
   };
 }

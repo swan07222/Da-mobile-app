@@ -30,6 +30,7 @@ test('a task list is searched by every word, narrowed by a quick view and groupe
 
 test('messages become rows newest first, with a sender head after five minutes, another sender or a card', () => {
   const { rowsOf } = load('chat/messages', {
+    '../i18n': { w },
     '../format': { dayKey: ms => new Date(ms).toISOString().slice(0, 10), dayLabel: at => at.slice(0, 10) },
   });
   const at = (day, minute) => `2026-01-0${day}T10:${String(minute).padStart(2, '0')}:00.000Z`;
@@ -49,6 +50,7 @@ test('messages become rows newest first, with a sender head after five minutes, 
 
 test('a message not sent on an earlier day stands under the day above it, without a second mark for its own day', () => {
   const { rowsOf } = load('chat/messages', {
+    '../i18n': { w },
     '../format': { dayKey: ms => new Date(ms).toISOString().slice(0, 10), dayLabel: at => at.slice(0, 10) },
   });
   const msgs = [
@@ -65,7 +67,7 @@ test('a message not sent on an earlier day stands under the day above it, withou
 test('editing, answering and taking back an unsent message never lose the draft', () => {
   const { draftOf, endEdit, startEdit, startReply, takeBack } = load('chat/compose', {});
   const quote = { seq: 1, from: 'a', fromName: 'A', text: 'question', file: '' };
-  const box = { text: 'my draft', editing: null, replying: quote };
+  const box = { text: 'my draft', editing: null, replying: quote, shot: 's1' };
   const first = startEdit(box, { seq: 5, text: 'sent five' });
   const second = startEdit({ ...first, text: 'sent five changed' }, { seq: 6, text: 'sent six' });
   assert.equal(second.text, 'sent six');
@@ -73,21 +75,88 @@ test('editing, answering and taking back an unsent message never lose the draft'
   assert.equal(draftOf(second), 'my draft');
   assert.deepEqual(endEdit(second), box);
   const other = { ...quote, seq: 2 };
-  assert.deepEqual(startReply(second, other), { text: 'my draft', editing: null, replying: other });
+  assert.deepEqual(startReply(second, other), { text: 'my draft', editing: null, replying: other, shot: 's1' });
   assert.deepEqual(takeBack(second, { text: 'not sent' }), {
     text: 'not sent\nmy draft',
     editing: null,
     replying: quote,
+    shot: 's1',
   });
-  assert.deepEqual(takeBack({ text: ' ', editing: null, replying: null }, { text: 'not sent', reply: other }), {
+  const empty = { text: ' ', editing: null, replying: null, shot: null };
+  assert.deepEqual(takeBack(empty, { text: 'not sent', reply: other, shots: ['s2'] }), {
     text: 'not sent',
     editing: null,
     replying: other,
+    shot: 's2',
   });
 });
 
+test('a deleted message leaves no row and no words, and nothing quotes a message that is gone', () => {
+  const { goneIn, rowsOf, withoutGone } = load('chat/messages', {
+    '../format': { dayKey: () => 'day', dayLabel: () => 'day' },
+    '../i18n': { w },
+  });
+  const at = '2026-01-01T10:00:00.000Z';
+  const quote = seq => ({ seq, from: 'a', fromName: 'A', text: 'secret', file: 'secret.zip', image: true });
+  const msgs = [
+    { seq: 1, from: 'a', at, text: 'secret', file: { name: 'secret.zip' }, reactions: [{}] },
+    { seq: 2, from: 'a', at, text: '', recalled: true },
+    { seq: 3, from: 'b', at, text: 'to one', reply: quote(1) },
+    { seq: 4, from: 'b', at, text: 'to two', reply: quote(2) },
+    { seq: 5, from: 'b', at, text: 'to one not loaded', reply: quote(90) },
+    { seq: 6, from: 'b', at, text: 'plain' },
+  ];
+  assert.equal(withoutGone(msgs.slice(5), goneIn(msgs.slice(5), new Set([1]))).length, 1);
+  const gone = goneIn(msgs, new Set([1, 90]));
+  const list = withoutGone(msgs, gone);
+  assert.deepEqual(
+    list.map(m => m.seq),
+    [1, 2, 3, 4, 5, 6],
+    'the numbers stay',
+  );
+  assert.doesNotMatch(JSON.stringify(list), /secret/);
+  assert.deepEqual(
+    [3, 4, 5].map(seq => list[seq - 1].reply.text),
+    ['chat.Messages.messageDeleted', 'chat.Messages.messageRecalled', 'chat.Messages.messageDeleted'],
+  );
+  assert.equal(list[5], msgs[5], 'an untouched message keeps its object');
+  assert.equal(withoutGone(list, goneIn(list, new Set([1, 90]))), list, 'nothing left to take out');
+
+  const unsent = { cid: 'x', at, text: 'mine', reply: quote(1) };
+  const rows = rowsOf(list, [unsent], 'me', gone).filter(r => r.kind === 'msg');
+  assert.deepEqual(
+    rows.map(r => r.key),
+    ['px', 'm6', 'm5', 'm4', 'm3', 'm2'],
+  );
+  assert.equal(rows[0].p.reply, undefined);
+});
+
+test('an answer to, or an edit of, a message that is gone ends, and the draft stays', () => {
+  const { leaveGone } = load('chat/compose', {});
+  const quote = { seq: 1, from: 'a', fromName: 'A', text: 'question', file: '' };
+  const box = { text: 'sent five', editing: { seq: 5, draft: 'my draft' }, replying: quote, shot: null };
+  assert.equal(leaveGone(box, new Set([2])), box);
+  assert.deepEqual(leaveGone(box, new Set([5])), { ...box, text: 'my draft', editing: null });
+  assert.deepEqual(leaveGone(box, new Set([1, 5])), { ...box, text: 'my draft', editing: null, replying: null });
+});
+
+test('the chat list does not say the words of a last message that was deleted since', () => {
+  const { withoutDeleted } = load('chat/directory', { '../i18n': { w } });
+  const list = [
+    { id: 'a', last: { seq: 3, from: 'x', text: 'secret', file: 'secret.zip', voice: true } },
+    { id: 'b', last: { seq: 3, from: 'x', text: 'stays', file: '' } },
+    { id: 'c', last: null },
+  ];
+  assert.equal(withoutDeleted(list, new Map([['a', new Set([2])]])), list);
+  const next = withoutDeleted(list, new Map([['a', new Set([2, 3])]]));
+  assert.doesNotMatch(JSON.stringify(next), /secret/);
+  assert.equal(next[0].last.deleted, true);
+  assert.equal(next[1], list[1]);
+  assert.equal(withoutDeleted(next, new Map([['a', new Set([3])]])), next);
+});
+
 test('readers count only members who were there, and an unchanged message keeps its object', () => {
-  const { readersBy } = load('chat/messages', { '../format': {} });
+  const { readersBy } = load('chat/messages', { '../format': {}, '../i18n': { w } });
   const readers = readersBy(
     [
       { id: 'a', read: 5, from: 0 },
@@ -143,4 +212,25 @@ test('the file limit is what the site says for this account, else 50 MB', () => 
     hearFileLimit(old, 2);
     assert.equal(fileLimit(), 52428800);
   }
+});
+
+test('a dialog always has a title: the question itself when it is short, else what the button does', () => {
+  const shown = [];
+  const { confirm } = load('components/dialogs', {
+    'react-native': { Alert: { alert: (title, message) => shown.push([title, message]) }, Linking: {} },
+    '../../services/config': {},
+    '../../services/i18n': { t: { cancel: 'Cancel' } },
+    '../../services/notify': {},
+  });
+  const ask = (title, message) => confirm(title, message, { text: 'Take', onPress() {} });
+  ask('', 'Give up this shot? It goes back to your group.');
+  ask('', '放弃这个镜头？它会回到作业组。');
+  ask('', 'This task has no price yet, so nothing is paid for it until one is set. Take it anyway?');
+  ask('Leave the group', 'Leave “Harbor”? You see no more of it.');
+  assert.deepEqual(shown, [
+    ['Give up this shot?', 'It goes back to your group.'],
+    ['放弃这个镜头？', '它会回到作业组。'],
+    ['Take', 'This task has no price yet, so nothing is paid for it until one is set. Take it anyway?'],
+    ['Leave the group', 'Leave “Harbor”? You see no more of it.'],
+  ]);
 });

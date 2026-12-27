@@ -1,17 +1,14 @@
 // The briefs of a team lead (website pages/briefs.tsx): tiles (open, unread), then each brief's pills (open or closed, my
 // state, new), the client, the due date and my comments and samples. A tap opens the brief (Brief.tsx).
-import { useCallback, useRef, useState } from 'react';
+import { useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { errorText, page } from '../../../services/api';
 import type { BriefRow, Status } from '../../../services/briefs';
-import { fmtTimeFull } from '../../../services/format';
+import { fmtMinute } from '../../../services/format';
 import { t, w } from '../../../services/i18n';
-import { Empty, Flash, Icon, Pill, type Tone } from '../../components';
-import { useFocusRefresh } from '../../hooks/useFocusRefresh';
+import { Empty, Icon, Pill, Stale, words as shared, type Tone } from '../../components';
+import { useSitePage } from '../../hooks/useSitePage';
 import { c, fs, r as radius, type } from '../../theme';
-import { noClient, st as shared } from './parts';
-
-const REFRESH_ON = ['notice', 'open'] as const;
+import { noClient } from './parts';
 
 const myState = (s: Status): [string, Tone] =>
   (
@@ -24,30 +21,16 @@ const myState = (s: Status): [string, Tone] =>
   )[s] || [s, 'idle'];
 
 export function Briefs({ open }: { open: (id: string, title: string) => void }) {
-  const [rows, setRows] = useState<BriefRow[] | null>(null);
-  const [counts, setCounts] = useState({ open: 0, unread: 0 });
+  const of = useSitePage<{ rows: BriefRow[]; openCount: number; unreadCount: number }>('/briefs', 'briefs');
   /** The person pulled the list: only that shows the wheel */
   const [pulled, setPulled] = useState(false);
-  const [error, setError] = useState('');
-  const revision = useRef(0);
-  const load = useCallback(async () => {
-    const ticket = ++revision.current;
-    try {
-      const p = (await page<{ rows: BriefRow[]; openCount: number; unreadCount: number }>('/briefs')).props;
-      if (ticket !== revision.current) return;
-      setRows(p.rows || []);
-      setCounts({ open: p.openCount || 0, unread: p.unreadCount || 0 });
-      setError('');
-    } catch (e) {
-      if (ticket === revision.current) setError(errorText(e, t.network, t.error));
-    }
-  }, []);
   const pull = () => {
     setPulled(true);
-    void load().finally(() => setPulled(false));
+    void of.reload().finally(() => setPulled(false));
   };
-  useFocusRefresh(load, revision, REFRESH_ON);
-  if (!rows) return error ? <Empty title={error} action={t.retry} onAction={load} /> : <Empty busy />;
+  if (!of.d)
+    return of.error ? <Empty title={of.error} action={t.retry} onAction={() => void of.reload()} /> : <Empty busy />;
+  const { rows, openCount, unreadCount } = of.d;
   return (
     <FlatList
       data={rows}
@@ -57,10 +40,10 @@ export function Briefs({ open }: { open: (id: string, title: string) => void }) 
       ListHeaderComponent={
         <View style={{ gap: 10, marginBottom: 4 }}>
           <Text style={shared.lead}>{t.briefHelp}</Text>
-          {!!error && <Flash kind="bad" text={error} />}
+          <Stale error={of.error} />
           <View style={st.tiles}>
-            <Tile n={counts.open} text={w('page.briefs.openBriefs')} />
-            <Tile n={counts.unread} text={w('page.briefs.unread')} hot={counts.unread > 0} />
+            <Tile n={openCount} text={w('page.briefs.openBriefs')} />
+            <Tile n={unreadCount} text={w('page.briefs.unread')} hot={unreadCount > 0} />
           </View>
         </View>
       }
@@ -88,7 +71,7 @@ export function Briefs({ open }: { open: (id: string, title: string) => void }) 
               <Pill tone={b.open ? 'info' : 'closed'} text={b.open ? w('common.open2') : w('page.briefs.closed')} />
               <Pill tone={tone} text={text} />
               {b.unread && <Pill tone="act" text={w('page.briefs.new')} />}
-              <Text style={shared.time}>{fmtTimeFull(b.publishedAt)}</Text>
+              <Text style={shared.time}>{fmtMinute(b.publishedAt)}</Text>
             </View>
             <Text style={shared.meta}>
               {w('common.client2')}

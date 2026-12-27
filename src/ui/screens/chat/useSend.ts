@@ -1,5 +1,6 @@
 import { Alert } from 'react-native';
 import { ApiError } from '../../../services/api';
+import { chatError } from '../../../services/chat/errors';
 import { fileLimit, fileLimitText } from '../../../services/chat/fileLimit';
 import type { Pending } from '../../../services/chat/messages';
 import type { outbox } from '../../../services/chat/outbox';
@@ -30,7 +31,7 @@ export function useSend(box: ReturnType<typeof outbox>, reload: () => void) {
         // the limit became smaller since the site last said it: ask, then name the one that counts
         await loadConvs().catch(() => {});
         if (alive.current) Alert.alert(w('chat.store.fileTooLargeMax', { size: fileLimitText() }));
-      } else if (e instanceof ApiError && e.status === 429) Alert.alert(w('chat.store.youAreSendingTooFast'));
+      } else if (e instanceof ApiError && e.status === 429) Alert.alert(chatError(e));
       // no longer in this chat: the next read says so in place of the messages
       else if (e instanceof ApiError && (e.status === 404 || e.status === 403)) reload();
     }

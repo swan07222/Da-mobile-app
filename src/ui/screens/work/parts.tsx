@@ -1,0 +1,110 @@
+import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { fmtCnyMinor, fmtMinute } from '../../../services/format';
+import { inARow, w } from '../../../services/i18n';
+import { type AgreePage, agree, type Item } from '../../../services/tasks/general';
+import { Button, Flash, openPath, Pill, Tick, type Tone, words } from '../../components';
+import type { Act } from '../../hooks/useSitePage';
+import { c, fs, type } from '../../theme';
+
+const TONES: Record<Item['status'], Tone> = {
+  todo: 'info',
+  doing: 'taken',
+  submitted: 'act',
+  returned: 'bad',
+  approved: 'pass',
+  delivered: 'pass',
+  accepted: 'pass',
+  cancelled: 'closed',
+};
+export const Status = ({ of }: { of: Item['status'] }) => (
+  <Pill tone={TONES[of] ?? 'info'} text={w(`work.status.${of}`)} />
+);
+
+/** none: this project pays outside the site, so nothing is missing */
+export const payText = (fen: number | null, none: boolean) =>
+  fen === null ? w(none ? 'work.payBy.none' : 'work.noPrice') : fmtCnyMinor(fen);
+
+export const dueText = (i: Pick<Item, 'due' | 'late'>) =>
+  i.due ? `${fmtMinute(i.due)}${i.late ? ` · ${w('work.late')}` : ''}` : '';
+
+/** What the take button says: how long there is, for a task without a date of its own */
+export const takeText = (i: Pick<Item, 'due' | 'passed'>, hours: number | null) =>
+  w('page.work.claim') + (hours && (!i.due || i.passed) ? ` · ${w('work.hoursToFinish', { n: hours })}` : '');
+
+/** What holds for the whole project: it is paused or over, or something has to be read before the first task */
+export function ProjectNotes({
+  of: { production, may, toRead, error },
+}: {
+  of: {
+    production: { id: string; status: string };
+    may: object | null;
+    toRead?: { guide: boolean; titles: string[] } | null;
+    error: string;
+  };
+}) {
+  return (
+    <>
+      {!!error && <Flash kind="bad" text={error} />}
+      {production.status !== 'active' && !!may && (
+        <Flash kind="warn" text={w(`work.projectState.${production.status}`)} />
+      )}
+      {!!toRead && (
+        <View style={st.read}>
+          <Text style={st.readText}>
+            {inARow(
+              w('work.readFirst'),
+              [toRead.guide && w('work.theGuide'), ...toRead.titles].filter(Boolean).join(', '),
+            )}
+          </Text>
+          <Button
+            small
+            icon="file"
+            title={w('work.readNow')}
+            onPress={() => openPath(`/documents?production=${encodeURIComponent(production.id)}`)}
+            style={{ alignSelf: 'flex-start' }}
+          />
+        </View>
+      )}
+    </>
+  );
+}
+
+/** What has to be agreed to before a project's tasks open (website pages/work-agree.tsx) */
+export function Agree({ d, of }: { d: AgreePage; of: { busy: string; act: Act } }) {
+  const [on, setOn] = useState(false);
+  return (
+    <View style={words.card}>
+      <Text accessibilityRole="header" style={words.h2}>
+        {w('page.work-agree.title')}
+      </Text>
+      <Text selectable style={words.note}>
+        {d.terms}
+      </Text>
+      <Tick label={w('page.work-agree.agree')} on={on} onChange={setOn} />
+      <Button
+        title={w('page.work-agree.go')}
+        disabled={!on}
+        busy={of.busy === 'agree'}
+        onPress={() =>
+          void of.act('agree', async () => {
+            await agree(d.production.id);
+            return '';
+          })
+        }
+      />
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  read: {
+    gap: 10,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: c.warnLine,
+    borderRadius: 8,
+    backgroundColor: c.warnSoft,
+  },
+  readText: { fontSize: fs.sm, lineHeight: 20, color: c.warn, ...type(600) },
+});

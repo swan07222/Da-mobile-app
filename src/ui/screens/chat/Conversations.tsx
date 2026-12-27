@@ -1,5 +1,5 @@
 import { useIsFocused } from '@react-navigation/native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Alert,
   Pressable,
@@ -12,11 +12,13 @@ import {
   View,
 } from 'react-native';
 import { useBadgeSync } from '../../../services/badges';
-import { type Conv, conversationSections, peerOf, withoutChat } from '../../../services/chat/directory';
+import { deletedMessages, forgetMessages, watchDeleted } from '../../../services/chat/deleted';
+import { type Conv, conversationSections, peerOf, withoutChat, withoutDeleted } from '../../../services/chat/directory';
 import { watchGone } from '../../../services/chat/membership';
 import { t, w } from '../../../services/i18n';
-import { Button, Empty, Icon } from '../../components';
+import { Button, Chips, Empty, Icon } from '../../components';
 import { c, fs, r, type } from '../../theme';
+import { PushAsk } from '../account/PushAsk';
 import { ConversationRow } from './ConversationRow';
 import { isListed, loadConvs, loadPeople, roleTag, useLoad, usePins, useUnsent } from './conversationData';
 import { FoundMessages } from './FoundMessages';
@@ -26,10 +28,13 @@ import { useSearch } from './useSearch';
 
 export function Conversations({
   me,
+  client,
   open,
   onUnread,
 }: {
   me: string;
+  /** A client's account: they have deliveries, no tasks */
+  client: boolean;
   open: (cv: { id: string; title: string; seq?: number }) => void;
   onUnread: (n: number) => void;
 }) {
@@ -38,6 +43,11 @@ export function Conversations({
   const convs = useLoad(loadConvs, 'chat', 'chats');
   const { edit } = convs;
   useEffect(() => watchGone(id => edit(list => withoutChat(list, id))), [edit]);
+  const deleted = useSyncExternalStore(watchDeleted, deletedMessages);
+  // A phone that was away hears here what was deleted meanwhile
+  useEffect(() => {
+    for (const cv of convs.data?.conversations ?? []) forgetMessages(cv.id, cv.deleted);
+  }, [convs.data]);
   const people = useLoad(loadPeople, undefined, 'people');
   const focused = useIsFocused();
   useBadgeSync('chat', focused && convs.failed, onUnread);
@@ -45,18 +55,23 @@ export function Conversations({
   const { pins, toggle } = usePins(me);
   const unsent = useUnsent();
   const [filter, setFilter] = useState('');
+  const [view, setView] = useState<'all' | 'unread'>('all');
   const [picking, setPicking] = useState(false);
   const found = useSearch(filter);
   const q = filter.trim().toLowerCase();
-  const listed = useMemo(() => (convs.data?.conversations || []).filter(isListed), [convs.data]);
+  const listed = useMemo(
+    () => withoutDeleted(convs.data?.conversations || [], deleted).filter(isListed),
+    [convs.data, deleted],
+  );
   useEffect(() => {
     if (convs.data) onUnread(convs.data.total ?? listed.reduce((n, x) => n + (x.unread || 0), 0));
   }, [convs.data, listed, onUnread]);
 
   const sections = useMemo(
-    () => conversationSections(listed, people.data, byId, me, pins, q),
-    [listed, people.data, byId, me, pins, q],
+    () => conversationSections(listed, people.data, byId, me, pins, q, view === 'unread'),
+    [listed, people.data, byId, me, pins, q, view],
   );
+  const unread = listed.filter(x => x.unread > 0).length;
 
   // Rows keep these two for the screen's life; the calls reach this render's state.
   const latest = useRef({ open, pins, toggle });
@@ -112,6 +127,17 @@ export function Conversations({
           <Icon name="plus" size={22} color={c.actInk} />
         </Pressable>
       </View>
+      {(unread > 0 || view === 'unread') && (
+        <Chips
+          items={[
+            { key: 'all' as const, label: w('common.all') },
+            { key: 'unread' as const, label: w('ui.Bell.unread'), n: unread },
+          ]}
+          value={view}
+          onChange={setView}
+          style={{ paddingVertical: 6 }}
+        />
+      )}
       <SectionList
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -119,6 +145,7 @@ export function Conversations({
         keyExtractor={x => x.id}
         stickySectionHeadersEnabled={false}
         refreshControl={<RefreshControl refreshing={convs.busy} onRefresh={convs.refresh} colors={[c.ink]} />}
+        ListHeaderComponent={q ? undefined : <PushAsk client={client} />}
         renderSectionHeader={({ section }) => <Text style={st.secHead}>{section.title}</Text>}
         renderItem={({ item: cv, section }) => (
           <ConversationRow
@@ -136,6 +163,7 @@ export function Conversations({
         ListFooterComponent={
           <View style={{ paddingBottom: 24 }}>
             {!!q && !sections.length && <Text style={st.none}>{w('chat.ChatList.noChatsMatch')}</Text>}
+            {!q && view === 'unread' && !sections.length && <Text style={st.none}>{t.nothingUnread}</Text>}
             {q.length >= 2 && <FoundMessages found={found} open={open} />}
             {!listed.length && !q && (
               <View style={st.emptyBox}>
@@ -150,9 +178,7 @@ export function Conversations({
                     style={{ alignSelf: 'center', marginTop: 8 }}
                   />
                 )}
-                <Text style={[st.small, { textAlign: 'center', marginTop: 10 }]}>
-                  {w('chat.ChatList.pressNewToMessageA')}
-                </Text>
+                <Text style={[st.small, { textAlign: 'center', marginTop: 10 }]}>{t.messageSomeone}</Text>
               </View>
             )}
           </View>

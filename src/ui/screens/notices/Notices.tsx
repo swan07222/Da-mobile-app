@@ -7,17 +7,18 @@ import { Tabs } from '../../components';
 import { Board } from './Board';
 import { Feed } from './Feed';
 
-/** The bell's list, and (for everyone but clients) the group announcements beside it */
+/** The bell's list, and the announcements beside it. waiting: how many this person has still to confirm; null: none for them */
 export function Notices({
   openPath,
-  announcements,
+  waiting,
   onUnread,
 }: {
   openPath: (path: string) => void;
-  announcements: boolean;
+  waiting: number | null;
   onUnread: (n: number) => void;
 }) {
-  const [sec, setSec] = useState<'feed' | 'board'>('feed');
+  const announcements = waiting !== null;
+  const [sec, setSec] = useState<'feed' | 'board'>(waiting ? 'board' : 'feed');
   const focused = useIsFocused();
   useBadgeSync('notice', focused && announcements && sec === 'board', onUnread);
   return (
@@ -26,7 +27,11 @@ export function Notices({
         <Tabs
           items={[
             { key: 'feed' as const, label: w('ui.Bell.title') },
-            { key: 'board' as const, label: w('ui.Bell.announcements') },
+            {
+              key: 'board' as const,
+              label: w('ui.Bell.announcements'),
+              ...(waiting ? { n: waiting, alert: true } : {}),
+            },
           ]}
           value={sec}
           onChange={setSec}

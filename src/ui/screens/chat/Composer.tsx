@@ -6,11 +6,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { insertAt, MAX_TEXT } from '../../../services/chat/compose';
 import type { Reply } from '../../../services/chat/messages';
 import { lang, w } from '../../../services/i18n';
-import { Icon } from '../../components';
+import { Icon, type MenuItem } from '../../components';
 import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 import { c, fs, r, type } from '../../theme';
 import { ChatPicker, type Gif, pickerLabel } from './ChatPicker';
-import { EditBar, GifBar, ReplyBar, StagedBar } from './ComposerBars';
+import { EditBar, GifBar, ReplyBar, ShotBar, StagedBar } from './ComposerBars';
 import type { Upload } from './pickAttachment';
 import { QuickReplies } from './QuickReplies';
 import { Recorder } from './Recorder';
@@ -26,6 +26,8 @@ export function Composer({
   unstage,
   replying,
   cancelReply,
+  shot,
+  dropShot,
   editing,
   cancelEdit,
   replies,
@@ -43,11 +45,15 @@ export function Composer({
   setText: (text: string) => void;
   replying: Reply | null;
   cancelReply: () => void;
+  /** The shot the message is about */
+  shot: string | null;
+  dropShot: () => void;
   editing: boolean;
   cancelEdit: () => void;
   replies: string[];
   focused: boolean;
-  attach: () => void;
+  /** Opens the menu of what can be attached, with these at its end */
+  attach: (more: MenuItem[]) => void;
   submit: () => void;
   sendVoice: (uri: string, ms: number) => void;
 }) {
@@ -56,7 +62,7 @@ export function Composer({
   const caret = useRef<{ start: number; end: number } | null>(null);
   const allowAttach = !editing && !gif;
   const allowGif = allowAttach && !staged.length;
-  const something = !!gif || staged.length > 0 || !!text.trim();
+  const something = !!gif || !!shot || staged.length > 0 || !!text.trim();
   function insert(piece: string, apart = false) {
     const next = insertAt(text, piece, caret.current, apart);
     if (!next) {
@@ -94,6 +100,7 @@ export function Composer({
       )}
       {gif && <GifBar gif={gif} remove={() => setGif(null)} />}
       {staged.length > 0 && <StagedBar staged={staged} remove={unstage} />}
+      {shot && <ShotBar id={shot} remove={dropShot} />}
       {replying && !editing && <ReplyBar replying={replying} cancel={cancelReply} />}
       {editing && <EditBar cancel={cancelEdit} />}
       {showReplies && replies.length > 0 && (
@@ -128,35 +135,19 @@ export function Composer({
             {allowAttach && (
               <Pressable
                 accessibilityRole="button"
-                onPress={attach}
+                onPress={() =>
+                  attach(
+                    replies.length
+                      ? [{ text: w('chat.Composer.quickReplies'), onPress: () => setShowReplies(v => !v) }]
+                      : [],
+                  )
+                }
                 style={st.icon}
                 accessibilityLabel={w('chat.Composer.attach')}
               >
                 <Icon name="clip" size={22} color={c.text2} />
               </Pressable>
             )}
-            {!editing && replies.length > 0 && (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setShowReplies(v => !v)}
-                style={[st.icon, showReplies && { backgroundColor: c.hover }]}
-                accessibilityLabel={w('chat.Composer.quickReplies')}
-              >
-                <Icon name="quick" size={22} color={c.text2} />
-              </Pressable>
-            )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={pickerLabel(allowGif)}
-              onPress={() => {
-                Keyboard.dismiss();
-                setShowReplies(false);
-                setPicking(true);
-              }}
-              style={st.icon}
-            >
-              <Icon name="smile" size={22} color={c.text2} />
-            </Pressable>
             <TextInput
               ref={input}
               onSelectionChange={e => {
@@ -176,6 +167,18 @@ export function Composer({
               multiline
               maxLength={MAX_TEXT}
             />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={pickerLabel(allowGif)}
+              onPress={() => {
+                Keyboard.dismiss();
+                setShowReplies(false);
+                setPicking(true);
+              }}
+              style={st.smile}
+            >
+              <Icon name="smile" size={22} color={c.text2} />
+            </Pressable>
           </View>
           {recording || (!editing && !something) ? (
             <Recorder focused={focused} onDone={sendVoice} onRecording={setRecording} />
@@ -220,11 +223,22 @@ const st = StyleSheet.create({
   },
   composeRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: r },
+  // in the box's own corner, so the words have the width
+  smile: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   input: {
     flex: 1,
     minHeight: 44,
     maxHeight: 140,
-    paddingHorizontal: 12,
+    paddingLeft: 12,
+    paddingRight: 44,
     paddingTop: 9,
     paddingBottom: 9,
     borderWidth: 1,

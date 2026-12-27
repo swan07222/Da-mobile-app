@@ -1,11 +1,11 @@
 import { Text, View } from 'react-native';
 import { postForm } from '../../../services/api';
 import type { BriefPage } from '../../../services/briefs';
-import { fmtTimeFull } from '../../../services/format';
+import { fmtMinute } from '../../../services/format';
 import { w } from '../../../services/i18n';
-import { Button, Input } from '../../components';
+import { Button, Input, Section, words as shared } from '../../components';
 import { useDraftText } from '../../hooks/useDraftText';
-import { type Act, Section, st as shared } from './parts';
+import type { Act } from '../../hooks/useSitePage';
 
 /** My comments on a brief, and the box to leave one while it is open */
 export function BriefComments({ d, base, busy, act }: { d: BriefPage; base: string; busy: string; act: Act }) {
@@ -23,7 +23,7 @@ export function BriefComments({ d, base, busy, act }: { d: BriefPage; base: stri
         d.feedback.map(f => (
           <View key={`${f.at}:${f.who}:${f.text}`} style={shared.item}>
             <Text style={shared.meta}>
-              <Text style={shared.who}>{f.who}</Text> {fmtTimeFull(f.at)}
+              <Text style={shared.who}>{f.who}</Text> {fmtMinute(f.at)}
             </Text>
             <Text selectable style={shared.note}>
               {f.text}

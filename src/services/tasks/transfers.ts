@@ -67,7 +67,7 @@ export function forgetAccount() {
   }
 }
 
-export function lookup(task: TaskRef, kind: Transfer['kind']) {
+export function lookup(task: { org: string; id: string }, kind: Transfer['kind']) {
   migrate();
   return getTransfer(task.org, task.id, kind);
 }

@@ -12,7 +12,22 @@ const here = dirname(fileURLToPath(import.meta.url));
 const src = process.argv[2] || join(here, '..', '..', 'website', 'frontend', 'app', 'src', 'locales');
 const root = join(here, '..');
 const used = usedWords(root);
-const PAGES = ['briefs', 'notices', 'org-work', 'auth', 'chat', 'brief'];
+const PAGES = [
+  'briefs',
+  'notices',
+  'org-work',
+  'auth',
+  'chat',
+  'brief',
+  'documents',
+  'work',
+  'work-item',
+  'work-agree',
+  'client',
+  'client-work',
+  'earnings',
+  'plan',
+];
 
 function flatten(tree, prefix = '', out = {}) {
   for (const [k, v] of Object.entries(tree)) {

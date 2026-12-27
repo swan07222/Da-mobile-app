@@ -10,26 +10,31 @@ import {
   sessionId,
   setPasswordHandler,
   setSignedOutHandler,
+  signedOutHere,
   unreachable,
 } from '../../services/api';
-import { stopTransfers } from '../../services/background';
 import { clearPushNotifications } from '../../services/device';
-import { clearUploadCache } from '../../services/files';
+import { clearUploadCache, forgetSeen } from '../../services/files';
+import { stopJobs } from '../../services/jobs';
 import * as live from '../../services/live';
 import { clearWaitingNotification } from '../../services/notify';
 import { connected, observeConnection, setConnected } from '../../services/online';
 import { forgetAccount } from '../../services/tasks/transfers';
 
+/** How long the start screen waits for the site's answer before what the phone kept is shown */
+const PATIENCE_MS = 2500;
+
 /**
  * Who is signed in: restored when the app opens, asked for again after a connection loss, and cleared on sign-out. Opened
- * without a connection, the account signed in last shows what the phone kept until the site has answered.
+ * without a connection, or on one that takes its time, the account signed in last shows what the phone kept until the site has
+ * answered.
  */
 export function useSession() {
   const [state, setState] = useState<'loading' | 'out' | 'in' | 'retry' | 'signOutFailed'>('loading');
   const [account, setAccount] = useState<Account | null>(null);
   const [reachable, setReachable] = useState(connected());
 
-  // Opened offline: the site has not confirmed the account yet
+  // Opened offline or on a slow line: the site has not confirmed the account yet
   const [unconfirmed, setUnconfirmed] = useState(false);
   // The same answer keeps the same object: what depends on the account (the live connection, push) is not set up again
   const show = useCallback((a: Account) => {
@@ -44,7 +49,7 @@ export function useSession() {
     [show],
   );
   const reset = useCallback(() => {
-    stopTransfers();
+    stopJobs();
     live.stop();
     clearWaitingNotification();
     clearPushNotifications();
@@ -54,7 +59,7 @@ export function useSession() {
     setState('out');
   }, []);
   const signOut = async () => {
-    stopTransfers();
+    stopJobs();
     live.stop();
     setState('loading');
     // A forced sign-out (an expired session) keeps them for the same person's next sign-in; this one is chosen.
@@ -78,8 +83,17 @@ export function useSession() {
     if (restoring.current) return;
     restoring.current = true;
     const id = sessionId();
+    let answered = false;
+    const slow = setTimeout(async () => {
+      const last = await lastAccount().catch(() => null);
+      if (!last || answered || id !== sessionId()) return;
+      setUnconfirmed(true);
+      show(last);
+    }, PATIENCE_MS);
     try {
-      const result = await resume();
+      const result = await resume().finally(() => {
+        answered = true;
+      });
       if (id !== sessionId()) return;
       if (result) signedIn(result);
       else reset();
@@ -93,12 +107,18 @@ export function useSession() {
       setUnconfirmed(true);
       show(last);
     } finally {
+      clearTimeout(slow);
       restoring.current = false;
     }
   }, [reset, signedIn, show]);
 
   useEffect(() => {
     clearUploadCache();
+    try {
+      if (signedOutHere()) forgetSeen(true);
+    } catch {
+      // Storage unavailable: again at the next start.
+    }
     setSignedOutHandler(reset);
     setPasswordHandler(() => setAccount(a => (a && !a.mustSetPassword ? { ...a, mustSetPassword: true } : a)));
     return observeConnection(setReachable);

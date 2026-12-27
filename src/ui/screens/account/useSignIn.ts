@@ -15,6 +15,7 @@ import {
 } from '../../../services/api';
 import { cleanSite, currentSite, saveSite } from '../../../services/config';
 import { t } from '../../../services/i18n';
+import { openOnSite } from '../../components';
 
 type Mode = 'password' | 'code' | 'join';
 
@@ -107,6 +108,11 @@ export function useSignIn(onSignedIn: (a: Account) => void) {
       setVerify({ token: out.verifyToken, sentTo: out.sentTo });
       setMailCode('');
     });
+  /** The site mails a link to choose a new one, from its own page in the browser: nobody is signed in here yet */
+  const forgot = () =>
+    run(async () => {
+      if (await siteReady()) await openOnSite('/login/forgot');
+    });
   const checkMailCode = () =>
     run(async () => {
       if (verify) done(await codeVerify(verify.token, mailCode.trim()));
@@ -178,6 +184,7 @@ export function useSignIn(onSignedIn: (a: Account) => void) {
     code,
     setCode,
     go,
+    forgot,
     checkMailCode,
     resend,
     checkTwoFactor,

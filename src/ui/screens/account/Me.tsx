@@ -1,5 +1,5 @@
-// My page in the site's look (the Shell's account menu: photo, name, email, roles, sign out), unfinished transfers, phone
-// notifications, app version and updates (from the platform: services/update.ts)
+// My page in the site's look (the Shell's account menu: photo, name, email, roles, sign out), unfinished transfers, links to
+// pay, plan, guides and the site's other pages, phone notifications, app version and updates (services/update.ts)
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Account } from '../../../services/api';
 import { lang, t, w } from '../../../services/i18n';
@@ -10,10 +10,12 @@ import { c, fs, type } from '../../theme';
 import { AppUpdate } from './AppUpdate';
 import { askSignOut } from './askSignOut';
 import { CubeDrawing } from './CubeDrawing';
+import { Links } from './Links';
 import { PendingTransfers } from './PendingTransfers';
 import { Preferences } from './Preferences';
 import { st as shared } from './parts';
 import { Reporting } from './Reporting';
+import { ZipSpace } from './ZipSpace';
 
 const ROLE_NAMES: Record<string, [string, string]> = {
   superadmin: ['超级管理员', 'Super admin'],
@@ -30,17 +32,18 @@ const roleName = (r: string) => (ROLE_NAMES[r] ? ROLE_NAMES[r][lang === 'zh' ? 0
 
 export default function Me({
   account,
-  me,
+  places,
   signOut,
   onRequired,
 }: {
   account: Account;
-  me: Places['me'];
+  places: Places | null;
   signOut: () => void;
   onRequired: (u: Check) => void;
 }) {
   const { width, fontScale } = useWindowDimensions();
   const stacked = width / fontScale < 350;
+  const me = places?.me;
   const roles =
     me?.roles ||
     account.roles
@@ -70,7 +73,9 @@ export default function Me({
         )}
       </View>
 
-      <PendingTransfers />
+      <PendingTransfers groups={places?.work ?? []} />
+      <ZipSpace />
+      <Links places={places} />
       <AppUpdate stacked={stacked} onRequired={onRequired} />
       <Text style={st.caption}>{t.preferences}</Text>
       <Preferences stacked={stacked} />

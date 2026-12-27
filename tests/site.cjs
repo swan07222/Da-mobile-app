@@ -31,6 +31,31 @@ test('mobile client signs in, reads tasks, sends chat once, restores then logs o
   assert.ok(found.messages.some(m => m.seq === sent.message.seq));
   assert.ok(found.messages.every(m => m.seq < later.message.seq));
   await worker.post(url + '/read', { readThroughSeq: sent.message.seq });
+  // Deleted for both: one's own message, and the one the other person wrote
+  const { goneIn, rowsOf, withoutGone } = service('chat/messages', {
+    '../format': { dayKey: () => '', dayLabel: () => '' },
+    '../i18n': { w: key => key },
+  });
+  const answer = await worker.post(url + '/messages', {
+    text: 'An answer',
+    cid: 'mobile-answer-1',
+    replyTo: later.message.seq,
+  });
+  const before = parsePage(await worker.api(url + '/messages'));
+  assert.ok(before.messages.every(m => m.mayDelete));
+  await worker.post(`${url}/messages/${later.message.seq}/delete`, {});
+  await worker.post(`${url}/messages/${later.message.seq}/delete`, {});
+  for (const who of [worker, boss]) {
+    const { messages, conversation } = parsePage(await who.api(url + '/messages'));
+    assert.deepEqual(conversation.deleted, [later.message.seq]);
+    assert.doesNotMatch(JSON.stringify(messages), /Later/);
+    const rows = rowsOf(withoutGone(messages, goneIn(messages, new Set(conversation.deleted))), [], 'me');
+    assert.equal(rows.filter(r => r.m?.seq === later.message.seq).length, 0);
+    assert.equal(rows[0].m.reply.gone, true);
+    const list = (await who.api('/chat/api/conversations')).conversations.find(c => c.id === chat.id);
+    assert.deepEqual(list.deleted, [later.message.seq]);
+    assert.equal(list.last.seq, answer.message.seq);
+  }
   assert.equal((await worker.resume()).id, 'scale-w1');
   // The largest file each may send, in both answers the app reads it from
   for (const [who, bytes] of [

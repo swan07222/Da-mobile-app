@@ -2,6 +2,9 @@ import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { Alert } from 'react-native';
 import { api, errorText, post } from '../../../services/api';
+import { deleteMessage } from '../../../services/chat/deleted';
+import { systemLabel } from '../../../services/chat/directory';
+import { chatError } from '../../../services/chat/errors';
 import { canChange, type Msg } from '../../../services/chat/messages';
 import { lang, t, w } from '../../../services/i18n';
 import { confirm, type MenuItem, menu } from '../../components';
@@ -27,9 +30,9 @@ export function useMessageActions(
   async function forward(m: Msg, to: string[]) {
     try {
       await api(`${pathOf(m)}/forward`, { method: 'POST', body: JSON.stringify({ to }) });
-      Alert.alert(w('chat.Messages.forwarded'));
+      Alert.alert(t.forwarded);
     } catch (e) {
-      Alert.alert(errorText(e, t.network));
+      Alert.alert(chatError(e));
       throw e;
     }
   }
@@ -52,8 +55,17 @@ export function useMessageActions(
       destructive: true,
       onPress: () => change(() => post(`${pathOf(m)}/recall`)),
     });
-  function actions(m: Msg) {
-    if (m.recalled) return;
+  /** Leaves nothing behind, also not for the others: neither a line like a recalled one, nor a time limit */
+  const remove = (m: Msg) =>
+    confirm('', t.deleteAsk, {
+      text: w('common.delete'),
+      destructive: true,
+      onPress: () => {
+        deleteMessage(id, m.seq).catch(e => Alert.alert(chatError(e)));
+      },
+    });
+  /** What is done with the words, the photo or the file of a message */
+  function contentActions(m: Msg) {
     const changeable = canChange(m, me);
     const items: MenuItem[] = [];
     items.push({ text: w('chat.Messages.reply'), onPress: () => box.reply(m) });
@@ -70,19 +82,23 @@ export function useMessageActions(
       items.push({ text: w('chat.Messages.forward'), onPress: () => setForwarding(m) });
     if (changeable && m.text && !m.file) items.push({ text: w('chat.Messages.edit'), onPress: () => box.edit(m) });
     if (changeable) items.push({ text: w('chat.Messages.recall'), destructive: true, onPress: () => recall(m) });
-    menu(
-      w('chat.Messages.messageActions'),
-      !m.text && !m.file && m.shots?.length
-        ? w('chat.ChatList.shot')
-        : replyLine({
-            text: m.text.slice(0, 80),
-            file: m.file?.name || '',
-            voice: Boolean(m.voice),
-            image: m.file?.image,
-          }),
-      items,
-      t.cancel,
-    );
+    return items;
+  }
+  function lineOf(m: Msg) {
+    if (m.recalled) return w('chat.Messages.messageRecalled');
+    if (m.system) return systemLabel(m.system.kind);
+    if (!m.text && !m.file && m.shots?.length) return w('chat.ChatList.shot');
+    return replyLine({
+      text: m.text.slice(0, 80),
+      file: m.file?.name || '',
+      voice: Boolean(m.voice),
+      image: m.file?.image,
+    });
+  }
+  function actions(m: Msg) {
+    const items = m.recalled || m.system ? [] : contentActions(m);
+    if (m.mayDelete) items.push({ text: w('common.delete'), destructive: true, onPress: () => remove(m) });
+    menu(w('chat.Messages.messageActions'), lineOf(m), items, t.cancel);
   }
 
   return {

@@ -1,6 +1,8 @@
 // The bars above the message box (Composer.tsx): the chosen GIF, photos and files, the message being answered, and that one is being edited
+import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Reply } from '../../../services/chat/messages';
+import { shotOf, wantShots, watchShots } from '../../../services/chat/shots';
 import { fmtBytes } from '../../../services/format';
 import { fill, lang, t, w } from '../../../services/i18n';
 import { Icon } from '../../components';
@@ -21,6 +23,41 @@ export function GifBar({ gif, remove }: { gif: Gif; remove: () => void }) {
         accessibilityLabel={lang === 'zh' ? '移除动图' : 'Remove GIF'}
         style={st.icon}
         onPress={remove}
+      >
+        <Icon name="x" size={18} color={c.muted} />
+      </Pressable>
+    </View>
+  );
+}
+
+/** The shot the next message is about */
+export function ShotBar({ id, remove }: { id: string; remove: () => void }) {
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    const stop = watchShots(() => redraw(n => n + 1));
+    wantShots([id]);
+    return stop;
+  }, [id]);
+  const shot = shotOf(id);
+  const code = shot?.code ?? '';
+  return (
+    <View style={st.replyBar}>
+      <Icon name="tasks" size={18} color={c.text2} />
+      <View style={{ flex: 1 }}>
+        <Text style={st.replyTo} numberOfLines={1}>
+          {code || w('chat.ChatList.shot')}
+        </Text>
+        {!!shot && (
+          <Text style={st.replyText} numberOfLines={1}>
+            {[shot.projectTitle, shot.label].filter(Boolean).join(' · ')}
+          </Text>
+        )}
+      </View>
+      <Pressable
+        onPress={remove}
+        style={st.icon}
+        accessibilityRole="button"
+        accessibilityLabel={w('chat.Composer.removeShot', { code })}
       >
         <Icon name="x" size={18} color={c.muted} />
       </Pressable>

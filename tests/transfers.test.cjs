@@ -274,6 +274,12 @@ async function phone(t) {
     authHeaders: () => ({ Authorization: 'Bearer token' }),
     readJson: r => r.json().catch(() => undefined),
     request: (url, init) => fetch(base + url, init).catch(lost),
+    reason: async r => (await r.json().catch(() => ({}))).error,
+    // the phone's own downloader passes on only the number: the reason is asked for once more
+    refusal: async (url, status) => {
+      const r = await fetch(base + url);
+      return new ApiError(status, 'http-' + status, (await r.json()).error);
+    },
   };
   const config = { currentSite: () => base };
   const files = service('files', {
@@ -371,7 +377,7 @@ test('a refused, a stopped and a wrong ZIP', async t => {
   const { web, get, waits, left } = await phone(t);
   web.status = 404;
   await assert.rejects(get(), { status: 404, message: 'This shot is gone' });
-  await assert.rejects(get({ stored: false }), { status: 404 });
+  await assert.rejects(get({ stored: false }), { status: 404, message: 'This shot is gone' });
   assert.deepEqual(waits, []);
   web.status = 200;
   web.cut = () => 100_000;

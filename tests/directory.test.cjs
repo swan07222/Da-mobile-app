@@ -27,12 +27,13 @@ test('chat sections follow pin order, team priority, group and directory fallbac
   assert.deepEqual(run(directory), [
     ['pinned', ['e', 'a']],
     ['team', ['b', 'd']],
+    ['groups', ['group']],
     ['clients', ['c']],
-    ['others', ['group']],
   ]);
   assert.deepEqual(run(null), [
     ['pinned', ['e', 'a']],
-    ['direct', ['b', 'c', 'd', 'group']],
+    ['groups', ['group']],
+    ['direct', ['b', 'c', 'd']],
   ]);
   assert.deepEqual(run(directory, 'chat b'), [['team', ['b']]]);
   assert.deepEqual(run(directory, 'missing'), []);

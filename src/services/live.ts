@@ -125,6 +125,9 @@ function emit(event: string, data: LiveData) {
   });
 }
 
+/** A step was taken here ('step'). The site announces what changes about shots and what others did; one's own steps it does not */
+export const stepped = () => emit('step', {});
+
 export function on(event: string, h: Handler) {
   const listeners = handlers.get(event) ?? new Set<Handler>();
   handlers.set(event, listeners);
@@ -134,6 +137,12 @@ export function on(event: string, h: Handler) {
     if (!listeners.size && handlers.get(event) === listeners) handlers.delete(event);
   };
 }
+
+/** A shot changed: taken, handed in, reviewed. (An upload that moves on is 'work' too, several times a minute in a busy group) */
+export const onShots = (h: () => void) =>
+  on('work', data => {
+    if (!data.uploads) h();
+  });
 
 // Usually foregrounding also opens the socket. Fall back to HTTP if the socket is slow or unavailable.
 export function onResync(refresh: () => void) {

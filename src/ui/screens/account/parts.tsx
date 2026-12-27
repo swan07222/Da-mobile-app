@@ -1,4 +1,5 @@
-import { StyleSheet, Switch } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text } from 'react-native';
+import { Icon } from '../../components';
 import { c, fs, r as radius, type } from '../../theme';
 
 /** The switch of a settings row, read out with the row's label */
@@ -11,6 +12,36 @@ export function Toggle({ label, value, onChange }: { label: string; value: boole
       accessibilityLabel={label}
       onValueChange={onChange}
     />
+  );
+}
+
+/** A row of a group that opens something */
+export function LinkRow({
+  label,
+  note,
+  last,
+  onPress,
+}: {
+  label: string;
+  note?: string;
+  last?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[label, note].filter(Boolean).join(', ')}
+      onPress={onPress}
+      style={({ pressed }) => [st.row, last && { borderBottomWidth: 0 }, pressed && { backgroundColor: c.hover }]}
+    >
+      <Text style={[st.label, { flex: 1 }]}>{label}</Text>
+      {!!note && (
+        <Text style={[st.hint, { maxWidth: '45%' }]} numberOfLines={1}>
+          {note}
+        </Text>
+      )}
+      <Icon name="chevron" size={16} color={c.muted} />
+    </Pressable>
   );
 }
 

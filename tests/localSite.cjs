@@ -1,4 +1,5 @@
-// Optional local integration test using the sibling website's disposable PostgreSQL fixture.
+// A real site for the optional local integration tests: the sibling website's disposable PostgreSQL fixtures. everyone: the one
+// with somebody in every role (website backend/tests/helpers/everyone-site.js), whose answers are followed as a phone follows them.
 // No production credentials or URL overrides. The site drops its database on stdin close.
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
@@ -23,8 +24,9 @@ const loadActions = new Set([
   'logout',
 ]);
 
-module.exports = async function localSite(t, { load = false, report } = {}) {
-  const site = spawn(process.execPath, ['backend/tests/helpers/e2e-site.js', load ? '--mobile-load' : '--mobile'], {
+module.exports = async function localSite(t, { load = false, report, everyone = false } = {}) {
+  const fixture = everyone ? ['everyone-site.js'] : ['e2e-site.js', load ? '--mobile-load' : '--mobile'];
+  const site = spawn(process.execPath, ['backend/tests/helpers/' + fixture[0], ...fixture.slice(1)], {
     cwd: require('node:path').resolve(__dirname, '../../website'),
     stdio: ['pipe', 'pipe', 'inherit'],
     windowsHide: true,
@@ -42,7 +44,7 @@ module.exports = async function localSite(t, { load = false, report } = {}) {
       throw Error('Test site failed to start');
     }),
   ]);
-  const { base, password } = JSON.parse(line);
+  const { base, password, ids, people } = JSON.parse(line);
   assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
   const phone = () => {
     const store = new Map();
@@ -64,19 +66,20 @@ module.exports = async function localSite(t, { load = false, report } = {}) {
       {
         fetch: async (url, init) => {
           const start = performance.now();
-          const res = await fetch(url, { ...init, redirect: 'manual' });
+          const res = await fetch(url, { ...init, redirect: everyone ? 'follow' : 'manual' });
           if (report) {
             const elapsed = performance.now() - start;
             const path = new URL(url).pathname;
             const action = path === '/notices/api' ? 'notices' : path.split('/').pop();
             const label = loadActions.has(action) ? action : 'other';
             report(res.status, elapsed, `${init.method || 'GET'} ${label}`);
-          } else if (!res.ok) t.diagnostic([init.method || 'GET', new URL(url).pathname, res.status].join(' '));
+          } else if (!res.ok && !everyone)
+            t.diagnostic([init.method || 'GET', new URL(url).pathname, res.status].join(' '));
           return res;
         },
       },
     );
     return Object.assign(api, { savedToken: () => store.get('m3d.refresh') });
   };
-  return { phone, base, password };
+  return { phone, base, password, ids, people };
 };

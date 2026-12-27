@@ -124,3 +124,71 @@ test('a shot that left the group shows what was done to it, not its old buttons'
   for (const last of [null, { kind: 'bad', text: 'No network' }])
     assert.equal(goneText(last).title, 'workbench.Row.thisTaskIsNoLonger');
 });
+
+const { english } = require('./helpers/words.cjs');
+const words = () =>
+  service('tasks/words', { '../format': service('format', { './i18n': english }), '../i18n': english });
+
+test("a reviewer's times stand once, in brackets, whether the site found them in the text or beside it", () => {
+  const { noteText } = words();
+  assert.equal(
+    noteText([{ text: 'Hand flickers at ' }, { text: '0:02', sec: 2 }, { text: ', then stops' }]),
+    'Hand flickers at [00:02], then stops',
+  );
+  assert.equal(noteText([{ t: 65.4, text: 'Too dark' }]), '[01:05] Too dark');
+  assert.equal(noteText([{ sec: 0, text: '(0:00.5)' }]), '[00:00]');
+  assert.equal(noteText(undefined), '');
+});
+
+test('giving a shot up says where it goes and what it costs before it is done', () => {
+  const { giveUpText } = words();
+  const { w } = english;
+  const row = over => ({ giveUp: 'group', giveUpFeeMinor: 0, test: false, claimDue: null, ...over });
+  assert.equal(giveUpText(row()), `${w('workbench.Row.giveUpGroup')} ${w('workbench.Row.giveUpFree')}`);
+  const repair = giveUpText(row({ giveUp: 'repair', giveUpFeeMinor: 40 }));
+  assert.ok(repair.startsWith(w('workbench.Row.giveUpRepair')));
+  assert.match(repair, /¥0\.40/);
+  const soon = { halfPayAt: Date.now() + 3600_000, releaseAt: null };
+  assert.notEqual(giveUpText(row({ claimDue: soon })), giveUpText(row()), 'half pay when it is taken again later');
+  assert.equal(giveUpText(row({ claimDue: soon, test: true })), giveUpText(row()), 'a test shot pays nothing');
+  assert.ok(
+    giveUpText(row({ claimDue: { halfPayAt: 1, releaseAt: null } })).endsWith(w('workbench.Row.releaseAlreadyHalf')),
+  );
+});
+
+test('full pay is over when the site says so, even if the clock of the phone is behind', () => {
+  const { isOverdue } = words();
+  const at = 1_000_000;
+  const row = over => ({
+    claim: 'mine',
+    state: 'todo',
+    test: false,
+    late: false,
+    claimDue: { halfPayAt: at },
+    ...over,
+  });
+  assert.equal(isOverdue(row(), at - 1), false);
+  assert.equal(isOverdue(row(), at), true);
+  assert.equal(isOverdue(row({ late: true }), at - 60_000), true);
+  assert.equal(isOverdue(row({ late: true, claimDue: null }), at), false);
+});
+
+test('what is wrong with a ZIP is read line by line', () => {
+  const { whyText } = words();
+  const head = english.w('workbench.QuickUpload.details');
+  assert.equal(
+    whyText('Your upload needs 2 fixes: Missing file: a.blend | Missing file: meta.json'),
+    `${head}: Your upload needs 2 fixes:\nMissing file: a.blend\nMissing file: meta.json`,
+  );
+  assert.equal(
+    whyText('这次提交有 2 处需要修改：缺少 a | 缺少 b'),
+    `${head}: 这次提交有 2 处需要修改：\n缺少 a\n缺少 b`,
+  );
+  assert.equal(whyText('File exceeds the limit: 2 GB'), `${head}: File exceeds the limit: 2 GB`);
+});
+
+test('sentences follow each other as the language writes them', () => {
+  const { wordsIn } = require('./helpers/words.cjs');
+  assert.equal(wordsIn('zh').inARow('可以。', '不收费。'), '可以。不收费。');
+  assert.equal(wordsIn('en').inARow('It goes back.', 'It is free.'), 'It goes back. It is free.');
+});

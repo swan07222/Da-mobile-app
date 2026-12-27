@@ -3,7 +3,8 @@ import { Alert, Text, View } from 'react-native';
 import { savePreference } from '../../../services/database';
 import { reportsOn } from '../../../services/diagnostics';
 import { lang, t } from '../../../services/i18n';
-import { st, Toggle } from './parts';
+import { go } from '../../../services/notify';
+import { LinkRow, st, Toggle } from './parts';
 
 /** A yes or no kept with the account on this phone; no when the storage cannot be read, as nothing is sent then */
 function useFlag(key: Parameters<typeof reportsOn>[0]) {
@@ -44,7 +45,7 @@ function Row({
   );
 }
 
-/** What the app may tell the platform when something goes wrong (services/diagnostics.ts); on until the person turns it off */
+/** What the app may tell the platform when something goes wrong (services/diagnostics.ts), and what it does with information */
 export function Reporting() {
   const [screens, setScreens] = useFlag('diagnostics');
   const [transfers, setTransfers] = useFlag('transferDiagnostics');
@@ -60,8 +61,9 @@ export function Reporting() {
 
   return (
     <View style={st.group}>
-      <Row label={screenLabel} value={screens} onChange={setScreens} last={!screens} />
-      {screens && <Row label={transferLabel} value={transfers} onChange={setTransfers} last />}
+      <Row label={screenLabel} value={screens} onChange={setScreens} last={false} />
+      {screens && <Row label={transferLabel} value={transfers} onChange={setTransfers} last={false} />}
+      <LinkRow label={t.privacy} last onPress={() => go({ name: 'Privacy' })} />
     </View>
   );
 }

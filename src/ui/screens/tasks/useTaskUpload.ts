@@ -1,71 +1,49 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { type RefObject, useEffect, useRef, useState } from 'react';
-import { ApiError, checkSession, errorText, sessionId } from '../../../services/api';
-import { beginTransfer, waitForForeground } from '../../../services/background';
-import { reportFailure } from '../../../services/diagnostics';
-import { discardUpload } from '../../../services/files';
-import { fmtBytes } from '../../../services/format';
+import { useEffect, useRef, useState } from 'react';
+import { discardUpload, sizeOf } from '../../../services/files';
 import { t, w } from '../../../services/i18n';
-import {
-  discard,
-  lookup,
-  prepare,
-  record,
-  restore,
-  type TaskRef,
-  type Transfer,
-} from '../../../services/tasks/transfers';
-import { type Pick, pollReceipt, Stopped, uploadResult } from '../../../services/tasks/upload';
+import { forgetJob, type Job, type Message } from '../../../services/jobs';
+import { checkZip, resuming, sendZip } from '../../../services/tasks/jobs';
+import { lookup, restore, type TaskRef, type Transfer } from '../../../services/tasks/transfers';
+import type { Pick } from '../../../services/tasks/upload';
 import type { useAlive } from '../../hooks/useAlive';
-import type { Message } from './useJob';
 
 /**
- * The upload of the finished ZIP with the site's own messages: resumable (tasks/upload.ts), kept on the phone until the site
- * has checked it (tasks/transfers.ts), and picked up again when the shot is opened later.
+ * Choosing the finished ZIP, and what the phone keeps of an upload that is not finished (tasks/transfers.ts). Sending it is a
+ * job of its own (services/tasks/jobs.ts), which goes on when the shot is left; job is that one, while it runs and until its
+ * end was seen.
  */
-export function useTaskUpload({
-  taskRef,
-  lock,
-  alive,
-  onChecked,
-}: {
-  taskRef: TaskRef;
-  lock: RefObject<boolean>;
-  alive: ReturnType<typeof useAlive>;
-  onChecked: () => void;
-}) {
-  const { org, id } = taskRef;
-
+export function useTaskUpload(task: TaskRef, job: Job | undefined, alive: ReturnType<typeof useAlive>) {
   const [pick, setPick] = useState<Pick | null>(null);
-  useEffect(() => () => discardUpload(pick?.uri), [pick?.uri]);
   const [saved, setSaved] = useState<Transfer | null>(null);
+  const [note, setNote] = useState<Message | null>(null);
+  // The picker's copy, until a job takes it over
+  const loose = useRef<string | undefined>(undefined);
+  useEffect(() => () => discardUpload(loose.current), []);
 
-  const [up, setUp] = useState<{ pct: number } | null>(null);
-  const [upMsg, setUpMsg] = useState<Message | null>(null);
-
-  const stop = useRef<AbortController | null>(null);
-  const checking = useRef<AbortController | null>(null);
-
-  useEffect(
-    () => () => {
-      stop.current?.abort();
-      checking.current?.abort();
-    },
-    [],
-  );
-
-  /** An upload begun earlier: its file and where it stood. Returns whether there is one */
-  function recall() {
-    const upload = lookup(taskRef, 'upload');
-    if (!upload) return false;
-    setSaved(upload);
-    const copy = restore(upload);
-    if (copy) setPick(copy);
-    if (!copy && !upload.checking) setUpMsg({ kind: 'warn', text: t.missingZip });
-    else if (upload.received && !upload.checking)
-      setUpMsg({ kind: 'warn', text: resuming(upload.received, upload.size) });
-    return true;
-  }
+  const { org, id } = task;
+  const state = job?.state;
+  const sent = job?.picks?.[0];
+  // Opened, and at every turn of the job: what the phone has of it now. (A job that was forgotten changes nothing.)
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current && !state) return;
+    opened.current = true;
+    try {
+      const entry = lookup({ org, id }, 'upload') ?? null;
+      setSaved(entry);
+      const copy = entry && restore(entry);
+      if (entry) {
+        setPick(copy);
+        if (state) return;
+        if (!copy && !entry.checking) setNote({ kind: 'warn', text: t.missingZip });
+        else if (entry.received && !entry.checking)
+          setNote({ kind: 'warn', text: resuming(entry.received, entry.size) });
+      } else if (state) setPick(sent && sizeOf(sent.uri) ? sent : null); // it never got as far as the phone's own copy
+    } catch {
+      setNote({ kind: 'bad', text: t.storageError });
+    }
+  }, [org, id, state, sent]);
 
   async function choose() {
     const res = await DocumentPicker.getDocumentAsync({
@@ -73,149 +51,41 @@ export function useTaskUpload({
       copyToCacheDirectory: true,
     }).catch(() => null);
     if (!alive.current) return discardUpload(res?.assets?.[0]?.uri);
-    if (!res) {
-      setUpMsg({ kind: 'bad', text: t.storageError });
-      return;
-    }
+    if (!res) return setNote({ kind: 'bad', text: t.storageError });
     const a = res.canceled ? null : res.assets[0];
     if (!a) return;
     if (!/\.zip$/i.test(a.name)) {
       discardUpload(a.uri);
-      setUpMsg({ kind: 'bad', text: w('workbench.QuickUpload.notAZipFile', { name: a.name }) });
-      return;
+      return setNote({ kind: 'bad', text: w('workbench.QuickUpload.notAZipFile', { name: a.name }) });
     }
-    setUpMsg(null);
+    discardUpload(loose.current);
+    loose.current = a.uri;
+    // what was said of the one before
+    if (job) forgetJob(job.id);
+    setNote(null);
     setPick({ uri: a.uri, name: a.name, size: a.size || 0, modified: a.lastModified || 0 });
   }
 
-  async function send() {
-    if (!pick || up || lock.current || saved?.checking) return;
-    lock.current = true;
-    const ctrl = new AbortController();
-    stop.current = ctrl;
-    setUpMsg(null);
-    setUp({ pct: 0 });
-    let done = 0;
-    const total = pick.size || 1;
-    let staged = false;
-    let lease: Awaited<ReturnType<typeof beginTransfer>> | undefined;
-    const session = sessionId();
-    try {
-      lease = await beginTransfer(ctrl, true);
-      checkSession(session);
-      const entry = await prepare(taskRef, pick);
-      checkSession(session);
-      const copy = restore(entry);
-      if (!copy) throw new Error('Missing copy');
-      staged = true;
-      if (!alive.current) return;
-      setSaved(entry);
-      setPick(copy);
-      const end = await uploadResult(
-        org,
-        id,
-        copy,
-        ctrl.signal,
-        p => {
-          if (!alive.current) return;
-          done = p.received;
-          if (done !== entry.received) {
-            entry.received = done;
-            record(entry);
-          }
-          const pct = p.total ? Math.min(100, Math.floor((p.received / p.total) * 100)) : 0;
-          lease?.progress(pct);
-          setUp({ pct });
-          if (p.retryIn) setUpMsg({ kind: 'warn', text: w('workbench.QuickUpload.droppedWaiting', { s: p.retryIn }) });
-          else if (p.resumedFrom)
-            setUpMsg({
-              kind: 'ok',
-              text: resuming(p.resumedFrom, p.total),
-            });
-          else setUpMsg(m => (m?.kind === 'warn' ? null : m));
-        },
-        uploadId => {
-          // Persist the receipt before /finish so a lost reply cannot cause a second submission.
-          const receipt = { ...entry, checking: uploadId };
-          record(receipt);
-          setSaved(receipt);
-        },
-      );
-      lease.finish();
-      if ((await waitForForeground(ctrl.signal)) && alive.current) {
-        checkSession(session);
-        await checkResult({ ...entry, checking: end.id }, end);
-      }
-    } catch (e) {
-      if (!(e instanceof Stopped)) reportFailure('upload', e, session);
-      const text = staged ? failureText(e, Math.floor((done / total) * 100)) : t.storageError;
-      if (alive.current) setUpMsg({ kind: e instanceof Stopped ? 'warn' : 'bad', text });
-    } finally {
-      lease?.finish(staged);
-      stop.current = null;
-      lock.current = false;
-      if (alive.current) setUp(null);
-    }
+  function send() {
+    if (!pick || saved?.checking) return;
+    loose.current = undefined;
+    setNote(null);
+    void sendZip(task, pick);
   }
 
-  async function checkResult(entry: Transfer, initial?: { state: string; ok?: boolean; text?: string }) {
-    if (!entry.checking || checking.current) return;
-    const ctrl = new AbortController();
-    checking.current = ctrl;
-    const session = sessionId();
-    setUp({ pct: 100 });
-    setUpMsg({ kind: 'ok', text: w('workbench.QuickUpload.receivedChecking') });
-    try {
-      const result = await pollReceipt(org, id, entry.checking, ctrl.signal, initial);
-      if (!alive.current || ctrl.signal.aborted) return;
-      checkSession(session);
-      if (result.state === 'receiving') {
-        const pending = { ...entry, checking: undefined };
-        record(pending);
-        setSaved(pending);
-        setUpMsg({ kind: 'warn', text: w('workbench.QuickUpload.cancelledResume') });
-        return;
-      }
-      if (result.state === 'queued' || result.state === 'checking') return;
-      if (!['done', 'failed', 'refused'].includes(result.state)) throw new Error('Unknown upload state');
-      const passed = result.state === 'done' && result.ok;
-      setUpMsg({
-        kind: passed ? 'ok' : 'bad',
-        text: passed ? w('workbench.QuickUpload.uploadPassedPlain') : w('workbench.QuickUpload.uploadRefusedPlain'),
-        detail: result.text,
-      });
-      if (result.state === 'failed') {
-        const retry = { ...entry, checking: undefined };
-        record(retry);
-        setSaved(retry);
-      } else {
-        discard(entry);
-        setSaved(null);
-        setPick(null);
-      }
-      onChecked();
-    } catch (e) {
-      if (ctrl.signal.aborted) return;
-      reportFailure('receipt', e, session);
-      if (alive.current) setUpMsg({ kind: 'warn', text: errorText(e, t.network, t.error) });
-    } finally {
-      checking.current = null;
-      if (alive.current) setUp(null);
-    }
-  }
-
-  return { up, upMsg, pick, saved, recall, choose, send, checkResult, stopUpload: () => stop.current?.abort() };
+  return {
+    job,
+    /** On its way, or being checked by the site */
+    up: !!job && state !== 'over',
+    pick,
+    saved,
+    /** The last word: how the job ended, or what stands in the way of one */
+    said: (state === 'over' ? job?.message : null) ?? note,
+    choose,
+    send,
+    check: () => {
+      if (saved?.checking) void checkZip(saved);
+    },
+  };
 }
-
-const resuming = (done: number, total: number) =>
-  w('workbench.QuickUpload.resuming', { done: fmtBytes(done), total: fmtBytes(total) });
-
-/** Why the upload stopped, and that it can go on. pct: how far it came */
-function failureText(e: unknown, pct: number) {
-  if (e instanceof Stopped) return w('workbench.QuickUpload.cancelledResume');
-  if (!(e instanceof ApiError)) return w('workbench.QuickUpload.theConnectionDroppedTryAgain');
-  if (e.message && e.message !== e.code) return e.message;
-  if (e.status === 401) return w('workbench.QuickUpload.signInAgain');
-  if (e.status) return w('workbench.QuickUpload.uploadFailedHttp', { status: e.status });
-  return w('workbench.QuickUpload.connectionLostResume', { pct });
-}
+export type TaskUpload = ReturnType<typeof useTaskUpload>;

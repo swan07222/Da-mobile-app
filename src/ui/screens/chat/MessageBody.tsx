@@ -1,9 +1,10 @@
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { linkParts } from '../../../services/chat/links';
-import type { Msg, Pending } from '../../../services/chat/messages';
+import { chatFile, type Msg, type Pending } from '../../../services/chat/messages';
 import { fmtBytes } from '../../../services/format';
 import { w } from '../../../services/i18n';
-import { Icon, openLink, SiteImage } from '../../components';
+import { Icon, openLink, Progress, SiteImage } from '../../components';
+import { useJob } from '../../hooks/useJobs';
 import { c, fs, r, type } from '../../theme';
 import { ShotCards } from './ShotCards';
 import { Voice } from './Voice';
@@ -28,6 +29,7 @@ export function MessageBody({
   const text = m?.text ?? p?.text ?? '';
   const file = m?.file;
   const expired = Boolean(file && (file.expired || m?.fileExpired));
+  const shots = m ? m.shots : p?.shots;
   return (
     <>
       {p?.upload && p.voice ? (
@@ -64,8 +66,10 @@ export function MessageBody({
           accessibilityLabel={file.name}
         />
       )}
-      {file && !expired && !file.image && !m?.voice && <FileCard file={file} mine={mine} downloadable />}
-      {!!m?.shots?.length && <ShotCards ids={m.shots} onLongPress={onLongPress} />}
+      {file && !expired && !file.image && !m?.voice && (
+        <FileCard file={file} mine={mine} job={chatFile(conv, m?.seq ?? 0)} />
+      )}
+      {!!shots?.length && <ShotCards ids={shots} onLongPress={onLongPress} />}
       {!!text && (
         <Text style={[st.text, fg]}>
           {linkParts(text).map((part, i) =>
@@ -90,16 +94,11 @@ export function MessageBody({
   );
 }
 
-/** A file's extension, name and size; downloadable: with the words for a tap */
-function FileCard({
-  file,
-  mine,
-  downloadable,
-}: {
-  file: { name: string; size: number };
-  mine: boolean;
-  downloadable?: boolean;
-}) {
+/** A file's extension, name and size. job: that of fetching it, for one that can be: how far it is, why it failed, or the words for a tap */
+function FileCard({ file, mine, job: id = '' }: { file: { name: string; size: number }; mine: boolean; job?: string }) {
+  const job = useJob(id);
+  const failed = job?.state === 'over' ? job.message?.text : '';
+  const quiet = [st.fileSize, mine && { color: c.onInkMuted }];
   const fg = mine ? { color: c.onInk } : null;
   const ext = extOf(file.name);
   return (
@@ -112,15 +111,24 @@ function FileCard({
       <Text style={[st.fileName, fg]} numberOfLines={1}>
         {file.name}
       </Text>
-      {downloadable ? (
+      {job && job.state !== 'over' ? (
+        <View style={{ gap: 4, marginTop: 4 }}>
+          <Progress pct={job.pct} warn={!!job.retryIn} />
+          <Text style={quiet}>
+            {job.pct}% · {fmtBytes(file.size)}
+          </Text>
+        </View>
+      ) : failed ? (
+        <Text style={[st.fileSize, { color: mine ? c.onInkBad : c.bad }]}>{failed}</Text>
+      ) : id ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <Text style={[st.fileSize, mine && { color: c.onInkMuted }]}>
+          <Text style={quiet}>
             {fmtBytes(file.size)} · {w('chat.Messages.download')}
           </Text>
           <Icon name="download" size={13} color={mine ? c.onInkMuted : c.faint} />
         </View>
       ) : (
-        <Text style={[st.fileSize, mine && { color: c.onInkMuted }]}>{fmtBytes(file.size)}</Text>
+        <Text style={quiet}>{fmtBytes(file.size)}</Text>
       )}
     </View>
   );

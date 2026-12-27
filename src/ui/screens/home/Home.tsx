@@ -1,16 +1,17 @@
 import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Account } from '../../../services/api';
 import { useAppBadge, useBadgeSync } from '../../../services/badges';
 import { t, w } from '../../../services/i18n';
 import * as live from '../../../services/live';
-import { go, type HomeTab, type Stack, safePath, screenFor } from '../../../services/notify';
+import { go, type HomeTab, type Stack } from '../../../services/notify';
+import { connected, observeConnection } from '../../../services/online';
 import type { Places, WorkPlace } from '../../../services/places';
 import type { Check } from '../../../services/update';
-import { Badge, confirm, Icon, type IconName, openOnSite } from '../../components';
+import { Badge, Icon, type IconName, openPath } from '../../components';
 import { CompanyLogo } from '../../components/CompanyLogo';
 import { FestivalBanner } from '../../components/FestivalBanner';
 import { Enter } from '../../components/Motion';
@@ -18,27 +19,21 @@ import { c, title, type } from '../../theme';
 import Me from '../account/Me';
 import { Briefs } from '../briefs/Briefs';
 import { Conversations } from '../chat/Conversations';
+import { Client } from '../client/Client';
 import { Notices } from '../notices/Notices';
 import Tasks from '../tasks/Tasks';
 import DeadlineReminder from './DeadlineReminder';
+import { JobsBar } from './JobsBar';
 
 /** While loading the site's menu: the workbench for online taskers (and repairers, admins) of a work group */
 const worksInGroup = (a: Account) =>
   Boolean(a.orgId) && a.roles.some(r => r === 'tasker_online' || r === 'repair' || r === 'admin');
 
-/** A notice's page: the app's own screen for it, else offered in the phone's browser */
-function openPath(path: string) {
-  const r = screenFor(path);
-  if (r) return go(r);
-  const p = safePath(path);
-  if (!p) return;
-  confirm(t.onWebsite, '', { text: t.openInBrowser, onPress: () => openOnSite(p) });
-}
-
 const tabIcons: Record<HomeTab, IconName> = {
   chats: 'chat',
   notices: 'bell',
   tasks: 'tasks',
+  client: 'folder',
   briefs: 'file',
   me: 'user',
 };
@@ -47,13 +42,22 @@ function TopBar({ heading }: { heading: string }) {
   const insets = useSafeAreaInsets();
   const [online, setOnline] = useState(live.isOnline());
   useEffect(() => live.onState(setOnline), []);
+  // while nothing at all is reachable the bar at the bottom says so (App.tsx)
+  const [reachable, setReachable] = useState(connected());
+  useEffect(() => observeConnection(setReachable), []);
+  // the first connection after a start is not a lost one
+  const before = useRef(online);
+  if (online) before.current = true;
   return (
     <View style={[st.top, { paddingTop: insets.top }]}>
       <Text style={st.heading} accessibilityRole="header" numberOfLines={2}>
         {heading}
       </Text>
-      {online && <CompanyLogo style={st.brand} accessibilityLabel={w('ui.Shell.siteName')} />}
-      {!online && <Text style={st.reconnect}>{t.reconnecting}</Text>}
+      {online || !reachable ? (
+        <CompanyLogo style={st.brand} accessibilityLabel={w('ui.Shell.siteName')} />
+      ) : (
+        <Text style={st.reconnect}>{before.current ? t.reconnecting : t.connecting}</Text>
+      )}
     </View>
   );
 }
@@ -68,35 +72,51 @@ type HomeProps = NativeStackScreenProps<Stack, 'Home'> & {
 
 export default function Home({ navigation, route, account, places, briefs, signOut, onRequired }: HomeProps) {
   const p = places;
-  const work: WorkPlace[] = p
-    ? p.work
-    : worksInGroup(account)
-      ? [{ org: account.orgId, group: '', name: t.tasks, badge: 0 }]
-      : [];
+  const client = account.roles.every(r => r === 'client');
+  const work: WorkPlace[] = p ? p.work : worksInGroup(account) ? [{ org: account.orgId, name: t.tasks, badge: 0 }] : [];
+  const projects = (p?.projects ?? []).filter(x => x.flow === 'tasks');
   const focused = useIsFocused();
   const [chat, setChat] = useState(0);
   const [bell, setBell] = useState(0);
   type TabDef = { key: HomeTab; label: string; badge?: number; badgeKind?: 'act' | 'grey' | 'hot' };
+  const waiting = p?.announcements ?? 0;
   const tabs: TabDef[] = [
     { key: 'chats', label: t.chats, badge: chat, badgeKind: 'act' },
     // the bell's unread notices; red when announcements wait for this person's confirmation
     {
       key: 'notices',
       label: t.notices,
-      badge: Number(p?.announcements?.badge) || bell,
-      badgeKind: Number(p?.announcements?.badge) ? 'hot' : 'act',
+      badge: waiting || bell,
+      badgeKind: waiting ? 'hot' : 'act',
     },
   ];
-  if (work.length)
-    tabs.push({ key: 'tasks', label: t.tasks, badge: work.reduce((n, x) => n + x.badge, 0), badgeKind: 'grey' });
+  if (work.length + projects.length)
+    tabs.push({
+      key: 'tasks',
+      label: t.tasks,
+      badge: [...work, ...projects].reduce((n, x) => n + x.badge, 0),
+      badgeKind: 'grey',
+    });
+  if (p?.client) tabs.push({ key: 'client', label: t.clientTab });
   if (p ? p.briefs : briefs) tabs.push({ key: 'briefs', label: t.briefsTab });
   tabs.push({ key: 'me', label: t.me });
   const [tab, setTab] = useState<HomeTab>(route.params?.tab || 'chats');
-  // a notification or notice asked for a tab (services/notify.ts)
+  const forget = () =>
+    navigation.setParams({ tab: undefined, work: undefined, org: undefined, project: undefined, path: undefined });
+  // A notification or notice asked for a tab (services/notify.ts). One this person does not have (a page of a role they had, a
+  // group they look at from outside) is the site's page; which tabs there are is known once the menu is
+  const asked = route.params;
+  const has =
+    tabs.some(x => x.key === asked?.tab) &&
+    (!asked?.org || work.some(x => x.org === asked.org)) &&
+    (!asked?.project || projects.some(x => x.id === asked.project));
+  const elsewhere = !!p && !!asked?.tab && !!asked.path && !has;
   useEffect(() => {
-    if (route.params?.tab) setTab(route.params.tab);
-  }, [route.params]);
-  const forget = () => navigation.setParams({ tab: undefined, work: undefined, org: undefined });
+    if (!asked?.tab) return;
+    if (!elsewhere) return setTab(asked.tab);
+    navigation.setParams({ tab: undefined, work: undefined, org: undefined, project: undefined, path: undefined });
+    go({ name: 'Site', params: { path: asked.path || '', title: '' } });
+  }, [asked, elsewhere, navigation]);
   /** A tab chosen by hand forgets what a notification asked for, or the tab would open there again each time */
   const choose = (next: HomeTab) => {
     forget();
@@ -119,9 +139,7 @@ export default function Home({ navigation, route, account, places, briefs, signO
   }, [shown, navigation]);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <TopBar
-        heading={shown === 'briefs' ? p?.briefs?.name || t.briefsTab : shown === 'me' ? t.profile : selected.label}
-      />
+      <TopBar heading={shown === 'me' ? t.profile : selected.label} />
       <FestivalBanner compact />
       {work.length > 0 && shown !== 'tasks' && (
         <DeadlineReminder
@@ -136,28 +154,28 @@ export default function Home({ navigation, route, account, places, briefs, signO
         {shown === 'chats' && (
           <Conversations
             me={account.id}
+            client={client}
             open={cv => navigation.navigate('Chat', { id: cv.id, title: cv.title, seq: cv.seq })}
             onUnread={setChat}
           />
         )}
         {shown === 'notices' && (
-          <Notices
-            openPath={openPath}
-            announcements={p ? Boolean(p.announcements) : !account.roles.every((r: string) => r === 'client')}
-            onUnread={setBell}
-          />
+          <Notices openPath={openPath} waiting={p ? p.announcements : client ? null : 0} onUnread={setBell} />
         )}
         {shown === 'tasks' && (
           <Tasks
             places={work}
+            projects={projects}
             request={route.params}
-            onOrg={forget}
+            onPick={forget}
             open={(org, r, wt) => navigation.navigate('Task', { org, id: r.id, tab: wt, title: r.code || r.name })}
           />
         )}
+        {shown === 'client' && <Client />}
         {shown === 'briefs' && <Briefs open={(id, title) => navigation.navigate('Brief', { id, title })} />}
-        {shown === 'me' && <Me onRequired={onRequired} account={account} me={p?.me || null} signOut={signOut} />}
+        {shown === 'me' && <Me onRequired={onRequired} account={account} places={p} signOut={signOut} />}
       </Enter>
+      <JobsBar />
       <View style={[st.tabs, { paddingBottom: insets.bottom }]} accessibilityRole="tablist">
         {tabs.map(x => {
           const on = shown === x.key;

@@ -1,8 +1,15 @@
 # Model3D mobile app
 
-Android (and iPhone) app for the Model3D platform, "like DingTalk". It has its own screens and talks to the platform's API;
-it never shows the website (no web view). Pages it shows come from the site as data: every site page answers JSON
-(`{page, title, props}`) to a request with `X-M3D-Page: 1` and the app's Bearer token.
+Android (and iPhone) app for the Model3D platform, "like DingTalk". It has its own screens and talks to the platform's API.
+What they show comes from the site as data: every site page answers JSON (`{page, title, props}`) to a request with
+`X-M3D-Page: 1` and the app's Bearer token. A page the app has no screen for opens inside the app as the site's own page
+(**Pages of the site**, below).
+
+- **Before anything else** the app says which information it uses, what for and who gets it, and asks for consent
+  (`src/services/privacy.ts`, `src/ui/screens/account/Privacy.tsx`). Until then it contacts nobody. Error reports are a separate
+  choice there. The same page stands under Me. The text describes what the code does today: change them together, and raise
+  `NOTICE` when people must agree again. It was not written by a lawyer: have one check it, and the company named for JPush,
+  before a release.
 
 - **Sign in and join in the app**: email + password, or a code sent to the email address (`/api/v1/auth/code`,
   `/code/verify`), two-step codes; joining (`/api/v1/auth/join`) checks the address with a code and signs in to an account
@@ -13,17 +20,30 @@ it never shows the website (no web view). Pages it shows come from the site as d
   viewer with zoom, unread counts, live updates while open. A message the connection lost is sent again by itself within a day;
   one the site refused waits for a tap (`src/services/chat/resend.ts`). Lists show small copies of photos (`?thumb=1`). Long-press a message: reply (a quote of the
   message answered; a tap on it shows that message), react (8 emoji, the same chips as on the website and the desktop app),
-  copy, forward (to up to 10 chats), edit and recall. With the message field empty, hold the microphone to record and release to send.
+  copy, forward (to up to 10 chats), edit, recall (it leaves a line) and delete (it leaves nothing, for everyone, at any time: in a
+  chat of two any message, in a group one's own and for its owner everybody's; `src/services/chat/deleted.ts`). With the message field empty, hold the microphone to record and release to send.
   Slide up and release to cancel. Recordings shorter than 0.8 seconds are discarded. The limit is five minutes.
   Leaving the chat or switching apps cancels recording. Groups: make one from
   New chat, then the group button in the chat's title: rename, add people, the owner takes people out, leave.
   Messages are kept encrypted on the server (AES-256-GCM, `MODEL3D_CHAT_KEY`) and travel over HTTPS.
 - **Translation**: long-press a message → Translate (`/chat/api/c/:id/messages/:seq/translate`).
-- **Notices**: a tap opens the app's own screen for the page the notice names (a brief, a shot, the tasks); other pages
-  (dispatch, review…) are offered in the phone's browser.
-- **Tasks** (online taskers, repairers of a work group): the workbench tabs (To do, Needs fix, In review, Approved…) from
-  `/<org>/work…`; a shot shows its clocks, review reasons, notes and marked frames; take it, download its task ZIP to the
-  phone (then open or share it), upload the finished result ZIP (resumable, in pieces, as the website: `src/services/tasks/upload.ts`), appeal.
+- **Notices**: a tap opens the page the notice names, in the app's own screen or as a page of the site. Announcements have
+  their own list beside them: read, confirm, open their files.
+- **Tasks** (whoever has a work group's workbench or works in a project of general tasks): the workbench tabs (To do, Needs fix, In
+  review, Approved…) from `/<org>/work…`; a shot shows its clocks, review reasons, notes and marked frames; take it (alone, or
+  with its download), download its task ZIP to the phone (then open or share it), upload the finished result ZIP (resumable, in
+  pieces, as the website: `src/services/tasks/upload.ts`), watch the clip and the comparison, appeal, give it up (the question
+  says what that costs), ask about it (opens the chat with who can answer, with the shot attached).
+- **General tasks** (projects whose work is not a white-model shot: `src/services/tasks/general.ts`, `src/ui/screens/work/`): the
+  task list with what is free and what is one's own, terms and rules, claiming, handing in text, a link and files, the talk about
+  the task, and the next task.
+- **Project guide**: under Me for every project, and opened from a download that the site refuses until the guide was read.
+- **Pay and plan** (people who are paid; taskers): the account's payouts and the month's plan, under Me.
+- **Clients**: their projects with every package; a package's shots with their videos, remarks at a time, asking for changes or
+  signing it off; accepting general tasks. Someone with view-only access sees the same without the buttons.
+- **Pages of the site** (assigning, review, accounts, tutorials…): Me lists what the account's website menu has beyond the app's own
+  screens. They open in a web view, signed in through a one-time address (`POST /api/v1/auth/web-ticket`), without the site's bar
+  and menu (`src/ui/screens/site/SitePage.tsx`). Links to anywhere else open in the phone's browser.
 - **Briefs** (team leads; the tab shows when the site lets the account open `/briefs`): read briefs and their attachments,
   leave feedback, upload the team's sample (in pieces with a percentage; one request to a site without that route). An unsent
   comment or note stays as a draft. Publishing briefs stays on the website (dispatch only).
@@ -33,12 +53,15 @@ it never shows the website (no web view). Pages it shows come from the site as d
   - Only the built-in HTTPS origin can serve automatic updates. The worker follows server rollout eligibility and verifies the size, SHA-256, package ID, version, increasing versionCode and installed signing certificates before committing a PackageInstaller session.
   - **Me → Preferences → Check for updates** can also offer a public staged APK for manual download. A required update blocks normal use until installed. iOS uses the App Store or TestFlight.
 - **Phone notifications**: the install registers with the platform; notifications go through JPush (Google's service does
-  not reach phones in mainland China). In builds with a JPush AppKey (below) they are on by default: the app asks for
-  permission after sign-in. Refusing, or turning the switch off under Me, keeps them off for that account.
+  not reach phones in mainland China). In builds with a JPush AppKey (below) a card above the chats offers them; the app does
+  not ask right after sign-in. JPush's SDK is not touched before the person turns notifications on, and its optional collection
+  (location, Wi-Fi, SIM and the like) is switched off before it starts (`src/services/device.ts`). "Not now", refusing the phone's
+  own question or the switch under Me keeps them off for that account.
 - **Holiday banners** appear on sign-in and Home for 21 observances. Bundled illustrations and dates work offline. Banners refresh at Beijing midnight and when the app resumes. The lunar and solar term calendar covers 2025–2050.
-- Tabs follow the account's roles (`/api/v1/auth/me`): Chats, Notices, Tasks (work group members), Briefs (leads), Me.
+- Tabs follow what the site says the account may open (`shared.places` with every page, read in `src/services/places.ts`): Chats,
+  Notices, Tasks, Briefs, Projects (clients), Me. An older site is read by its menu.
 
-Android uses internet access, vibration and legacy storage permissions for older file pickers. User-started transfers use a data sync foreground service and a wake lock. On Android 13 and later the app requests notification permission for progress and recovery alerts.
+Android uses internet access, vibration and legacy storage permissions for older file pickers. User-started transfers use a data sync foreground service and a wake lock. On Android 13 and later the app requests notification permission for progress and recovery alerts when the first large transfer starts.
 Biometrics and the Play install referrer are removed (`blockedPermissions` in app.json); the camera is asked for only when a photo is taken in a chat, the microphone only when a voice message is recorded.
 
 Server side: `website/docs/specs/apps/spec.md` (branch `apps-backend`).
@@ -72,8 +95,9 @@ What is done for each of them (in the code, so later builds keep it):
 - Without a connection the app opens with the account signed in last and shows what it kept: the menu, the chat list, the newest
   messages of chats opened before and the first page of the work tabs (`src/services/cache.ts`). These copies are encrypted with a key in
   the phone's secure storage; the key is deleted whenever the sign-in ends. The site confirms the account as soon as it answers.
-- The company logo, launcher, splash and content follow the device appearance (`light` and `night` in `src/ui/theme.ts`; a change
-  reloads the app from Home). `plugins/light-only.js` prevents Android's automatic color inversion on top of that. Rebuild the logo assets with `node scripts/brand.cjs`
+- The company logo, launcher, splash and content follow the device appearance (`light` and `night` in `src/ui/theme.ts`). After a
+  change the app starts again in the new palette, but only while its tabs are in front and no file is on its way
+  (`src/ui/app/useAppearance.ts`), so nothing half written is lost. `plugins/light-only.js` prevents Android's automatic color inversion on top of that. Rebuild the logo assets with `node scripts/brand.cjs`
   after changing the artwork, then regenerate the native projects with Expo prebuild.
 - The Back key on Android goes back to Chats from another tab before it leaves the app.
 - A server error (5xx) or no network no longer signs people out; "mute notifications" is kept across starts.
@@ -119,12 +143,19 @@ App.tsx                  Startup and which screen shows: sign-in, waiting, requi
 src/
   services/              Logic and data: no React components, never imports from ui/
     chat/                Messages, unsent messages and drafts, catch-up and merging, chat list and contact grouping, hold to record
-    tasks/               Workbench requests, list filtering, wording, deadlines, resumable upload and transfer journal
+    tasks/               Workbench requests, list filtering, wording, deadlines, general tasks, resumable upload and transfer
+                         journal, a shot's transfers as jobs, tidying of kept ZIPs
     platform/            iOS action sheet and Android notification permission
     api/                 Session, HTTP requests, sign-in steps; import it as services/api (index.ts)
     online.ts, form.ts   Connectivity, bounded read reuse and form encoding
     live.ts, badges.ts   WebSocket lifecycle and foreground unread counts
-    places.ts, briefs.ts The website's menu and the briefs, read as data
+    places.ts, briefs.ts, client.ts
+                         What the account may open, the briefs and a client's packages, read as data
+    notify.ts            Which screen an address of the site opens (alerts, notices, links in chats)
+    privacy.ts, device.ts
+                         What was agreed to on this phone, and phone notifications
+    jobs.ts, fetchFile.ts
+                         Files on their way, whichever screen is open
     database.ts          SQLite preferences and transfer journal
     files.ts, background.ts
                          Private files and the Android transfer service
@@ -137,7 +168,8 @@ src/
     app/                 Session, places and update hooks used by App.tsx, and the navigator
     components/          Shared controls, one per file; import them from components/index.ts
     hooks/               Focus refresh, clock, keyboard and mounted state
-    screens/             One folder per feature: account, briefs, chat, home, notices, tasks
+    screens/             One folder per feature: account, briefs, chat, client, home, notices, tasks (shots), work (general
+                         tasks), site (guide, video and pages of the site)
                          A screen puts its parts together; its state is in the use*.ts hooks beside it
     theme.ts             Colours, sizes and fonts
     festivals.ts, festivalDates.json
@@ -151,7 +183,7 @@ tests/                   Node tests, one file per topic; shared fakes in helpers
 
 - Keep domain operations in TypeScript services. Pass typed results to screens. Use `api` for authenticated JSON, `page` for site pages and `postForm` for website forms. Check session identity across asynchronous work that touches local files or preferences.
 - Keep two-space indentation, single quotes and explicit types at API boundaries. Biome lints hand-written JS and TS. The formatter check covers the newly separated modules, screens and their tests. Run `npx biome format --write <file>` when editing those files.
-- Edit mobile translations in `src/services/i18n.ts`. Regenerate `src/services/site-words.ts` with `node scripts/site-words.mjs` when the sibling website's dictionaries change or a screen starts to use another of its words; `tests/words.test.cjs` fails when one is missing. Change generated native code through `plugins/` and prebuild in a fresh directory.
+- Edit mobile translations in `src/services/i18n.ts`. Regenerate `src/services/site-words.ts` with `node scripts/site-words.mjs` when the sibling website's dictionaries change or a screen starts to use another of its words; `tests/words.test.cjs` fails when one is missing or no longer used. A name built at run time counts for every word it can become (`w(\`work.terms.rounds${n}\`)`). Change generated native code through `plugins/` and prebuild in a fresh directory.
 - Run `npm run benchmark` to time grouping and suggestions for 5,000 synthetic contacts and 1,000 pins. It also measures client overhead for 1,100 uncached reads across 50 simulated sessions without network traffic. It reports Node medians after warm-up. See **Checking a release** for the separate database and device tests.
 
 ## Mobile appearance
@@ -159,6 +191,14 @@ tests/                   Node tests, one file per topic; shared fakes in helpers
 - The native splash uses `assets/logo.png` on white. Keep its size and colour in `app.json` aligned with `Launch` in `src/ui/components/Feedback.tsx`. Regenerate the native project for changes to the splash configuration.
 - The sign-in comparison uses the website’s two `soundstage-*.webp` files from `frontend/public/img/home3d`. Both frames have the same crop. The display face is the site's Archivo at width 70 and weight 800. These assets are bundled so launch and sign-in work without a connection to an asset host.
 - For visual checks, use a separate debug application ID and the synthetic server in `tests/ui-site.cjs`. Check Chinese and English, short screens, keyboard focus, and the system's reduced-motion setting. The comparison should still respond to touch with animations disabled.
+
+## Not released yet
+
+The changes since version 1.0.9 (build 16) need the website changes made with them (`shared.places`, the guide in
+`can-download.json`, `path` in bell notices, the web ticket's language, `html.in-phone-app`): deploy the website first. Against an
+older site the app reads its menu instead, a refused download does not open the guide, and pages of the site show their own bar.
+They add native code (`expo-video`, `react-native-webview`, `plugins/TransferService.kt`): prebuild again and raise `version` and
+`androidVersionCode` before a release.
 
 ## Android release 1.0.9
 
@@ -172,15 +212,17 @@ The current source targets version 1.0.9 (build 16). Version 1.0.8 (build 15), r
 - File uploads use the React Native XHR transport through `whatwg-fetch` so local URI parts stream from the device. The default Expo 58 fetch serializer rejects these parts before sending a request. Other requests still use Expo fetch.
 - Chat retrieves missed messages in batches and acknowledges up to the highest visible message when the conversation is active. Downloads verify exact size and SHA-256 when supplied.
 
-- Me shows pending task ZIPs. Tap an entry to reopen the task and review its current state before resuming an upload, checking a submission, or restarting a download.
+- What is being sent or fetched goes on when its screen is left (`src/services/jobs.ts`): a bar over the tabs shows it, a tap on it returns to the shot, brief or task, and what is over stays there until it was seen. Signing out ends it.
+- Me shows task ZIPs whose transfer was cut off. An upload goes on from there at once; a submission is checked; for a download its shot opens.
+- Downloaded task ZIPs stay on the phone while their shot needs them. They go once the shot is approved or left the group, or after a month (`src/services/tasks/zips.ts`). Me shows the room they take and can remove them.
 - The app keeps one staged result per task in private documents. It requires free space for a copy of the selected ZIP. Submitting a different ZIP replaces the staged copy. Remove clears only the record and staged copy. It does not release a claim, cancel a submitted result or delete the original file.
-- Submission stays manual. When the server might already have accepted a ZIP the app checks its status before offering to resume. Uploads continue from the server's confirmed offset when available. Interrupted downloads restart from the beginning.
+- Submission stays manual. When the server might already have accepted a ZIP the app checks its status before offering to resume. Uploads continue from the server's confirmed offset when available. An interrupted download goes on from the bytes already there when the site proves that the file is still the same one, else it starts again (`src/services/tasks/download.ts`).
 - While the app is open, Home shows the nearest workgroup deadline within 30 minutes, including fixes, full pay and claim release. Tap it to open that workgroup. These are in-app reminders. Background push requires JPush.
 
 ## Android background behavior
 
-- Start a task file transfer while the app is visible. After it starts, switching apps or locking the phone keeps the transfer running subject to Android limits. Allow notifications to see progress and the Stop action. The app waits for you to return before opening the share sheet or checking a submitted result.
-- Only one transfer runs at a time. Leaving the task screen, signing out, removing the app from Recents or hitting the two-hour service limit can interrupt it. Check pending ZIPs under Me. Recovery requires a connection and user action.
+- Start a task file transfer while the app is visible. After it starts, switching apps or locking the phone keeps the transfer running subject to Android limits. Allow notifications to see progress and the Stop action. The app waits for you to return before checking a submitted result.
+- Several transfers can run at a time; one notice stands for all of them and shows the one that began first. Leaving the task screen does not interrupt them. Signing out, removing the app from Recents or hitting the two-hour service limit does. Check the cut-off ZIPs under Me. Recovery requires a connection and user action. Attachments of up to 20 MB (chats, briefs, tasks) are fetched without a notice.
 - WorkManager schedules a network-dependent reminder for the latest recoverable transfer after at least two minutes. It checks an opaque ticket and retries while that transfer is active. Android can delay the reminder. Successful completion, explicit cancellation, viewing pending transfers and signing out clear it. The worker never uploads files.
 - The server checks deadlines and groups alerts by workgroup and deadline type. Remote alerts require a configured server, a push-enabled build and notifications left on. Local transfer notifications work independently of JPush.
 - iOS has no equivalent native transfer service in this build. Keep the app visible during transfers on iOS.
@@ -221,13 +263,13 @@ The mobile screens use the platform wordmark, yellow for primary actions, and da
 To inspect the interface with synthetic data, use a separate build directory. Change the test copy's `expo.extra.siteUrl` to `http://127.0.0.1:18574`, generate Android, then change only the application ID to `cn.model3d.mobile.smoke` and use the debug build variant with Metro for the preview. Keep the original namespace and app entry point. Run `node tests/ui-site.cjs`, forward the port with `adb reverse tcp:18574 tcp:18574` and sign in with fictitious values. With that preview installed and the fixture running, `npm run test:e2e` runs the [Maestro](https://maestro.dev) flows in `.maestro/` (sign in, open a chat and long-press a message, switch tabs, sign out); install the Maestro CLI first. The fixture returns a sample account and static lists. It does not test authentication or persist writes. Never distribute the preview.
 
 - Check sign-in with the keyboard open, code entry, application and error states. Verify that switching modes clears the password.
-- Check all five tabs with one-digit and two-digit counts, long names and 130% text. Scroll task status tabs and verify the selected tab stays visible.
+- Check all tabs with one-digit and two-digit counts, long names and 130% text. Scroll task status tabs and verify the selected tab stays visible.
 - Open a conversation, long-press a message, dismiss the action sheet and return to the list. Confirm chat input remains above the keyboard.
 - Verify the signed package separately, including the original platform address and versionCode.
 
 ## Checking a release
 
-- `npm run test:site` runs the mobile service code against the sibling website's temporary test server and PostgreSQL database. Requires the website dependencies and its configured test database. The site creates its own synthetic accounts and drops the test database on exit.
+- `npm run test:site` runs the mobile service code against the sibling website's temporary test server and PostgreSQL database. Requires the website dependencies and its configured test database. The site creates its own synthetic accounts and drops the test database on exit. `tests/roles.cjs` signs in somebody in every role: every page of each one's website menu must be somewhere in the app and open, and each one's work (guide, shot, upload, question, general task, client's answer) goes through with what the app sends. Run it whenever the website's menu or one of these pages changes.
 - `npm run test:load` uses the same disposable setup with 50 synthetic accounts. It exercises 50 simultaneous sockets, concurrent reads, duplicate sends, missed messages, delayed read receipts, cross-account access checks, session renewal and logout. Timings measure local response headers overall and by operation. They do not predict production capacity.
 - For latency comparisons, use the same server, database fixture, Node version and machine with emulators and builds stopped. Warm up once, alternate versions for at least three runs each, check request and status totals, then compare the median of each run’s p50, p95 and p99. Keep slow runs in the results.
 - For Android transfer testing, use a separate build copy with `tests/transferSmoke.js` as the root `index.ts`. Change only the Android application ID to `cn.model3d.mobile.smoke`, keep the original namespace and use the debug build variant with Metro for the loopback test. Run `node tests/transfer-server.cjs` on the host and `adb reverse tcp:18572 tcp:18572` on the test emulator. Allow notifications. Tap Download and press Home during the transfer. After it completes, reopen, tap Upload and press Home again. Expect `Download-background` and `Upload-background` in the server log. The server validates all 16 pieces against the original 8 MiB fixture. Never distribute this test build.
@@ -238,16 +280,15 @@ To inspect the interface with synthetic data, use a separate build directory. Ch
 
 1. Sign in at [Jiguang](https://www.jiguang.cn/). Check 应用管理 for an existing Model3D app. If needed, choose 创建应用 and enter Model3D. Under 消息推送 select Android. Check the package carefully before saving it. It must be `cn.model3d.mobile`. See the [JPush setup guide](https://docs.jiguang.cn/jpush/quickstart/creat_app).
 2. Copy the AppKey into `.env.local` in the **mobile build directory** as `MODEL3D_JPUSH_APP_KEY=your_app_key`. Alternatively, set that environment variable for both prebuild and Gradle. Use Node 22 or newer. Without a key the app omits JPush. Keep the Master Secret out of the mobile project, build process, source control and chat.
-3. In the **website server's private environment**, set `MODEL3D_JPUSH_APP_KEY` to the same AppKey and `MODEL3D_JPUSH_MASTER_SECRET` to the matching Master Secret. Keep `MODEL3D_PUSH_PREVIEW=0` for generic notifications. The updated backend defaults to generic text and sends routing identifiers to JPush. Only `MODEL3D_PUSH_PREVIEW=1` enables detailed previews, including names and message text. Deploy the matching website backend and restart it. The device registration response must report `pushConfigured: true` and `device.muted: false` before the app shows push as on. This checks credential presence only.
+3. In the **website server's private environment**, set `MODEL3D_JPUSH_APP_KEY` to the same AppKey and `MODEL3D_JPUSH_MASTER_SECRET` to the matching Master Secret. `MODEL3D_PUSH_PREVIEW` decides what an alert says: not set, who wrote or which shot or project it is about, never the message itself; `0`, only that there is something new; `1`, the message text too, which the app's privacy page (`src/services/privacy.ts`) then has to say first. All of it passes through JPush. Deploy the matching website backend and restart it. The device registration response must report `pushConfigured: true` and `device.muted: false` before the app shows push as on. This checks credential presence only.
 4. From a fresh build directory run `npx expo prebuild -p android --no-install`, then `npm run push:check`. Regenerate the native project whenever you change the key or switch between push and non-push builds. Use the signing steps above for the current build. Existing build 7 cannot gain push via a server change.
-5. On a physical phone, sign in to a test account and allow notifications when asked. Check that **Me → Background notifications (JPush)** is on. Press Home and lock the phone. From another test account send a test chat message. Verify one notification arrives and tapping opens the conversation. Repeat with the recipient app open, then with notifications disabled and after logout. Expect no remote alert in those cases.
+5. On a physical phone, sign in to a test account, choose **Turn on** on the card above the chats and allow notifications when asked. Check that **Me → Preferences → Notifications** is on. Press Home and lock the phone. From another test account send a test chat message. Verify one notification arrives and tapping opens the conversation. Repeat with the recipient app open, then with notifications disabled and after logout. Expect no remote alert in those cases.
 
 Android may stop the process under battery restrictions. Test each supported phone brand. Delivery after process termination can require separate manufacturer channel credentials and native integrations. For iOS configure APNs signing and credentials. Set `MODEL3D_JPUSH_PRODUCTION=0` on both sides for APNs sandbox builds.
 
 ## Still to do
 - Calls (LiveKit) on the phone: not yet. A call notification opens the chat and says to
   answer on the website or the desktop app.
-- Startup requires online account verification. Reconnect to resume a saved sign-in.
 - iPhone: needs a Mac and an Apple Developer account: `npx expo prebuild -p ios`, then build and sign in Xcode
   (or `eas build -p ios`) and send it to TestFlight. Server side, `app-release.js ios` can announce a required version.
 - Huawei HarmonyOS NEXT: a separate native app (ArkTS) if those phones must be supported.

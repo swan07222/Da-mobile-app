@@ -3,7 +3,7 @@
 // Da-desktop-app/backend/transfers/files.js): the same whole size, and the same ETag, date, version and digest where it gave
 // them. Anything else starts again from nothing. The clip of a new shot is packed while it is sent and always starts again.
 import { DownloadTask, File } from 'expo-file-system';
-import { ApiError, authHeaders, checkSession, freshToken, readJson, request, sessionId } from '../api';
+import { ApiError, authHeaders, checkSession, freshToken, reason, refusal, request, sessionId } from '../api';
 import { currentSite } from '../config';
 import { accept, type ExpectedFile } from '../files';
 import { finalStatus, MAX_TRIES, sleep, WAITS } from './retry';
@@ -30,8 +30,7 @@ async function ask(path: string, signal: AbortSignal): Promise<Proof | null> {
       return null;
     }
     if (r.status === 416) return null;
-    const b = await readJson(r);
-    throw new ApiError(r.status, `http-${r.status}`, typeof b?.error === 'string' ? b.error : undefined);
+    throw new ApiError(r.status, `http-${r.status}`, await reason(r));
   }
   await r.arrayBuffer();
   const head = (name: string) => r.headers.get(name)?.trim() || '';
@@ -144,7 +143,7 @@ export async function downloadZip(path: string, target: File, o: Options): Promi
     } catch (e) {
       active();
       const status = statusOf(e);
-      if (finalStatus(status)) throw e instanceof ApiError ? e : new ApiError(status, `http-${status}`);
+      if (finalStatus(status)) throw e instanceof ApiError ? e : await refusal(path, status, signal);
       if (e instanceof Error && /ENOSPC|no space left/i.test(e.message)) throw e;
     }
     // The limit is for a connection that brings nothing. One that drops often but moves on may finish.

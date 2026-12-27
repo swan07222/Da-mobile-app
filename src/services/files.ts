@@ -4,7 +4,7 @@
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { ApiError, accountId, authHeaders, checkSession, freshToken, sessionId } from './api';
+import { accountId, authHeaders, checkSession, freshToken, refusal, sessionId } from './api';
 import { currentSite } from './config';
 
 // Phones keep names of up to 255 bytes, and a Chinese character takes three: leave room and count bytes.
@@ -112,22 +112,60 @@ export function pruneKept(folder: string[], keep: File | null) {
   if (!visit(root)) root.delete();
 }
 
-/** Removes the downloaded copies of one folder, such as a chat the person is no longer in */
-export function forgetDownloads(folder: string[]) {
+const named = (segment: string) =>
+  segment.replace(/^v-/, '').replace(/_([0-9a-f]+)_/g, (_, code) => String.fromCharCode(Number.parseInt(code, 16)));
+/** What a folder holds: its bytes, and when its newest file was written (ms) */
+function measure(dir: Directory): { size: number; newest: number } {
+  let [size, newest] = [0, 0];
+  for (const entry of dir.list()) {
+    const one =
+      entry instanceof Directory ? measure(entry) : { size: entry.size || 0, newest: entry.modificationTime || 0 };
+    size += one.size;
+    newest = Math.max(newest, one.newest);
+  }
+  return { size, newest };
+}
+/** The folders with kept files under folder, by the names they were made with (see localFile) */
+export function keptFolders(folder: string[]): { name: string; size: number; newest: number }[] {
+  const root = accountFolder(true, folder);
+  if (!root.exists) return [];
+  return root.list().flatMap(x => (x instanceof Directory ? [{ name: named(x.name), ...measure(x) }] : []));
+}
+
+/** Removes the downloaded copies of one folder, such as a chat the person is no longer in; only: just these folders in it */
+export function forgetDownloads(folder: string[], only?: string[]) {
   try {
     const dir = accountFolder(false, folder);
-    if (dir.exists) dir.delete();
+    if (!dir.exists) return;
+    if (only) for (const name of only) forgetDownloads([...folder, name]);
+    else dir.delete();
   } catch {
     // A file still open elsewhere goes with the next sign-out.
   }
 }
 
-/** Removes everything this account downloaded or staged on the phone (an explicit sign-out) */
+/**
+ * Pictures and pages of the site that were looked at, which the phone's own parts keep: Android's picture store and its web view.
+ * An iPhone keeps pictures beside a database it holds open: that one can only go before anything was loaded (starting).
+ */
+export function forgetSeen(starting = false) {
+  for (const dir of Paths.cache.exists ? Paths.cache.list() : []) {
+    try {
+      if (!(dir instanceof Directory)) continue;
+      if (['image_cache', 'WebView'].includes(dir.name) || (starting && new File(dir, 'Cache.db').exists)) dir.delete();
+    } catch {
+      // Goes with the next start.
+    }
+  }
+}
+
+/** Removes everything this account downloaded, staged or looked at on the phone (an explicit sign-out) */
 export function forgetAccountFiles() {
   for (const keep of [true, false]) {
     const dir = accountFolder(keep);
     if (dir.exists) dir.delete();
   }
+  forgetSeen();
 }
 
 export function validateHeader(bytes: Uint8Array, zip: boolean) {
@@ -206,7 +244,7 @@ export async function download(
     }
     // The site's answer is only in the words of the native error
     const status = Number(/response has status:? (\d{3})/.exec(String((e as Error)?.message))?.[1]);
-    throw status ? new ApiError(status, 'download') : e;
+    throw status ? await refusal(path, status, signal) : e;
   }
 }
 

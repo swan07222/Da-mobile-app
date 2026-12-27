@@ -1,7 +1,7 @@
 // One conversation as the website shows it (website areas/chat/Messages.tsx): days marked, messages grouped by sender, mine in
 // ink with ✓ / ✓✓ when read, others white; delivery and sign-off cards in the middle; files as cards and photos inline; edit
-// and recall within the server's time; reply, forward, reactions and voice messages; and (the app's own) translation on a long
-// press. This screen only puts the parts together: the messages come from useConversation.ts and are drawn by MessageList.tsx,
+// and recall within the server's time; reply, forward, reactions and voice messages; and (the app's own) translation and
+// deletion for everyone on a long press. This screen only puts the parts together: the messages come from useConversation.ts and are drawn by MessageList.tsx,
 // the box below them is Composer.tsx with useMessageBox.ts behind it, and a long press goes to useMessageActions.ts.
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -24,24 +24,36 @@ import { useMessageBox } from './useMessageBox';
 import { useOpenFile } from './useOpenFile';
 import { useRowHandlers } from './useRowHandlers';
 
-/** seq: a message found by the search, shown when the chat opens */
-export default function Chat({ id, seq, me, navigation }: { id: string; seq?: number; me: string; navigation?: Nav }) {
+/** seq: a message found by the search, shown when the chat opens; shot: the shot the person wants to ask about */
+export default function Chat({
+  id,
+  seq,
+  shot,
+  me,
+  navigation,
+}: {
+  id: string;
+  seq?: number;
+  shot?: string;
+  me: string;
+  navigation?: Nav;
+}) {
   const conversation = useConversation(id, seq);
-  const { msgs, state, finding, gone, title, group, focused } = conversation;
+  const { msgs, goneMessages, state, finding, gone, title, group, focused } = conversation;
   const list = useRef<FlatList<Row>>(null);
-  const box = useMessageBox(id, conversation, () => list.current?.scrollToOffset({ offset: 0, animated: false }));
+  const box = useMessageBox(id, conversation, () => list.current?.scrollToOffset({ offset: 0, animated: false }), shot);
   const replies = useQuickReplies(focused);
   const [info, setInfo] = useState(false);
   const openInfo = useCallback(() => setInfo(true), []);
   useChatHeader(navigation, title, group, openInfo);
   const left = useLeftGroup(id, group?.title || title, focused, navigation);
-  const shareFile = useOpenFile(id);
+  const fetchFile = useOpenFile(id, group?.title || title);
   const [photo, setPhoto] = useState<Msg | null>(null);
-  const openFile = (m: Msg) => (m.file?.image ? setPhoto(m) : void shareFile(m));
+  const openFile = (m: Msg) => (m.file?.image ? setPhoto(m) : fetchFile(m));
   const { actions, react, translations, reactBar, forwardPicker } = useMessageActions(id, me, conversation.change, box);
   const headerHeight = useHeaderHeight();
 
-  const rows = useMemo(() => rowsOf(msgs, box.pending, me), [msgs, box.pending, me]);
+  const rows = useMemo(() => rowsOf(msgs, box.pending, me, goneMessages), [msgs, box.pending, me, goneMessages]);
   /** a tap on a quote: the message it answers, if it is loaded */
   function jump(to: number, animated = true) {
     const i = rows.findIndex(x => x.kind !== 'day' && x.m?.seq === to);
@@ -89,9 +101,13 @@ export default function Chat({ id, seq, me, navigation }: { id: string; seq?: nu
       )}
       <ForwardPicker from={id} {...forwardPicker} />
       <ImageViewer
-        image={photo?.file ? { path: `/chat/files/${id}/${photo.seq}`, title: photo.file.name } : null}
+        image={
+          photo?.file && !goneMessages.has(photo.seq)
+            ? { path: `/chat/files/${id}/${photo.seq}`, title: photo.file.name }
+            : null
+        }
         onClose={() => setPhoto(null)}
-        onShare={() => photo && shareFile(photo)}
+        onShare={() => photo && fetchFile(photo)}
       />
     </KeyboardScreen>
   );

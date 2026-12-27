@@ -1,16 +1,18 @@
 // Model3D mobile app: the app's own screens for chat (with translation and files), notices, tasks (take, download, upload
 // results), briefs (feedback and samples) and the person's account. It talks to the platform's API and reads the platform's
-// pages as data (X-M3D-Page: 1); it never shows the website itself. Signs in or joins as an app (tokens in secure storage),
-// keeps a live connection while open, registers for phone notifications, and offers updates published on the platform (Android).
+// pages as data (X-M3D-Page: 1). A page it has no screen for opens in it as the site shows it, signed in (screens/site/
+// SitePage.tsx). Signs in or joins as an app (tokens in secure storage), keeps a live connection while open, registers for phone
+// notifications when the person wants them, and offers updates published on the platform (Android).
 // The places it offers are the ones the website's menu gives the person (src/services/places.ts); the look is the website's (src/ui/theme.ts).
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import type React from 'react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { loadSite } from './src/services/config';
 import { t } from './src/services/i18n';
+import { consent } from './src/services/privacy';
 import { watchUpdates } from './src/services/update';
 import { Navigation } from './src/ui/app/Navigation';
 import { useAppearance } from './src/ui/app/useAppearance';
@@ -22,6 +24,7 @@ import { Launch } from './src/ui/components/Feedback';
 import { MotionProvider } from './src/ui/components/Motion';
 import Recovery from './src/ui/components/Recovery';
 import Password from './src/ui/screens/account/Password';
+import { AskConsent } from './src/ui/screens/account/Privacy';
 import SignIn from './src/ui/screens/account/SignIn';
 import { RequiredUpdate } from './src/ui/screens/account/updates';
 import Waiting from './src/ui/screens/account/Waiting';
@@ -29,6 +32,8 @@ import { c, dark, FONTS } from './src/ui/theme';
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts(FONTS);
+  // Nothing is sent or asked of the platform before this person agreed to how the app uses information
+  const [agreed, setAgreed] = useState(() => !!consent());
   const { state, account, reachable, signedIn, signOut, restore, failed } = useSession();
   const { required, setRequired, askUpdate, recall } = useRequiredUpdate();
   const waiting = Boolean(account?.status && account.status !== 'active');
@@ -37,6 +42,7 @@ export default function App() {
   const { places, briefs } = usePlaces(active ? account : null, !!account);
 
   useEffect(() => {
+    if (!agreed) return;
     const check = () => askUpdate().catch(() => {});
     const stopUpdates = watchUpdates(check);
     (async () => {
@@ -45,10 +51,11 @@ export default function App() {
       await Promise.all([restore(), check()]);
     })().catch(failed);
     return stopUpdates;
-  }, [askUpdate, recall, restore, failed]);
+  }, [agreed, askUpdate, recall, restore, failed]);
 
   let body: React.ReactNode;
   if (!fontsLoaded && !fontError) body = <Launch />;
+  else if (!agreed) body = <AskConsent done={() => setAgreed(true)} />;
   else if (required) body = <RequiredUpdate rel={required.latest} retry={askUpdate} />;
   else if (state === 'loading') body = <Launch />;
   else if (state === 'signOutFailed') body = <Empty title={t.signOutIncomplete} action={t.retry} onAction={signOut} />;

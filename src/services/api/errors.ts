@@ -3,6 +3,8 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message?: string,
+    /** The most the site takes, when that is why it refused: bytes in a file, or in a day */
+    public max?: number,
   ) {
     super(message || code);
   }

@@ -9,6 +9,7 @@ import {
   draftOf,
   endEdit,
   insertAt,
+  leaveGone,
   startEdit,
   startReply,
   takeBack,
@@ -16,7 +17,7 @@ import {
 import { type Msg, type Pending, quoteOf } from '../../../services/chat/messages';
 import { discardUpload, localFile, sizeOf } from '../../../services/files';
 import { fill, t, w } from '../../../services/i18n';
-import { confirm, menu } from '../../components';
+import { confirm, type MenuItem, menu } from '../../components';
 import type { Gif } from './ChatPicker';
 import { CameraOff, pickAttachments, type Source, type Upload } from './pickAttachment';
 import type { useConversation } from './useConversation';
@@ -26,9 +27,14 @@ import { fits, useSend } from './useSend';
 /** How many photos and files go at once */
 const MAX_STAGED = 9;
 
-/** toNewest: shows the end of the chat, where a new message appears */
-export function useMessageBox(id: string, conversation: ReturnType<typeof useConversation>, toNewest: () => void) {
-  const { merge, change, reload, visible } = conversation;
+/** toNewest: shows the end of the chat, where a new message appears; about: the shot the chat was opened for */
+export function useMessageBox(
+  id: string,
+  conversation: ReturnType<typeof useConversation>,
+  toNewest: () => void,
+  about?: string,
+) {
+  const { merge, change, reload, visible, goneMessages } = conversation;
   const { box, saved, pending, discard } = useOutbox(id, merge);
   const [gif, setGif] = useState<Gif | null>(null);
   // Chosen and not sent yet. Left behind with the chat: their copies go
@@ -45,8 +51,10 @@ export function useMessageBox(id: string, conversation: ReturnType<typeof useCon
     text: saved.draft,
     editing: null,
     replying: saved.reply ?? null,
+    shot: about ?? saved.shot ?? null,
   });
-  const { text, editing, replying } = compose;
+  const { text, editing, replying, shot } = compose;
+  useEffect(() => setCompose(b => leaveGone(b, goneMessages)), [goneMessages]);
   const setText = useCallback((v: string) => setCompose(b => ({ ...b, text: v })), []);
   const cancelReply = () => setCompose(b => ({ ...b, replying: null }));
   /** A quick reply chosen in an empty chat goes after the draft, unless it would become too long */
@@ -54,10 +62,13 @@ export function useMessageBox(id: string, conversation: ReturnType<typeof useCon
     (v: string) => setCompose(b => ({ ...b, text: insertAt(b.text, v, null, true)?.text ?? b.text })),
     [],
   );
-  useDraft(box, draftOf(compose), replying);
+  useDraft(box, draftOf(compose), replying, shot);
   const send = useSend(box, reload);
 
-  /** Sends something new, one message after the other; the first is the answer to the quoted message if there is one */
+  /**
+   * Sends something new, one message after the other; the first is the answer to the quoted message if there is one, and the
+   * last carries the shot, as it carries the words
+   */
   function answer(...messages: Partial<Pending>[]) {
     let before: Promise<void> | undefined;
     messages.forEach((over, i) => {
@@ -68,17 +79,18 @@ export function useMessageBox(id: string, conversation: ReturnType<typeof useCon
           text: '',
           ...over,
           ...(replying && !i ? { reply: replying } : {}),
+          ...(shot && i === messages.length - 1 ? { shots: [shot] } : {}),
         },
         before,
       );
     });
-    cancelReply();
+    setCompose(b => ({ ...b, replying: null, shot: null }));
     // written while reading older messages: show it, or it looks as if it had not been sent
     toNewest();
   }
   async function submit() {
     const v = text.trim();
-    if (!v && ((!gif && !staged.length) || editing)) return;
+    if (!v && ((!gif && !shot && !staged.length) || editing)) return;
     if (editing) {
       if (!(await change(() => post(`/chat/api/c/${id}/messages/${editing.seq}/edit`, { text: v })))) return;
       setCompose(b => (b.editing?.seq === editing.seq ? endEdit(b) : b));
@@ -133,7 +145,8 @@ export function useMessageBox(id: string, conversation: ReturnType<typeof useCon
     discardUpload(x.uri);
     setStaged(old => old.filter(y => y !== x));
   }
-  function attachMenu() {
+  /** more: what else the box offers there */
+  function attachMenu(more: MenuItem[]) {
     menu(
       w('chat.Composer.attachAFileOrImage'),
       undefined,
@@ -141,6 +154,7 @@ export function useMessageBox(id: string, conversation: ReturnType<typeof useCon
         { text: t.camera, onPress: () => attach('camera') },
         { text: t.photo, onPress: () => attach('photo') },
         { text: t.file, onPress: () => attach('file') },
+        ...more,
       ],
       t.cancel,
     );
@@ -188,6 +202,8 @@ export function useMessageBox(id: string, conversation: ReturnType<typeof useCon
       unstage,
       replying: editing ? null : replying,
       cancelReply,
+      shot: editing ? null : shot,
+      dropShot: () => setCompose(b => ({ ...b, shot: null })),
       editing: !!editing,
       cancelEdit: () => setCompose(endEdit),
       attach: attachMenu,

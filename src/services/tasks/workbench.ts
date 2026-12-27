@@ -41,7 +41,9 @@ export type RowData = {
   fullPayHours?: number | null;
   refused?: { at: string; text: string } | null;
   clockWaits?: number | null;
-  abandonFeeMinor?: number;
+  /** Give up: '' not mine to give up, 'group' or 'repair' where the shot goes; and what it costs, in RMB fen */
+  giveUp?: '' | 'group' | 'repair';
+  giveUpFeeMinor?: number;
   timeMs: number;
   day: string;
   dayLabel: string;
@@ -51,7 +53,6 @@ export type RowData = {
   late: boolean;
   claimDue: { halfPayAt: number; releaseAt: number | null } | null;
   fixDue?: number | null;
-  releaseFeeMinor?: number;
   sub: {
     name: string;
     at: string;
@@ -74,7 +75,6 @@ export type RowData = {
     upheld: { at: string; note: NotePart[] } | null;
   } | null;
   canAppeal: boolean;
-  canAbandon: boolean;
   canFinalAbandon: boolean;
   compare: string;
   rejected: string;
@@ -119,6 +119,14 @@ const keptName = (org: string, tab: WorkTab) => `work-${org}-${tab}`;
 export const keepWork = (org: string, tab: WorkTab, d: WorkPage) =>
   keepAnswer(keptName(org, tab), { ...d, message: '', errorMsg: '', uploaded: null });
 export const keptWork = (org: string, tab: WorkTab) => keptAnswer<WorkPage>(keptName(org, tab));
+/** A shot as the lists kept on the phone show it: first the one of the tab it was opened from */
+export async function keptRow(org: string, id: string, tab: WorkTab): Promise<{ row: RowData; tab: WorkTab } | null> {
+  for (const which of [tab, ...TAB_ORDER.filter(x => x !== tab)]) {
+    const row = (await keptWork(org, which))?.rows.find(r => r.id === id);
+    if (row) return { row, tab: which };
+  }
+  return null;
+}
 
 /** The work group and tab that list the shot now, as the site's own link for it (/work/shot/ID) finds them; null: not a workbench */
 export async function locateTask(id: string): Promise<{ org: string; tab: WorkTab } | null> {

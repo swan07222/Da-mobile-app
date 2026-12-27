@@ -1,26 +1,29 @@
-// One shot, as its row on the website's workbench opens (website areas/workbench/Row.tsx, QuickUpload.tsx): how it stands
-// (ShotCard.tsx), the same actions (TaskActions.tsx) and the upload of the finished ZIP (UploadSection.tsx). Everything goes
-// through the workbench's own addresses with the app's sign-in.
+// One shot, as its row on the website's workbench opens (website areas/workbench/row/Row.tsx, QuickUpload.tsx): its picture and
+// how it stands (ShotCard.tsx), the same actions (TaskActions.tsx) and the upload of the finished ZIP (UploadSection.tsx).
+// Everything goes through the workbench's own addresses with the app's sign-in; files on their way are jobs, which go on when
+// the shot is left (services/tasks/jobs.ts).
 import { useHeaderHeight } from '@react-navigation/elements';
-import { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import { ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { postForm } from '../../../services/api';
+import { askAboutShot } from '../../../services/chat/shots';
 import { t, w } from '../../../services/i18n';
-import type { WorkTab } from '../../../services/notify';
+import { go, type WorkTab } from '../../../services/notify';
+import { askForZip, shotJobs, shotPath } from '../../../services/tasks/jobs';
 import { lookup } from '../../../services/tasks/transfers';
 import { goneText } from '../../../services/tasks/words';
-import { Empty, Flash, KeyboardScreen } from '../../components';
+import { Empty, Flash, KeyboardScreen, Said } from '../../components';
 import { useAlive } from '../../hooks/useAlive';
 import { useFocusRefresh } from '../../hooks/useFocusRefresh';
+import { useJobs } from '../../hooks/useJobs';
 import { useNow } from '../../hooks/useNow';
 import { c } from '../../theme';
 import { ShotCard } from './ShotCard';
+import { ShotPicture } from './ShotPicture';
 import { TaskActions } from './TaskActions';
 import { UploadSection } from './UploadSection';
-import { useJob } from './useJob';
 import { useShot } from './useShot';
-import { useTaskDownload } from './useTaskDownload';
+import { useShotForms } from './useShotForms';
 import { useTaskUpload } from './useTaskUpload';
 
 const LIVE = ['work', 'resync'] as const;
@@ -36,68 +39,69 @@ export default function Task({
   tab: WorkTab;
   navigation?: { setOptions: (o: object) => void };
 }) {
-  const [replaceOpen, setReplaceOpen] = useState(false);
   const alive = useAlive();
-  const { row, tab, error, gone, setGone, local, setLocal, taskFile, load, revision } = useShot(
-    org,
-    id,
-    firstTab,
-    alive,
-  );
+  const { row, tab, error, gone, kept, local, load, revision } = useShot(org, id, firstTab, alive);
+  const { busy, msg, say, act, form } = useShotForms(tab, load, alive);
+  const jobs = useJobs(shotJobs(org, id));
   const now = useNow();
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
-  const { lock, busy, msg, say, act } = useJob(alive);
   // a shot opened by a notification does not know its name yet
   const heading = row?.code || row?.name;
   useEffect(() => {
     if (heading) navigation?.setOptions({ title: heading });
   }, [heading, navigation]);
-  const base = `/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(id)}`;
-  const taskRef = { org, id, tab, title: row?.code || row?.name || id };
-
-  const download = useTaskDownload({
-    taskRef,
-    base,
-    row,
-    taskFile,
-    lock,
+  const base = shotPath(org, id);
+  const task = { org, id, tab, title: heading || id };
+  const upload = useTaskUpload(
+    task,
+    jobs.find(j => j.upload),
     alive,
-    say,
-    onGone: () => setGone(true),
-    onSaved: setLocal,
-    onOpened: load,
-  });
-  const upload = useTaskUpload({ taskRef, lock, alive, onChecked: load });
-  // Reviewed, taken or withdrawn elsewhere while it is open. Not during a transfer: each piece sent is such an event too,
-  // and the shot is read again when the transfer ends.
+  );
+
+  // Reviewed, taken or withdrawn elsewhere while it is open. Not during a transfer: each piece sent is such an event too, and
+  // the shot is read again when the transfer ends.
+  const moving = jobs.some(j => j.state !== 'over');
+  const quiet = useRef(false);
+  quiet.current = moving && !!row;
   const refresh = useCallback(() => {
-    if (!lock.current) void load();
-  }, [load, lock]);
+    if (!quiet.current) void load();
+  }, [load]);
   useFocusRefresh(refresh, revision, LIVE);
-  const openTask = useEffectEvent(() => {
+  const wasMoving = useRef(moving);
+  useEffect(() => {
+    if (wasMoving.current && !moving) void load();
+    wasMoving.current = moving;
+  }, [moving, load]);
+
+  const recall = useEffectEvent(() => {
     try {
-      if (upload.recall()) setReplaceOpen(true);
-      if (lookup(taskRef, 'download')) say({ kind: 'warn', text: t.pendingZip });
+      if (!jobs.length && lookup(task, 'download')) say({ kind: 'warn', text: t.pendingZip });
     } catch {
       say({ kind: 'bad', text: t.storageError });
     }
   });
-
   useEffect(() => {
-    openTask();
+    recall();
   }, []);
 
-  /** A workbench form (claim, withdraw, appeal): the site's answer (?msg / ?err) shown at the top, the shot read again */
-  const form = useCallback(
-    (name: string, path: string, fields: Record<string, string>) =>
-      act(name, async () => {
-        const res = await postForm(`${path}${path.includes('?') ? '&' : '?'}tab=${tab}`, fields);
-        say({ kind: 'ok', text: res.ok || t.submitted });
-        await load();
-      }),
-    [act, say, tab, load],
-  );
+  /** Taking it without its ZIP. The same question as before a download comes first: its answer names the guide to be read */
+  async function take() {
+    let refused = false;
+    await act('take', async () => {
+      const may = await askForZip(org, id);
+      if (may.refused) {
+        refused = true;
+        say(may.refused);
+      }
+    });
+    if (!refused) await form('take', `${base}/claim`, { action: 'take' });
+  }
+  const askAbout = () =>
+    void act('ask', async () => {
+      const chat = await askAboutShot(id);
+      go({ name: 'Chat', params: chat });
+    });
 
   // Gone also while it was open: an abandoned shot is the repairers' now, and its old buttons would only be refused
   if (gone || !row) {
@@ -113,16 +117,24 @@ export default function Task({
         contentContainerStyle={{ padding: 16, paddingBottom: 40 + insets.bottom, gap: 12 }}
         keyboardShouldPersistTaps="handled"
       >
-        {!!msg && <Flash kind={msg.kind} text={msg.text} />}
+        <Said message={msg} forget={() => say(null)} />
+        {kept && <Flash kind="warn" text={t.savedCopy} />}
+        <ShotPicture r={row} base={base} />
         <ShotCard r={row} now={now} base={base} appealing={busy === 'appeal'} form={form} />
-        <TaskActions r={row} base={base} zipName={zipName} local={local} busy={busy} download={download} form={form} />
-        <UploadSection
+        <TaskActions
           r={row}
+          task={task}
+          base={base}
           zipName={zipName}
-          upload={upload}
-          replaceOpen={replaceOpen}
-          toggleReplace={() => setReplaceOpen(v => !v)}
+          local={local}
+          downloads={jobs.filter(j => !j.upload)}
+          busy={busy}
+          off={moving}
+          form={form}
+          take={take}
+          askAbout={askAbout}
         />
+        <UploadSection r={row} zipName={zipName} upload={upload} off={moving} />
       </ScrollView>
     </KeyboardScreen>
   );

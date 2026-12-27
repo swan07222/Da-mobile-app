@@ -10,11 +10,7 @@ export function FinalAbandon({ busy, send }: { busy: boolean; send: (reason: str
   const [reason, setReason] = useState('');
   return (
     <View style={{ gap: 8 }}>
-      <Button
-        kind="danger"
-        title={`${w('common.finalAbandon')} ${open ? '▴' : '▾'}`}
-        onPress={() => setOpen(v => !v)}
-      />
+      <Button kind="danger" title={w('common.finalAbandon')} onPress={() => setOpen(v => !v)} />
       {open && (
         <View style={st.finalBox}>
           <Text style={st.label}>{w('workbench.Row.reasonForFinalAbandon')}</Text>

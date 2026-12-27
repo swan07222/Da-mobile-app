@@ -39,8 +39,9 @@ test('English and Chinese beta labels and deadline messages resolve', () => {
       'preferences',
       'profile',
       'reporting',
-      'openShot',
-      'uploadShot',
+      'pushAsk',
+      'agree',
+      'uploadUnfinished',
       'searchTasks',
     ]) {
       assert.match(t[key], languageCode === 'zh' ? /[\u3400-\u9fff]/ : /[A-Za-z]/, key);
@@ -103,7 +104,7 @@ test('mobile text stays legible on primary, secondary, warning and error surface
 });
 
 // diagnostics.ts of one phone: what it sent, the person's switches and the marks that outlive a restart
-function reports({ exits = [], fail = () => false } = {}) {
+function reports({ exits = [], fail = () => false, agreed = { reports: true } } = {}) {
   const sent = [];
   const switches = new Map();
   const marks = new Map();
@@ -127,6 +128,7 @@ function reports({ exits = [], fail = () => false } = {}) {
       },
     },
     './database': { preference: k => switches.get(k) },
+    './privacy': { consent: () => agreed },
   });
   return { ...diagnostics, sent, switches, marks };
 }
@@ -147,6 +149,22 @@ test('error reports hold a category only, stop with the switch and ignore previo
     { kind: 'render', message: 'TypeError', where: '5' },
     { kind: 'receipt', message: 'Error', where: '5' },
   ]);
+});
+
+test('no error report goes out before a yes to them, and a switch turned on since is one', () => {
+  for (const agreed of [null, { reports: false }]) {
+    const { reportFailure, reportsOn, sent, switches } = reports({ agreed });
+    reportFailure('render', new TypeError('x'));
+    assert.equal(reportsOn('diagnostics'), false);
+    switches.set('diagnostics', '1');
+    reportFailure('upload', new TypeError('x'));
+    reportFailure('render', new TypeError('x'));
+    assert.deepEqual(
+      sent.map(x => x.kind),
+      ['render'],
+      'transfers have their own switch',
+    );
+  }
 });
 
 test('an error outside the screens is reported, one that ends the app at the next start, each once', async () => {

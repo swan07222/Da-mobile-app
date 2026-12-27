@@ -1,10 +1,11 @@
 // What the app tells the platform when something goes wrong: a fixed category, the app's build and the account, never a message,
-// a file name, a task or any text. On until the person turns it off (screens/account/Reporting.tsx). The server applies the
-// same allowlist (website modules/apps/errors.js).
+// a file name, a task or any text. Only when the person agreed to it before the first start (services/privacy.ts) or turned it
+// on since (screens/account/Reporting.tsx). The server applies the same allowlist (website modules/apps/errors.js).
 import storage from 'expo-sqlite/kv-store';
 import { NativeModules, Platform } from 'react-native';
 import { ApiError, appBuild, post, sessionId } from './api';
 import { preference } from './database';
+import { consent } from './privacy';
 
 /** The fixed category of an error in the app's code; never the message, which may hold account data */
 export const errorKind = (error: unknown) =>
@@ -17,7 +18,10 @@ type Area = 'render' | 'js' | 'native' | 'upload' | 'download' | 'receipt';
 const TRANSFERS: Area[] = ['upload', 'download', 'receipt'];
 
 /** Whether the person lets these be sent */
-export const reportsOn = (name: 'diagnostics' | 'transferDiagnostics') => preference(name) !== '0';
+export function reportsOn(name: 'diagnostics' | 'transferDiagnostics') {
+  const own = preference(name);
+  return own == null ? consent()?.reports === true : own === '1';
+}
 const send = (kind: Area, message: string) => post('/api/v1/app/errors', { message, kind, where: appBuild || '' });
 
 export function reportFailure(area: Area, error: unknown, session = sessionId()) {

@@ -15,6 +15,12 @@ const DAY = 24 * HOUR;
 /** Less time than this is shown in red */
 export const SOON_MS = 30 * 60000;
 
+/** How near the client's date is; null: none */
+export const dueState = (r: RowData, now: number) =>
+  r.dueMs > 0 ? (r.dueMs < now ? 'late' : r.dueMs - now < 2 * DAY ? 'soon' : 'ahead') : null;
+/** client / project / package / folder */
+export const whereOf = (r: RowData) => [r.client, r.production, r.project, r.folder].filter(Boolean).join(' / ');
+
 /** The shot's name with its code after it, the tags, the status chip, who is responsible and the due date */
 export function TitleLine({ r, now }: { r: RowData; now: number }) {
   let chip: React.ReactNode;
@@ -38,7 +44,7 @@ export function TitleLine({ r, now }: { r: RowData; now: number }) {
       <Pill tone="pass" text={r.final || r.state === 'final' ? w('common.clientApproved') : w('common.approved2')} />
     );
   const done = r.state === 'approved' || r.state === 'final';
-  const due = r.dueMs > 0 ? (r.dueMs < now ? 'late' : r.dueMs - now < 2 * DAY ? 'soon' : '') : null;
+  const due = dueState(r, now);
   const split = r.code && r.name.endsWith(` · ${r.code}`);
   return (
     <View style={{ gap: 6 }}>
@@ -62,7 +68,7 @@ export function TitleLine({ r, now }: { r: RowData; now: number }) {
         {!done && r.claim === 'other' && (
           <Pill tone="other" text={w('workbench.Row.responsible', { name: memberOf(r) })} />
         )}
-        {due !== null && (
+        {due && (
           <Text
             style={[
               st.due,
@@ -87,13 +93,13 @@ export function MetaLine({ r }: { r: RowData }) {
     r.video ? (r.durationSec > 0 ? fmtDur(r.durationSec) : w('workbench.Row.lengthPending')) : '',
     r.video && r.durationSec > 0 ? payText(r) : '',
   ].filter(Boolean);
-  const where = `${r.client ? `${r.client} / ` : ''}${r.production ? `${r.production} / ` : ''}${r.project}${r.folder ? ` / ${r.folder}` : ''}`;
+  const where = whereOf(r);
   return (
     <View style={{ gap: 2 }}>
       <Text style={st.meta} numberOfLines={2}>
         {parts.join('  ·  ')}
       </Text>
-      {!!where.trim() && (
+      {!!where && (
         <Text style={st.meta} numberOfLines={1}>
           {where}
         </Text>
@@ -102,15 +108,15 @@ export function MetaLine({ r }: { r: RowData }) {
   );
 }
 
-/** One main deadline, a clock time in Beijing with the time left (Row.tsx Deadline) */
-export function Deadline({ r, now }: { r: RowData; now: number }) {
+/** One main deadline, a clock time in Beijing with the time left (Row.tsx Deadline). short: without what comes after it */
+export function Deadline({ r, now, short }: { r: RowData; now: number; short?: boolean }) {
   const line = (text: string, late = false, small?: string) => (
     <View style={{ gap: 2 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
         <Icon name="clock" size={14} color={late ? c.red : c.text2} />
         <Text style={[st.deadline, late && { color: c.red, ...type(600) }]}>{text}</Text>
       </View>
-      {!!small && <Text style={st.small}>{small}</Text>}
+      {!!small && !short && <Text style={st.small}>{small}</Text>}
     </View>
   );
   const d = r.claimDue;
@@ -135,7 +141,8 @@ export function Deadline({ r, now }: { r: RowData; now: number }) {
     return release
       ? line(w('workbench.Row.uploadBy', { time: fmtTimeBj(release), left: leftText(release - now) }), soon(release))
       : null;
-  const past = now >= d.halfPayAt;
+  // the site has the last word: this clock ticks every 30 s, and the phone's may be wrong
+  const past = r.late || now >= d.halfPayAt;
   if (!past)
     return line(
       w('workbench.Row.fullPayUntil', { time: fmtTimeBj(d.halfPayAt), left: leftText(d.halfPayAt - now) }),
@@ -212,10 +219,6 @@ export function SubLine({ r }: { r: RowData }) {
     </Text>
   );
 }
-
-/** The left border of a row by its state (org.css .wk-row.is-*) */
-export const rowAccent = (r: RowData) =>
-  r.state === 'fix' ? c.red : r.state === 'todo' ? (r.phase === 'taken' ? c.work : c.lineStrong) : c.ink;
 
 const st = StyleSheet.create({
   name: { fontSize: 17, color: c.text, lineHeight: 23, ...type(700) },

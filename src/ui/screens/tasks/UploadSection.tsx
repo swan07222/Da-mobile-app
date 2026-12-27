@@ -1,40 +1,37 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
-import { t, w } from '../../../services/i18n';
+import { useState } from 'react';
+import { StyleSheet, Text } from 'react-native';
+import { w } from '../../../services/i18n';
 import { memberOf } from '../../../services/tasks/words';
 import type { RowData } from '../../../services/tasks/workbench';
-import { Button, Flash } from '../../components';
+import { FoldLine } from '../../components';
 import { c, fs, type } from '../../theme';
 import { Card } from './Card';
-import { UploadPanel } from './UploadPanel';
-import type { useTaskUpload } from './useTaskUpload';
+import { UploadPanel, UploadState } from './UploadPanel';
+import type { TaskUpload } from './useTaskUpload';
 
 /** Whether this person may send a ZIP for the shot now, and the panel to do it (UploadPanel.tsx) */
 export function UploadSection({
   r,
   zipName,
   upload,
-  replaceOpen,
-  toggleReplace,
+  off,
 }: {
   r: RowData;
   zipName: string;
-  upload: ReturnType<typeof useTaskUpload>;
-  /** Under review the panel is folded away behind "found a mistake" */
-  replaceOpen: boolean;
-  toggleReplace: () => void;
+  upload: TaskUpload;
+  off: boolean;
 }) {
-  const { up, upMsg, saved } = upload;
+  // Under review the panel is folded away behind "found a mistake"; an upload begun earlier opens it
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const replacing = chosen ?? !!upload.saved;
   const canUpload = r.state !== 'approved' && r.state !== 'final' && !r.trialOf;
-  const panel = <UploadPanel r={r} zipName={zipName} upload={upload} />;
+  const shown = canUpload && r.claim !== 'other' && (r.state !== 'review' || replacing);
+  const panel = <UploadPanel r={r} zipName={zipName} upload={upload} off={off} />;
   return (
     <>
-      {!!upMsg && !saved && (!canUpload || (r.state === 'review' && !replaceOpen) || r.claim === 'other') && (
-        <Flash kind={upMsg.kind} text={upMsg.text} detail={upMsg.detail} />
-      )}
-      {saved?.checking && (!canUpload || r.claim === 'other') && (
+      {!shown && (upload.up || !!upload.said || !!upload.saved?.checking) && (
         <Card>
-          <Button title={t.checkZip} busy={!!up} onPress={() => upload.checkResult(saved)} />
-          {!!upMsg && <Flash kind={upMsg.kind} text={upMsg.text} detail={upMsg.detail} />}
+          <UploadState upload={upload} />
         </Card>
       )}
       {canUpload && (
@@ -45,17 +42,12 @@ export function UploadSection({
             </Text>
           ) : r.state === 'review' ? (
             <>
-              <Pressable
-                onPress={toggleReplace}
-                style={st.toggle}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: replaceOpen }}
-              >
-                <Text style={st.summaryLink}>
-                  {replaceOpen ? '▾' : '▸'} {w('workbench.Row.foundAMistakeUploadA')}
-                </Text>
-              </Pressable>
-              {replaceOpen && panel}
+              <FoldLine
+                title={w('workbench.Row.foundAMistakeUploadA')}
+                open={replacing}
+                onPress={() => setChosen(!replacing)}
+              />
+              {replacing && panel}
             </>
           ) : (
             <>
@@ -72,6 +64,4 @@ export function UploadSection({
 const st = StyleSheet.create({
   taken: { fontSize: fs.sm, color: c.text2, lineHeight: 20, ...type(400) },
   upnote: { fontSize: fs.sm, color: c.text2, ...type(400) },
-  toggle: { minHeight: 44, justifyContent: 'center' },
-  summaryLink: { fontSize: fs.sm, color: c.ink, ...type(600) },
 });

@@ -54,6 +54,16 @@ test('background suspends sockets and stale close callbacks cannot disconnect th
   sockets[1].onopen();
   assert.equal(syncs, 1);
   assert.equal(timers.size, 0);
+  // the badges follow what changes about shots and what is done here, not every piece of somebody's upload
+  const heard = [];
+  live.onShots(() => heard.push('shots'));
+  live.on('step', () => heard.push('step'));
+  const hint = data => sockets[1].onmessage({ data: JSON.stringify({ event: 'work', data }) });
+  hint({ org: 'g1', shots: ['T1'], uploads: true });
+  assert.deepEqual(heard, []);
+  hint({ org: 'g1', shots: ['T1'] });
+  live.stepped();
+  assert.deepEqual(heard, ['shots', 'step']);
   sockets[0].onclose();
   assert.equal(live.isOnline(), true);
   sockets[1].onclose();
@@ -195,7 +205,7 @@ test('a found message is loaded with everything up to the oldest one shown, howe
   assert.deepEqual((await pageAround(5, 1441, empty)).messages, []);
 });
 
-test('Android transfer lifetime follows the initiating job across screen locks, cancellation and logout', async () => {
+test('one Android notice lives from the first transfer to the last, whatever screen is open', async () => {
   const calls = [];
   let startTask, stop, state;
   const appState = {
@@ -249,39 +259,60 @@ test('Android transfer lifetime follows the initiating job across screen locks, 
       },
     },
   });
+  const taken = () => calls.splice(0);
   const first = new AbortController();
   const download = await background.beginTransfer(first, false);
   let finished = false;
   const running = startTask({ ticket: 'ticket-1' }).then(() => {
     finished = true;
   });
-  await assert.rejects(background.beginTransfer(new AbortController(), true), /already running/);
-  appState.currentState = 'background';
-  const ready = background.waitForForeground(first.signal);
   download.progress(25.1);
   download.progress(25.9);
-  assert.equal(finished, false);
+  // a second one joins the same notice, which goes on showing the first
+  const upload = await background.beginTransfer(new AbortController(), true);
+  upload.progress(60);
+  assert.deepEqual(taken(), [
+    ['start', 'ticket-1', false, false, true],
+    ['progress', 'ticket-1', 25, false],
+    ['start', 'ticket-1', true, false, true],
+    ['progress', 'ticket-1', 25, false],
+  ]);
+  appState.currentState = 'background';
+  const ready = background.waitForForeground(first.signal);
   download.finish(false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(finished, false, 'the other one still runs');
+  assert.deepEqual(taken(), [['progress', 'ticket-1', 60, true]], 'now the notice shows the other one');
+  upload.finish(false);
+  upload.finish(true);
   await running;
   assert.equal(finished, true);
-  assert.deepEqual(calls, [
-    ['start', 'ticket-1', false, false, true],
-    ['progress', 'ticket-1', 25],
-    ['end', 'ticket-1', false],
-  ]);
+  assert.deepEqual(taken(), [['end', 'ticket-1', false]]);
   state('active');
   assert.ok(await ready);
-  const second = new AbortController();
-  const upload = await background.beginTransfer(second, true);
+
+  // The notice's Stop ends everything under it, and nothing of an older one
+  const both = [new AbortController(), new AbortController()];
+  const leases = [];
+  for (const ctrl of both) leases.push(await background.beginTransfer(ctrl, true));
   stop('ticket-1');
-  assert.equal(second.signal.aborted, false);
+  assert.ok(both.every(x => !x.signal.aborted));
   stop('ticket-2');
-  assert.equal(second.signal.aborted, true);
-  upload.finish(true);
-  assert.deepEqual(calls.at(-1), ['end', 'ticket-2', false]);
-  const interrupted = await background.beginTransfer(new AbortController(), true);
-  interrupted.finish(true);
-  assert.deepEqual(calls.at(-1), ['end', 'ticket-3', true]);
+  assert.ok(both.every(x => x.signal.aborted));
+  for (const lease of leases) lease.finish(true);
+  assert.deepEqual(taken().at(-1), ['end', 'ticket-2', false], 'stopped by the person: nothing to be reminded of');
+
+  // Cut off: a notice says so, but only for what is offered again in the profile
+  for (const [recoverable, remind] of [
+    [true, true],
+    [false, false],
+  ]) {
+    const lease = await background.beginTransfer(new AbortController(), true, recoverable);
+    lease.finish(true);
+    assert.equal(taken().at(-1)[2], remind);
+  }
+
+  appState.currentState = 'background';
   const last = new AbortController();
   const lease = await background.beginTransfer(last, false);
   const waiting = background.waitForForeground(last.signal);

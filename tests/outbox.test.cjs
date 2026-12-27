@@ -96,6 +96,25 @@ test('a chat opened again during a send shows it as being sent and hears how it 
   assert.deepEqual(again.load().items, []);
 });
 
+test('the shot a message is about waits with the draft and goes with the message, also after a restart', async () => {
+  const { state, boot } = phone();
+  const box = boot().outbox('c1');
+  box.saveDraft('', undefined, 's 1');
+  assert.equal(boot().outbox('c1').load().shot, 's 1', 'a shot alone is worth keeping');
+  state.answer = offline;
+  await assert.rejects(box.send({ ...text('message-3', 'Which lamp?'), shots: ['s 1'] }), /network/);
+  const again = boot().outbox('c1');
+  const [item] = again.load().items;
+  assert.deepEqual(item.shots, ['s 1']);
+  state.answer = async () => ({ message: { seq: 11 } });
+  await again.send(item);
+  assert.deepEqual(JSON.parse(state.sent.at(-1).body), { text: 'Which lamp?', cid: 'message-3', shots: ['s 1'] });
+  // with a file, the shots go in the form
+  const upload = { uri: 'cache/a.png', name: 'a.png', type: 'image/png', size: 3 };
+  await again.send({ ...text('message-4', ''), upload, shots: ['s 1', 's2'] });
+  assert.equal(state.sent.at(-1).body.get('shots'), 's 1,s2');
+});
+
 test('a captioned GIF keeps its bytes, reply and id when retried after a restart', async () => {
   const { disk, state, boot } = phone();
   const gif = require('../assets/gifs.json')[0];
@@ -421,4 +440,27 @@ test('nothing is sent again for a person who signed out meanwhile', async () => 
   connect(true);
   await quiet();
   assert.equal(p.state.sent.length, 1);
+});
+
+test('a draft and an unsent message stop quoting a message that was deleted', async () => {
+  const { state, boot } = phone();
+  state.answer = offline;
+  const app = boot();
+  const quote = seq => ({ seq, from: 'bo', fromName: 'Bo', text: `secret ${seq}`, file: '' });
+  const box = app.outbox('c1');
+  box.saveDraft('half a thought', quote(1));
+  await assert.rejects(box.send({ ...text('message-1', 'hello'), reply: quote(1) }));
+  await assert.rejects(box.send({ ...text('message-2', 'again'), reply: quote(2) }));
+  app.forgetQuotes('c1', new Set([1]));
+  app.forgetQuotes('constructor', new Set([1]));
+  const saved = boot().outbox('c1').load();
+  assert.equal(saved.draft, 'half a thought');
+  assert.equal(saved.reply, undefined);
+  assert.deepEqual(
+    saved.items.map(x => [x.text, x.reply?.seq]),
+    [
+      ['hello', undefined],
+      ['again', 2],
+    ],
+  );
 });

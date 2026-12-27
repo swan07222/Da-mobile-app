@@ -150,6 +150,11 @@ export function Flash({ text, kind = 'ok', detail }: { text: string; kind?: 'ok'
   );
 }
 
+/** A load failed and the screen keeps what it shows: without a connection, that it is what the phone saved last */
+export const Stale = ({ error }: { error: string }) => (
+  <Flash kind="warn" text={error === t.network ? t.savedCopy : error} />
+);
+
 /** A progress bar (.og-progress / .wk-live-bar) */
 export function Progress({ pct, warn }: { pct: number; warn?: boolean }) {
   return (

@@ -25,6 +25,19 @@ export async function readJson(r: Response) {
   }
 }
 
+const WORDS_MAX = 400;
+/** What the site says in a refused answer: JSON with the reason in words, or plain text; undefined when it says nothing */
+export async function reason(r: Response): Promise<string | undefined> {
+  if (/^text\/plain/i.test(r.headers?.get('content-type') || '')) {
+    const text = (await r.text().catch(() => '')).trim();
+    return text && text.length <= WORDS_MAX ? text : undefined;
+  }
+  const body = await readJson(r).catch(() => undefined);
+  if (typeof body?.message === 'string') return body.message;
+  // { error: 'some-code' } is for the app, not for the person
+  return typeof body?.error === 'string' && !/^[a-z0-9_.-]+$/i.test(body.error) ? body.error : undefined;
+}
+
 export async function raw(path: string, init: Options = {}, site = currentSite(), bearer = ''): Promise<Response> {
   const session = sessionId();
   const ctrl = new AbortController();
@@ -72,7 +85,8 @@ export async function json<T>(r: Response, uploadStatus = false): Promise<T> {
         : typeof body?.error === 'string' && !/^[a-z0-9_.-]+$/i.test(body.error)
           ? body.error
           : undefined;
-    throw new ApiError(r.status, body?.error || `http-${r.status}`, said);
+    const max = typeof body?.max === 'number' ? body.max : undefined;
+    throw new ApiError(r.status, body?.error || `http-${r.status}`, said, max);
   }
   return body as T;
 }

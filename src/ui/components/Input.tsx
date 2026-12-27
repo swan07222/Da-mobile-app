@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { type ComponentRef, type Ref, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 import { t } from '../../services/i18n';
 import { c, fs, r, type } from '../theme';
 import { Icon, type IconName } from './Icon';
 
-type InputProps = TextInputProps & { icon?: IconName };
+export type InputRef = ComponentRef<typeof TextInput>;
+type InputProps = TextInputProps & { icon?: IconName; ref?: Ref<InputRef> };
 export function Field({ label, hint, ...props }: InputProps & { label: string; hint?: string }) {
   return (
     <View style={{ marginBottom: 16 }}>

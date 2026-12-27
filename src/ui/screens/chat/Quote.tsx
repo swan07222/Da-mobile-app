@@ -14,17 +14,32 @@ export const replyLine = (q: Quoted) =>
 export const replyIcon = (q: Quoted): IconName | null =>
   q.text ? null : q.voice ? 'mic' : q.image ? 'image' : q.file ? 'clip' : null;
 
-/** The message a reply answers, at the top of the bubble; a tap goes to it */
-export function ReplyQuote({ q, mine, onPress }: { q: Reply; mine: boolean; onPress?: () => void }) {
+/** The message a reply answers, at the top of the bubble; a tap goes to it. onLongPress: the bubble's own, whose touch this takes */
+export function ReplyQuote({
+  q,
+  mine,
+  onPress,
+  onLongPress,
+}: {
+  q: Reply;
+  mine: boolean;
+  onPress?: () => void;
+  onLongPress?: () => void;
+}) {
   const icon = replyIcon(q);
   return (
-    <Pressable onPress={onPress} style={[st.quote, mine && st.quoteMine]} accessibilityRole="button">
+    <Pressable
+      onPress={onPress}
+      onLongPress={onLongPress}
+      style={[st.quote, mine && st.quoteMine]}
+      accessibilityRole="button"
+    >
       <Text style={[st.quoteName, mine && { color: c.onInk }]} numberOfLines={1}>
         {q.fromName}
       </Text>
       <View style={st.quoteRow}>
         {icon && <Icon name={icon} size={14} color={mine ? c.onInkMuted : c.muted} />}
-        <Text style={[st.quoteText, mine && { color: c.onInkMuted }]} numberOfLines={2}>
+        <Text style={[st.quoteText, mine && { color: c.onInkMuted }, q.gone && st.quoteGone]} numberOfLines={2}>
           {replyLine(q)}
         </Text>
       </View>
@@ -57,5 +72,6 @@ const st = StyleSheet.create({
   quoteMine: { backgroundColor: c.inkSoft },
   quoteName: { fontSize: fs.xs, color: c.text, ...type(700) },
   quoteText: { flexShrink: 1, fontSize: fs.sm, color: c.muted, ...type(400) },
+  quoteGone: { fontStyle: 'italic' },
   forwarded: { flexShrink: 1, marginBottom: 3, fontSize: fs.xs, fontStyle: 'italic', color: c.muted, ...type(400) },
 });

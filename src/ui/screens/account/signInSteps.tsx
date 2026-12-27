@@ -4,7 +4,7 @@
 import type React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { builtInSite } from '../../../services/config';
-import { lang, t, w } from '../../../services/i18n';
+import { inARow, lang, t, w } from '../../../services/i18n';
 import { Button, Field, Flash, JoinSteps } from '../../components';
 import { c, fs, title as titleType, type } from '../../theme';
 import type { SignInFlow } from './useSignIn';
@@ -143,7 +143,7 @@ export function joinStep(flow: SignInFlow) {
 
 /** The first step: a password, or an email address to send a code to */
 export function firstStep(flow: SignInFlow) {
-  const { mode, password, setPassword, go, switchTo, busy } = flow;
+  const { mode, password, setPassword, go, forgot, switchTo, busy } = flow;
   return (
     <>
       <Text accessibilityRole="header" style={[st.h1, titleType]}>
@@ -173,18 +173,23 @@ export function firstStep(flow: SignInFlow) {
         onSubmitEditing={mode === 'code' ? go : undefined}
       />
       {mode === 'password' ? (
-        <Field
-          key="password"
-          icon="lock"
-          label={t.password}
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          maxLength={200}
-          textContentType="password"
-          autoComplete="password"
-          onSubmitEditing={go}
-        />
+        <>
+          <Field
+            key="password"
+            icon="lock"
+            label={t.password}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            maxLength={200}
+            textContentType="password"
+            autoComplete="password"
+            onSubmitEditing={go}
+          />
+          <Pressable accessibilityRole="link" disabled={busy} onPress={forgot} style={st.forgot}>
+            <Text style={st.link}>{w('page.auth.forgotYourPassword')}</Text>
+          </Pressable>
+        </>
       ) : (
         <Text style={st.sub}>{w('page.auth.enterYourEmailAndWell')}</Text>
       )}
@@ -201,9 +206,7 @@ export function firstStep(flow: SignInFlow) {
           <Text style={st.link}>{w('page.auth.applyAsATasker')}</Text>
         </Pressable>
       </View>
-      <Text style={st.note}>
-        {w('page.auth.youStaySignedInFor')} {w('page.auth.forClientAccessContactYour')}
-      </Text>
+      <Text style={st.note}>{inARow(t.staySignedIn, w('page.auth.forClientAccessContactYour'))}</Text>
     </>
   );
 }
@@ -252,5 +255,6 @@ const st = StyleSheet.create({
   },
   applyLabel: { fontSize: fs.base, color: c.muted, ...type(400) },
   join: { justifyContent: 'center', minHeight: 48 },
+  forgot: { alignSelf: 'flex-end', justifyContent: 'center', minHeight: 44, marginTop: -12, marginBottom: 4 },
   link: { fontSize: fs.base, color: c.ink, textDecorationLine: 'underline', ...type(600) },
 });

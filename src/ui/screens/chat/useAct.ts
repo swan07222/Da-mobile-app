@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { errorText } from '../../../services/api';
-import { t } from '../../../services/i18n';
+import { chatError } from '../../../services/chat/errors';
 
 /** One press at a time that asks the site: busy names the one that is running ('' for none), error says why the last failed */
 export function useAct() {
@@ -12,7 +11,7 @@ export function useAct() {
     try {
       await job();
     } catch (e) {
-      setError(errorText(e, t.network));
+      setError(chatError(e));
     }
     setBusy('');
   }

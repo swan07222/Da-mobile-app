@@ -2,11 +2,12 @@ import type React from 'react';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import { currentSite } from '../../../services/config';
-import { onPushChange, PushNotConfigured, pushAvailable, pushEnabled, setPushEnabled } from '../../../services/device';
+import { pushAvailable } from '../../../services/device';
 import { t } from '../../../services/i18n';
 import { automaticUpdates, setAutomaticUpdates } from '../../../services/update';
 import { c, fs, type } from '../../theme';
 import { st as shared, Toggle } from './parts';
+import { usePush } from './usePush';
 
 /**
  * A setting and its value, read out as one unless the value is a control: a screen reader could not reach it then. stacked: one above the other, on a narrow screen or at a large type size
@@ -41,20 +42,7 @@ function Row({
 
 /** Phone notifications, automatic updates (Android) and the platform's address */
 export function Preferences({ stacked }: { stacked: boolean }) {
-  const [push, setPush] = useState(pushEnabled);
-  const [changingPush, setChangingPush] = useState(false);
-  useEffect(() => onPushChange(() => setPush(pushEnabled())), []);
-  const changePush = async (value: boolean) => {
-    setChangingPush(true);
-    try {
-      if (!(await setPushEnabled(value))) Alert.alert(t.notifications, t.pushPermission);
-    } catch (error) {
-      Alert.alert(t.error, error instanceof PushNotConfigured ? t.pushServerMissing : t.pushFailed);
-    } finally {
-      setPush(pushEnabled());
-      setChangingPush(false);
-    }
-  };
+  const push = usePush();
   const [auto, setAuto] = useState<boolean | null>(null);
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -68,13 +56,13 @@ export function Preferences({ stacked }: { stacked: boolean }) {
 
   return (
     <View style={shared.group}>
-      <Row label={pushAvailable ? t.pushLabel : t.notifications} stacked={stacked} control={pushAvailable}>
+      <Row label={t.notifications} stacked={stacked} control={pushAvailable}>
         {!pushAvailable ? (
           <Text style={[st.value, stacked && st.full]}>{t.pushUnavailable}</Text>
-        ) : changingPush ? (
-          <ActivityIndicator accessibilityLabel={t.pushLabel} />
+        ) : push.busy ? (
+          <ActivityIndicator color={c.ink} size="small" accessibilityLabel={t.notifications} />
         ) : (
-          <Toggle label={t.pushLabel} value={push} onChange={changePush} />
+          <Toggle label={t.notifications} value={push.on} onChange={on => void push.change(on)} />
         )}
       </Row>
       {/* iPhone: updates come from the App Store / TestFlight, not from the platform */}

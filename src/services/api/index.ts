@@ -13,8 +13,8 @@ export {
 } from './auth';
 export { appBuild, appVersion, clientHeaders, installedVersion } from './client';
 export { ApiError, errorText, unreachable } from './errors';
-export { readJson } from './http';
-export { api, page, post, postForm, request, uploadResponse } from './request';
+export { readJson, reason } from './http';
+export { api, page, post, postForm, refusal, request, uploadResponse } from './request';
 export {
   type Account,
   authHeaders,
@@ -24,6 +24,7 @@ export {
   lastAccount,
   refresh,
   serverLogout,
+  signedOutHere,
   signOut,
   siteImage,
 } from './session';

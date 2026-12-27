@@ -4,6 +4,7 @@
 import * as SecureStore from 'expo-secure-store';
 import storage from 'expo-sqlite/kv-store';
 import { currentSite } from '../config';
+import { connected } from '../online';
 import { clientHeaders } from './client';
 import { ApiError, unreachable } from './errors';
 import { authRequest, json, raw, readJson } from './http';
@@ -29,6 +30,8 @@ const REFRESH_KEY = 'm3d.refresh';
 const REFRESH_SITE_KEY = 'm3d.refreshSite';
 // This contains no credentials. It must survive a failed SecureStore deletion.
 const SIGNED_OUT = 'm3d.signedOut';
+/** The last person on this phone signed out, or was signed out */
+export const signedOutHere = () => isRestoreBlocked() || storage.getItemSync(SIGNED_OUT) !== null;
 const ACCOUNT_KEY = 'm3d.account'; // legacy profile removed on sign-out
 /** Who was signed in last and where, for opening the app without a connection */
 const LAST_KEY = 'm3d.lastAccount';
@@ -107,7 +110,7 @@ export async function remember(account: Account) {
 export async function lastAccount(): Promise<Account | null> {
   const id = sessionId();
   try {
-    if (isRestoreBlocked() || storage.getItemSync(SIGNED_OUT) !== null) return null;
+    if (signedOutHere()) return null;
     const [token, site, text] = await Promise.all([
       SecureStore.getItemAsync(REFRESH_KEY),
       SecureStore.getItemAsync(REFRESH_SITE_KEY),
@@ -130,7 +133,7 @@ export function refresh(): Promise<boolean> {
   return shareRefresh(async id => {
     await pendingWrites();
     checkSession(id);
-    if (isRestoreBlocked() || storage.getItemSync(SIGNED_OUT) !== null) {
+    if (signedOutHere()) {
       // Retry interrupted cleanup, but never send the leftover token to the server.
       await persist(async () => {
         checkSession(id);
@@ -186,9 +189,20 @@ export const authHeaders = () => ({ ...clientHeaders, Authorization: `Bearer ${a
  */
 export const siteImage = (path: string) =>
   accessValid() ? { uri: currentSite() + path, headers: authHeaders() } : undefined;
-/** The same, with the access token renewed first when it has run out */
+/** Its address alone: the phone shows the picture it kept, if it did */
+const keptImage = (path: string) => ({
+  uri: currentSite() + path,
+  headers: { ...clientHeaders, Authorization: '' },
+});
+/** The same, with the access token renewed first when it has run out. Without a connection: the one the phone kept */
 export async function freshImage(path: string) {
-  await freshToken();
+  if (!accessValid() && !connected()) return keptImage(path);
+  try {
+    await freshToken();
+  } catch (e) {
+    if (unreachable(e)) return keptImage(path);
+    throw e;
+  }
   return siteImage(path);
 }
 

@@ -47,6 +47,28 @@ test('a picture is never asked for with an access token that has run out', async
   assert.equal(refreshes, 1);
 });
 
+test('without a connection a picture is its address alone, for the copy the phone kept', async () => {
+  let offline = false;
+  const { api } = client(async () => {
+    if (offline) throw new TypeError('Network request failed');
+    return response({ ...tokens('a'), expiresIn: 900 });
+  });
+  await api.signIn('a', 'password');
+  const now = Date.now;
+  Date.now = () => now() + 15 * 60e3;
+  try {
+    offline = true;
+    const kept = await api.freshImage('/avatar/b');
+    assert.deepEqual([kept.uri, kept.headers.Authorization], ['https://example.test/avatar/b', '']);
+    offline = false;
+    // the app asks the site again now and then: that is how it learns the line is back
+    await api.api('/ping');
+    assert.equal((await api.freshImage('/avatar/b')).headers.Authorization, 'Bearer access-a');
+  } finally {
+    Date.now = now;
+  }
+});
+
 test('a page reply without props is an error the screen can retry, not an empty page', async () => {
   const { api } = client(async (url, init) => {
     if (url.endsWith('/login')) return response(tokens(JSON.parse(init.body).email));

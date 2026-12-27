@@ -1,0 +1,65 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const service = require('./service.cjs');
+
+const { placesOf, samePage } = service('places', { './api': {} });
+const me = { id: 'ann', name: 'Ann', roles: ['Online tasker', 'Team leader'] };
+const nav = [
+  {
+    key: 'mine',
+    name: 'Me',
+    items: [
+      { key: 'notices', href: '/notices', name: 'Announcements', badge: 2 },
+      { key: 'plan', href: '/plan', name: 'My plan' },
+      { key: 'tutorials', href: '/tutorials', name: 'Tutorials' },
+    ],
+  },
+  {
+    key: 'g1',
+    name: 'Group one',
+    items: [
+      { key: 'o-g1', href: '/g1/work', name: 'Workbench', badge: 3 },
+      { key: 'pr:my-documents', href: '/documents?production=pr', name: 'White-model guide' },
+      { key: 'pr:w-mine', href: '/work?production=pr&view=mine', name: 'My tasks' },
+      { key: 'tutorials', href: '/tutorials', name: 'Tutorials' },
+    ],
+    projects: [{ id: 'pr', name: 'Labels', href: '/work?production=pr', badge: 4 }],
+  },
+];
+
+test('the site says which places have a screen in the app; its other pages are listed, each once', () => {
+  const places = {
+    work: [{ org: 'g1', name: 'Harbour', badge: 3 }],
+    projects: [{ id: 'pr', name: 'Labels', flow: 'tasks', does: true, badge: 4 }],
+    pages: ['notices', 'earnings'],
+  };
+  const p = placesOf({ me, nav, places, chatUnread: 5 });
+  assert.deepEqual(p.work, places.work);
+  assert.deepEqual(p.projects, places.projects);
+  assert.equal(p.announcements, 2);
+  assert.equal(p.earnings, true);
+  assert.equal(p.plan, false, 'what the site leaves out has no screen, whatever the menu shows');
+  assert.equal(p.client, false);
+  assert.deepEqual(p.more, [{ href: '/tutorials', name: 'Tutorials', group: 'Me' }]);
+  assert.equal(p.me.roles, 'Online tasker · Team leader');
+  assert.equal(p.chatUnread, 5);
+});
+
+test('a site from before that is read by its menu', () => {
+  const p = placesOf({ me: { ...me, roles: 'Tasker' }, nav });
+  assert.deepEqual(p.work, [{ org: 'g1', name: 'Group one', badge: 3 }]);
+  assert.deepEqual(p.projects, [{ id: 'pr', name: 'Labels', flow: 'tasks', does: true, badge: 4 }]);
+  assert.equal(p.plan, true);
+  assert.equal(p.me.roles, 'Tasker');
+  // someone with nothing at all still has chats and a profile
+  const none = placesOf({});
+  assert.deepEqual([none.work, none.projects, none.more, none.me], [[], [], [], null]);
+  assert.equal(none.announcements, null);
+});
+
+test('a page is the same one after its form was saved', () => {
+  for (const at of ['/plan', '/plan?ok=1', '/plan?err=late&msg=x', '/plan?ok=1#top'])
+    assert.ok(samePage(at, '/plan'), at);
+  assert.ok(samePage('/dispatch?production=p&ok=1', '/dispatch?production=p'));
+  for (const at of ['/earnings', '/plan/x', '/plan?page=2', '/plan?book=1']) assert.ok(!samePage(at, '/plan'), at);
+});

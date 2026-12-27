@@ -1,7 +1,6 @@
 import { memo } from 'react';
 import { StyleSheet, Text } from 'react-native';
-import { w } from '../../../services/i18n';
-import { halfWhy, refusedText } from '../../../services/tasks/words';
+import { halfWhy, refusedText, whyText } from '../../../services/tasks/words';
 import type { RowData } from '../../../services/tasks/workbench';
 import { Flash } from '../../components';
 import { c, fs, type } from '../../theme';
@@ -9,6 +8,7 @@ import { Appeal } from './Appeal';
 import { Card } from './Card';
 import { ReviewNote } from './ReviewNote';
 import { Deadline, MetaLine, NextStep, SubLine, TitleLine } from './rowParts';
+import type { ShotForm } from './useShotForms';
 
 /**
  * How the shot stands: the status, who is responsible, length and pay, the one main deadline, the next step, the reviewer's
@@ -25,7 +25,7 @@ export const ShotCard = memo(function ShotCard({
   now: number;
   base: string;
   appealing: boolean;
-  form: (name: string, path: string, fields: Record<string, string>) => Promise<void>;
+  form: ShotForm;
 }) {
   const half = r.halfPay && r.payMinor !== null && !r.test && halfWhy(r);
   const note = (
@@ -44,11 +44,7 @@ export const ShotCard = memo(function ShotCard({
       {r.state !== 'fix' && note}
       <SubLine r={r} />
       {!!r.refused && (
-        <Flash
-          kind="bad"
-          text={refusedText(r)}
-          detail={r.refused.text ? `${w('workbench.QuickUpload.details')}: ${r.refused.text}` : undefined}
-        />
+        <Flash kind="bad" text={refusedText(r)} detail={r.refused.text ? whyText(r.refused.text) : undefined} />
       )}
     </Card>
   );

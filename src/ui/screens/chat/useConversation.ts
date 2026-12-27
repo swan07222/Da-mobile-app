@@ -1,12 +1,14 @@
 import { useIsFocused } from '@react-navigation/native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, AppState } from 'react-native';
-import { ApiError, api, errorText, post, sessionId } from '../../../services/api';
+import { ApiError, api, post, sessionId } from '../../../services/api';
 import { dropAnswer, keepAnswer, keptAnswer } from '../../../services/cache';
+import { deletedIn, forgetMessages, watchDeleted } from '../../../services/chat/deleted';
+import { chatError } from '../../../services/chat/errors';
 import { hearFileLimit } from '../../../services/chat/fileLimit';
-import { type Msg, type ReadMark, type Row, readersBy } from '../../../services/chat/messages';
+import { goneIn, type Msg, type ReadMark, type Row, readersBy, withoutGone } from '../../../services/chat/messages';
 import { catchUp, mergeMessages, pageAround, parsePage } from '../../../services/chat/sync';
-import { t, w } from '../../../services/i18n';
+import { w } from '../../../services/i18n';
 import * as live from '../../../services/live';
 import type { GroupConv } from './GroupInfo';
 
@@ -38,7 +40,11 @@ const KEEP_MS = 500;
  * (finding is true until then).
  */
 export function useConversation(id: string, seq = 0) {
-  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [loaded, setLoaded] = useState<Msg[]>([]);
+  // Whichever way this phone heard of a deletion: an answer that was already on its way still brings the message
+  const deleted = useSyncExternalStore(watchDeleted, () => deletedIn(id));
+  const goneMessages = useMemo(() => goneIn(loaded, deleted), [loaded, deleted]);
+  const msgs = useMemo(() => withoutGone(loaded, goneMessages), [loaded, goneMessages]);
   const [more, setMore] = useState(false);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [gone, setGone] = useState('');
@@ -62,7 +68,7 @@ export function useConversation(id: string, seq = 0) {
     void keptAnswer<Kept>(`chat-${id}`).then(kept => {
       if (!mounted || last.current || !Array.isArray(kept?.msgs) || !kept.msgs.length) return;
       fromPhone.current = true;
-      setMsgs(old => mergeMessages(kept.msgs, old));
+      setLoaded(old => mergeMessages(kept.msgs, old));
       setTitle(kept.title);
       setGroup(kept.group);
       setPeerRead(kept.peerRead);
@@ -76,14 +82,15 @@ export function useConversation(id: string, seq = 0) {
   useEffect(() => {
     if (!last.current || fromPhone.current || state !== 'ready') return;
     const timer = setTimeout(() => {
-      const kept: Kept = { msgs: msgs.slice(-KEPT_MESSAGES), title, group, peerRead, readBy };
+      const newest = msgs.filter(m => !m.deleted).slice(-KEPT_MESSAGES);
+      const kept: Kept = { msgs: newest, title, group, peerRead, readBy };
       void keepAnswer(`chat-${id}`, kept);
     }, KEEP_MS);
     return () => clearTimeout(timer);
   }, [id, state, msgs, title, group, peerRead, readBy]);
 
   const merge = useCallback((list: Msg[]) => {
-    if (list.length) setMsgs(old => mergeMessages(old, list));
+    if (list.length) setLoaded(old => mergeMessages(old, list));
   }, []);
   /** Changes a message on the site and shows the answer; says why if it did not work. Whether it did */
   const change = async (step: () => Promise<{ message: Msg }>) => {
@@ -91,7 +98,7 @@ export function useConversation(id: string, seq = 0) {
       merge([(await step()).message]);
       return true;
     } catch (e) {
-      Alert.alert(errorText(e, t.network));
+      Alert.alert(chatError(e));
       return false;
     }
   };
@@ -135,9 +142,13 @@ export function useConversation(id: string, seq = 0) {
       }
       try {
         if (history) {
-          const data = parsePage(await fetchPage(q));
-          merge(data.messages as Msg[]);
-          setMore(data.hasMore);
+          for (let page = q; page; ) {
+            const { messages, hasMore } = parsePage(await fetchPage(page));
+            merge(messages as Msg[]);
+            setMore(hasMore);
+            // nothing but deleted messages: there is nothing to see yet
+            page = hasMore && messages.length && messages.every(m => m.deleted) ? `?before=${messages[0].seq}` : '';
+          }
           return;
         }
         const show = (data: ReturnType<typeof parsePage>) => {
@@ -146,10 +157,12 @@ export function useConversation(id: string, seq = 0) {
             type?: string;
             boundedReads?: boolean;
             readBy?: ReadMark[];
+            deleted?: number[];
           };
+          forgetMessages(id, conv.deleted);
           if (fromPhone.current) {
             fromPhone.current = false;
-            setMsgs(mergeMessages([], data.messages as Msg[]));
+            setLoaded(mergeMessages([], data.messages as Msg[]));
           } else merge(data.messages as Msg[]);
           setPeerRead(Number(conv.peerRead) || 0);
           setReadBy(conv.type === 'group' && Array.isArray(conv.readBy) ? conv.readBy : null);
@@ -186,13 +199,14 @@ export function useConversation(id: string, seq = 0) {
   const refresh = useCallback(
     async (seq: number) => {
       try {
-        const d = await api<{ message: Msg }>(`/chat/api/c/${id}/messages/${seq}`);
-        merge([d.message]);
+        const { message } = await api<{ message: Msg }>(`/chat/api/c/${id}/messages/${seq}`);
+        // Only one that is loaded: an older one put before the others would hide what lies between them
+        setLoaded(old => (old.some(m => m.seq === seq) ? mergeMessages(old, [message]) : old));
       } catch {
         /* the next load shows it */
       }
     },
-    [id, merge],
+    [id],
   );
   const loadNew = useCallback(() => load('new'), [load]);
   // Reconcile older edits and recalls after a connection gap.
@@ -206,6 +220,8 @@ export function useConversation(id: string, seq = 0) {
     const offChat = live.on('chat', d => {
       // no longer in this group: the screen closes (Chat.tsx), there is nothing to read
       if ((d?.id && d.id !== id) || d?.gone) return;
+      // one was deleted: watchDeleted says so here as well
+      if (d?.change === 'delete') return;
       // one message changed (edited, recalled, a reaction): that one again
       if (d?.change && Number.isSafeInteger(Number(d.seq)) && Number(d.seq) > 0) {
         refresh(Number(d.seq));
@@ -232,6 +248,11 @@ export function useConversation(id: string, seq = 0) {
       older.current = false;
     });
   }, [more, first, load]);
+  // The newest messages were all deleted: what was said before them
+  const bare = more && msgs.length > 0 && msgs.every(m => m.deleted);
+  useEffect(() => {
+    if (bare) loadOlder();
+  }, [bare, loadOlder]);
   const [finding, setFinding] = useState(seq > 0);
   const search = useRef(false);
   useEffect(() => {
@@ -249,7 +270,7 @@ export function useConversation(id: string, seq = 0) {
           setMore(found.hasMore);
         },
         e => {
-          if (visible.current) Alert.alert(errorText(e, t.network));
+          if (visible.current) Alert.alert(chatError(e));
         },
       )
       .finally(() => {
@@ -263,6 +284,8 @@ export function useConversation(id: string, seq = 0) {
   };
   return {
     msgs,
+    /** Recalled and deleted ones */
+    goneMessages,
     more,
     state,
     finding,

@@ -1,33 +1,38 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { t, w } from '../../../services/i18n';
 import type { RowData } from '../../../services/tasks/workbench';
-import { Button, FilePick, Flash, Progress } from '../../components';
+import { Button, FilePick, JobLine, Said } from '../../components';
 import { c, fs, type } from '../../theme';
-import type { Message } from './useJob';
-import type { useTaskUpload } from './useTaskUpload';
+import type { TaskUpload } from './useTaskUpload';
 
-const uploadFlash = (m: Message) => (
-  <Flash
-    kind={m.kind}
-    text={m.text}
-    detail={m.detail ? `${w('workbench.QuickUpload.details')}: ${m.detail}` : undefined}
-  />
-);
+/** An upload on its way or being checked, and what was said of it */
+export function UploadState({ upload }: { upload: TaskUpload }) {
+  const { job, up, saved, said } = upload;
+  return (
+    <>
+      {up && job && <JobLine job={job} />}
+      {!!saved?.checking && !up && <Button title={t.checkZip} onPress={upload.check} />}
+      <Said message={said} />
+    </>
+  );
+}
 
 /** Choosing the finished ZIP, sending it and what the site says about it (website QuickUpload.tsx) */
 export function UploadPanel({
   r,
   zipName,
   upload,
+  off,
 }: {
   r: RowData;
   zipName: string;
-  upload: ReturnType<typeof useTaskUpload>;
+  upload: TaskUpload;
+  /** The shot's own ZIP is being fetched: not both at once */
+  off: boolean;
 }) {
-  const { up, upMsg, pick, saved } = upload;
+  const { up, pick, saved } = upload;
   return (
     <View style={{ gap: 8 }}>
-      {saved?.checking && <Button title={t.checkZip} busy={!!up} onPress={() => upload.checkResult(saved)} />}
       {!saved?.checking && (
         <>
           <FilePick
@@ -35,7 +40,7 @@ export function UploadPanel({
             empty={w('workbench.QuickUpload.notChosen')}
             file={pick}
             onPress={upload.choose}
-            disabled={!!up}
+            disabled={up}
           />
           <Button
             title={
@@ -45,32 +50,13 @@ export function UploadPanel({
                   ? w('workbench.QuickUpload.submitFix')
                   : w('workbench.QuickUpload.submit')
             }
-            disabled={!pick || !!up}
+            disabled={!pick || up || off}
             onPress={upload.send}
           />
           {!pick && !up && <Text style={st.small}>{w('workbench.QuickUpload.chooseThePackFirst')}</Text>}
         </>
       )}
-      {up && (
-        <View style={{ gap: 6 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <View style={{ flex: 1 }}>
-              <Progress pct={up.pct} />
-            </View>
-            <Text style={st.pct}>{up.pct}%</Text>
-          </View>
-          {up.pct < 100 && (
-            <Button
-              kind="danger"
-              small
-              title={t.stop}
-              onPress={upload.stopUpload}
-              style={{ alignSelf: 'flex-start' }}
-            />
-          )}
-        </View>
-      )}
-      {!!upMsg && uploadFlash(upMsg)}
+      <UploadState upload={upload} />
       <Text style={st.small}>
         {w('workbench.QuickUpload.onlyTheZipIsChecked')} <Text style={st.codeText}>{zipName}</Text>
         {w('workbench.QuickUpload.packItYourselfAndCheckIt')} {w('workbench.QuickUpload.resumeHint')}
@@ -81,6 +67,5 @@ export function UploadPanel({
 
 const st = StyleSheet.create({
   small: { fontSize: fs.xs, color: c.muted, lineHeight: 17, ...type(400) },
-  pct: { fontSize: fs.xs, color: c.text2, ...type(600, true) },
   codeText: { color: c.text, ...type(600, true) },
 });

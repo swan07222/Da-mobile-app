@@ -33,14 +33,17 @@ export function useOutbox(id: string, merge: (list: Msg[]) => void) {
 
 const PAUSE_MS = 400;
 /** Keeps what is typed: after a pause, when the app goes to the background and when the chat is left */
-export function useDraft(box: ReturnType<typeof outbox>, text: string, reply: Reply | null) {
-  const latest = useRef({ text, reply });
-  const save = useCallback(() => box.saveDraft(latest.current.text, latest.current.reply ?? undefined), [box]);
+export function useDraft(box: ReturnType<typeof outbox>, text: string, reply: Reply | null, shot: string | null) {
+  const latest = useRef({ text, reply, shot });
+  const save = useCallback(() => {
+    const { text, reply, shot } = latest.current;
+    box.saveDraft(text, reply ?? undefined, shot ?? undefined);
+  }, [box]);
   useEffect(() => {
-    latest.current = { text, reply };
+    latest.current = { text, reply, shot };
     const timer = setTimeout(save, PAUSE_MS);
     return () => clearTimeout(timer);
-  }, [text, reply, save]);
+  }, [text, reply, shot, save]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', s => {
       if (s !== 'active') save();

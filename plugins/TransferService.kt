@@ -1,12 +1,16 @@
 package cn.model3d.mobile
 
 import android.app.*
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import androidx.core.app.NotificationCompat
 import androidx.work.*
 import com.facebook.react.HeadlessJsTaskService
@@ -14,7 +18,10 @@ import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.*
 import com.facebook.react.jstasks.HeadlessJsTaskConfig
 import com.facebook.react.uimanager.ViewManager
+import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 private const val CHANNEL = "model3d.transfers"
 private const val PROGRESS = 4101
@@ -108,7 +115,8 @@ class TransferService : HeadlessJsTaskService() {
     return START_NOT_STICKY
   }
 
-  fun progress(value: Int) {
+  fun progress(value: Int, upload: Boolean) {
+    uploading = upload
     try { getSystemService(NotificationManager::class.java).notify(PROGRESS, notification(value)) }
     catch (_: SecurityException) { /* notification permission was revoked */ }
   }
@@ -163,8 +171,9 @@ class TransferModule(private val ctx: ReactApplicationContext) : ReactContextBas
     }
   }
 
-  @ReactMethod fun progress(key: String, percent: Int) {
-    main.post { if (TransferService.running == key) TransferService.instance?.progress(percent) }
+  // upload: which one of several transfers the notice is about now
+  @ReactMethod fun progress(key: String, percent: Int, upload: Boolean) {
+    main.post { if (TransferService.running == key) TransferService.instance?.progress(percent, upload) }
   }
 
   @ReactMethod fun end(key: String, keepReminder: Boolean) {
@@ -175,6 +184,37 @@ class TransferModule(private val ctx: ReactApplicationContext) : ReactContextBas
   }
 
   @ReactMethod fun clear() { main.post { clearRecovery(ctx) } }
+
+  /** Copies a file of the app into the phone's Downloads/Model3D, where every file app shows it (Android 10 and later) */
+  @ReactMethod fun save(uri: String, name: String, type: String, promise: Promise) {
+    if (Build.VERSION.SDK_INT < 29) return promise.reject("SAVE_FILE", "Android 10 or later")
+    thread(name = "Model3DSave") {
+      val resolver = ctx.contentResolver
+      var saved: Uri? = null
+      try {
+        val values = ContentValues().apply {
+          put(MediaStore.Downloads.DISPLAY_NAME, name)
+          put(MediaStore.Downloads.MIME_TYPE, type)
+          put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Model3D")
+          put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val target = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw IOException("insert")
+        saved = target
+        val from = File(Uri.parse(uri).path ?: throw IOException("path"))
+        (resolver.openOutputStream(target) ?: throw IOException("open")).use { out ->
+          from.inputStream().use { it.copyTo(out, 1 shl 20) }
+        }
+        values.clear()
+        values.put(MediaStore.Downloads.IS_PENDING, 0)
+        resolver.update(target, values, null, null)
+        promise.resolve(null)
+      } catch (e: Exception) {
+        // half a file is not left behind
+        try { saved?.let { resolver.delete(it, null, null) } } catch (_: Exception) { }
+        promise.reject("SAVE_FILE", e)
+      }
+    }
+  }
 }
 
 class TransferPackage : ReactPackage {

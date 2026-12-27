@@ -49,7 +49,8 @@ export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, tr
         <Text style={st.dayText}>{item.label}</Text>
       </View>
     );
-  if (item.kind === 'sys') return <SystemCard m={item.m} />;
+  if (item.kind === 'sys')
+    return <SystemCard m={item.m} onLongPress={item.m.mayDelete ? () => h.actions(item.m) : undefined} />;
   const { m, p } = item;
   const mine = item.from === me;
   const reply = m?.reply || p?.reply;
@@ -73,7 +74,7 @@ export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, tr
       )}
       <View style={[st.row, mine ? { justifyContent: 'flex-end' } : { paddingLeft: 28 }]}>
         {m?.recalled ? (
-          <View style={[st.bubble, st.recalled]}>
+          <Pressable onLongPress={m.mayDelete ? actions : undefined} style={[st.bubble, st.recalled]}>
             <Text style={st.recalledText}>
               {mine ? w('chat.Messages.youRecalled') : w('chat.Messages.messageRecalled')}
             </Text>
@@ -82,7 +83,7 @@ export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, tr
                 {w('chat.Messages.originally')}: {m.original.text || m.original.file?.name}
               </Text>
             )}
-          </View>
+          </Pressable>
         ) : (
           <Pressable
             onLongPress={actions}
@@ -96,7 +97,7 @@ export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, tr
             ]}
           >
             {!!m?.forwarded && <Forwarded name={m.forwarded.fromName} mine={mine} />}
-            {reply && <ReplyQuote q={reply} mine={mine} onPress={() => h.jump(reply.seq)} />}
+            {reply && <ReplyQuote q={reply} mine={mine} onPress={() => h.jump(reply.seq)} onLongPress={actions} />}
             <MessageBody m={m} p={p} mine={mine} conv={conv} onLongPress={actions} />
             {(m?.editedAt || mine) && (
               <Text style={[st.meta, { textAlign: mine ? 'right' : 'left', marginTop: 2 }, mine && { color: c.work }]}>

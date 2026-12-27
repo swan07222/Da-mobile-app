@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { w } from '../../../services/i18n';
-import { Button, Input } from '../../components';
+import { Button, FoldLine, Input } from '../../components';
 import { c, fs, type } from '../../theme';
 
 /** Under a rejection: ask another reviewer to look, once per version */
@@ -10,16 +10,7 @@ export function Appeal({ busy, send }: { busy: boolean; send: (reason: string) =
   const [reason, setReason] = useState('');
   return (
     <View style={{ marginTop: 10 }}>
-      <Pressable
-        onPress={() => setOpen(v => !v)}
-        style={st.toggle}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-      >
-        <Text style={st.summaryLink}>
-          {open ? '▾' : '▸'} {w('workbench.Row.disagreeAskAnotherReviewerTo')}
-        </Text>
-      </Pressable>
+      <FoldLine title={w('workbench.Row.disagreeAskAnotherReviewerTo')} open={open} onPress={() => setOpen(v => !v)} />
       {open && (
         <View style={{ gap: 8, marginTop: 8 }}>
           <Text style={st.small}>{w('workbench.Row.appealPausesClock')}</Text>
@@ -47,7 +38,5 @@ export function Appeal({ busy, send }: { busy: boolean; send: (reason: string) =
 }
 
 const st = StyleSheet.create({
-  toggle: { minHeight: 44, justifyContent: 'center' },
   small: { fontSize: fs.xs, color: c.muted, lineHeight: 17, ...type(400) },
-  summaryLink: { fontSize: fs.sm, color: c.ink, ...type(600) },
 });

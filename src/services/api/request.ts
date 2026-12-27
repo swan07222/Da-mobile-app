@@ -3,7 +3,7 @@ import { currentSite } from '../config';
 import { encodeForm, FORM_TYPE } from '../form';
 import { changed, connected, onlineRead } from '../online';
 import { ApiError } from './errors';
-import { json, type Options, raw, readJson } from './http';
+import { json, type Options, raw, reason } from './http';
 import { freshToken, refresh } from './session';
 import { accessToken, checkSession, passwordRequired, sessionId, signedOut } from './state';
 
@@ -41,6 +41,22 @@ export async function request(path: string, init: Options = {}): Promise<Respons
     throw new ApiError(403, 'password-required');
   }
   return r;
+}
+
+/**
+ * Why the site refuses a file. The phone's own downloader only passes on the number, so the first byte is asked for again to
+ * hear the reason in words.
+ */
+export async function refusal(path: string, status: number, signal?: AbortSignal): Promise<ApiError> {
+  const plain = new ApiError(status, `http-${status}`);
+  try {
+    const r = await request(path, { signal, headers: { Range: 'bytes=0-0' } });
+    if (!r.ok) return new ApiError(r.status, `http-${r.status}`, await reason(r));
+    r.body?.cancel().catch(() => {});
+    return plain;
+  } catch (e) {
+    return e instanceof ApiError && e.status ? e : plain;
+  }
 }
 
 /** A signed-in request: JSON in and out (or FormData) */
@@ -109,13 +125,7 @@ export async function postForm(
     }
   }
   if (params.err) throw new ApiError(r.status === 200 ? 400 : r.status, 'refused', params.err);
-  if (!r.ok) {
-    const said = await readJson(r).then(
-      b => (typeof b?.error === 'string' ? b.error : b?.message),
-      () => undefined,
-    );
-    throw new ApiError(r.status, `http-${r.status}`, said);
-  }
+  if (!r.ok) throw new ApiError(r.status, `http-${r.status}`, await reason(r));
   return { ok: params.ok || params.msg || '' };
 }
 
