@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { fmtCnyMinor, fmtMinute } from '../../../services/format';
-import { inARow, w } from '../../../services/i18n';
+import { inARow, t, w } from '../../../services/i18n';
+import { go, type Route } from '../../../services/notify';
 import { type AgreePage, agree, type Item } from '../../../services/tasks/general';
-import { Button, Flash, openPath, Pill, Tick, type Tone, words } from '../../components';
+import { Button, confirm, Flash, openPath, Pill, Tick, type Tone, words } from '../../components';
 import type { Act } from '../../hooks/useSitePage';
 import { c, fs, type } from '../../theme';
 
@@ -31,6 +32,15 @@ export const dueText = (i: Pick<Item, 'due' | 'late'>) =>
 /** What the take button says: how long there is, for a task without a date of its own */
 export const takeText = (i: Pick<Item, 'due' | 'passed'>, hours: number | null) =>
   w('page.work.claim') + (hours && (!i.due || i.passed) ? ` · ${w('work.hoursToFinish', { n: hours })}` : '');
+
+/**
+ * To the next task. One of another project is one they have not finished there, or a free shot when nothing here can be taken: they
+ * are asked, instead of finding themselves in another project
+ */
+export function goNext({ to, elsewhere }: { to: Route; elsewhere: boolean }, replace = false) {
+  if (!elsewhere) return go(to, replace);
+  confirm('', t.otherProject, { text: t.open, onPress: () => go(to, replace) });
+}
 
 /** What holds for the whole project: it is paused or over, or something has to be read before the first task */
 export function ProjectNotes({

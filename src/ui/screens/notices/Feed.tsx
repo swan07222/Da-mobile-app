@@ -5,7 +5,7 @@ import { api, post } from '../../../services/api';
 import { useBadgeSync } from '../../../services/badges';
 import { keepAnswer, keptAnswer } from '../../../services/cache';
 import { fmtAgo, fmtMinute } from '../../../services/format';
-import { w } from '../../../services/i18n';
+import { t, w } from '../../../services/i18n';
 import { Button, Chips, Empty, Flash, Icon } from '../../components';
 import { useFocusRefresh } from '../../hooks/useFocusRefresh';
 import { c, fs, type } from '../../theme';
@@ -33,6 +33,8 @@ const FILTERS = {
   other: 'document,question,project-late,pay',
 };
 type FilterKey = keyof typeof FILTERS;
+/** A client gets no notices about doing shots */
+const CLIENT_FILTERS: FilterKey[] = ['all', 'client', 'other'];
 
 const REFRESH_ON = ['notice', 'resync'] as const;
 const KEPT = 'bell';
@@ -48,7 +50,15 @@ const Missed = () => (
  * The bell's list, grouped by project (website ui/Bell.tsx). A notice is read by opening it, or all together; looking at the list
  * marks nothing, so what was not dealt with stays counted. The last ones seen are there without a connection.
  */
-export function Feed({ openPath, onUnread }: { openPath: (path: string) => void; onUnread: (n: number) => void }) {
+export function Feed({
+  openPath,
+  client,
+  onUnread,
+}: {
+  openPath: (path: string) => void;
+  client: boolean;
+  onUnread: (n: number) => void;
+}) {
   const [filter, setFilter] = useState<FilterKey>('all');
   const [items, setItems] = useState<NoticeItem[]>([]);
   const [unread, setUnread] = useState(0);
@@ -166,7 +176,10 @@ export function Feed({ openPath, onUnread }: { openPath: (path: string) => void;
       <View style={st.tools}>
         <View style={{ flex: 1 }}>
           <Chips<FilterKey>
-            items={(Object.keys(FILTERS) as FilterKey[]).map(k => ({ key: k, label: w(`ui.Bell.filter.${k}`) }))}
+            items={(client ? CLIENT_FILTERS : (Object.keys(FILTERS) as FilterKey[])).map(k => ({
+              key: k,
+              label: client && k === 'client' ? t.deliveries : w(`ui.Bell.filter.${k}`),
+            }))}
             value={filter}
             onChange={setFilter}
             style={{ paddingHorizontal: 12 }}

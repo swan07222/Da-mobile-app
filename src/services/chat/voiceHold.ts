@@ -1,21 +1,25 @@
 import type { AudioRecorder } from 'expo-audio';
 
 export type HoldState = { ms: number; cancelling: boolean; ready: boolean };
-type Permission = () => Promise<{ granted: boolean }>;
+type Permission = () => Promise<{ granted: boolean; canAskAgain?: boolean }>;
 
 // Asking Android for permission can take focus and terminate the touch, even
 // when access was granted previously. A real dialog consumes that first press.
 export async function microphonePermission(check: Permission, ask: Permission) {
   if ((await check()).granted) return true;
-  return (await ask()).granted ? 'prompted' : false;
+  const answer = await ask();
+  if (answer.granted) return 'prompted';
+  // Refused for good: the phone does not ask again, only its settings can change it
+  return answer.canAskAgain === false ? 'blocked' : false;
 }
 
+type Failure = 'denied' | 'blocked' | 'short' | 'failed';
 type Callbacks = {
-  permission: () => Promise<boolean | 'prompted'>;
+  permission: () => Promise<boolean | 'prompted' | 'blocked'>;
   prompted: () => void;
   audioMode: (enabled: boolean) => Promise<void>;
   display: (state: HoldState | null) => void;
-  error: (reason: 'denied' | 'short' | 'failed') => void;
+  error: (reason: Failure) => void;
   discard: (uri: string) => void;
 };
 type Send = (uri: string, ms: number) => void;
@@ -69,7 +73,7 @@ export function voiceHold(rec: AudioRecorder, ui: Callbacks) {
     let timer: ReturnType<typeof setInterval> | undefined;
     let uri: string | null = null;
     let duration = 0;
-    let failure: 'denied' | 'short' | 'failed' | undefined;
+    let failure: Failure | undefined;
     let prompted = false;
     try {
       const permission = await ui.permission();
@@ -78,8 +82,8 @@ export function voiceHold(rec: AudioRecorder, ui: Callbacks) {
         ui.prompted();
         return;
       }
-      if (!permission) {
-        failure = 'denied';
+      if (!permission || permission === 'blocked') {
+        failure = permission || 'denied';
         return;
       }
       if (hold.released) return;
@@ -129,7 +133,10 @@ export function voiceHold(rec: AudioRecorder, ui: Callbacks) {
       ui.display(null);
       if (hold.cancelled || failure) {
         if (uri) ui.discard(uri);
-        const reason = hold.early && !prompted ? (failure ?? 'short') : hold.cancelled ? undefined : failure;
+        // The phone's own question ends the touch: a refusal is said all the same, or nothing would explain the silence
+        const refused = failure === 'denied' || failure === 'blocked';
+        const said = refused || !hold.cancelled ? failure : undefined;
+        const reason = hold.early && !prompted ? (failure ?? 'short') : said;
         if (reason) ui.error(reason);
       } else if (uri) send(uri, duration);
     }

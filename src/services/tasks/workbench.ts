@@ -37,7 +37,14 @@ export type RowData = {
   payMinor: number | null;
   halfPay: boolean;
   fees?: { count: number; base: number; fee: number; pay: number } | null;
-  halfReasons?: { kind: 'late' | 'returned' | 'notAttempt'; at: number | null; n: number; by: string }[];
+  halfReasons?: {
+    kind: 'late' | 'returned' | 'notAttempt';
+    at: number | null;
+    n: number;
+    by: string;
+    /** late: they had the shot before, and its full-pay time was over when they took it again (at is then only that moment) */
+    retaken?: boolean;
+  }[];
   fullPayHours?: number | null;
   refused?: { at: string; text: string } | null;
   clockWaits?: number | null;

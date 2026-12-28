@@ -142,15 +142,23 @@ test("the site's reason is shown; stopping says that it can go on", async () => 
 });
 
 test('the next task is where the site sends to, or its reason why there is none', async () => {
-  const at = async (url, status = 200) => {
-    const p = general({ answers: [json({}, status, url)] });
-    return [await p.general.nextTask('pr 1', 'A1'), p.asked[0]];
+  const at = async (url, status = 200, project = 'pr 1') => {
+    const p = general({
+      answers: [json({}, status, url)],
+      page: async () => ({ props: { production: { id: project } } }),
+    });
+    const { to, elsewhere } = await p.general.nextTask('pr 1', 'A1');
+    return [to, p.asked[0], elsewhere];
   };
-  const [next, [asked, init]] = await at('https://x.test/work/items/A2?ok=claimed');
+  const [next, [asked, init], away] = await at('https://x.test/work/items/A2?ok=claimed');
   assert.deepEqual(next, {
     name: 'Item',
     params: { path: '/work/items/A2?ok=claimed', said: english.w('work.said.claimed') },
   });
+  assert.equal(away, false);
+  // one they had already in another project, a shot of a work group: they are asked before it opens
+  assert.equal((await at('https://x.test/work/items/B1', 200, 'other'))[2], true);
+  assert.equal((await at('https://x.test/g1/work?open=T1'))[2], true);
   // one they had already: nothing was done, so nothing is said
   assert.equal((await at('https://x.test/work/items/A3'))[0].params.said, '');
   assert.equal((await at('https://x.test/g1/work?open=T1'))[0].name, 'Task');

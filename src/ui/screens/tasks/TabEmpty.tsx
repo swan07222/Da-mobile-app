@@ -1,10 +1,22 @@
-import { w } from '../../../services/i18n';
+import { fill, t, w } from '../../../services/i18n';
 import type { WorkTab } from '../../../services/notify';
 import type { WorkPage } from '../../../services/tasks/workbench';
 import { Empty } from '../../components';
 
+export type OtherPlace = { name: string; n: number; go: () => void };
+
 /** What an empty tab says, and where to go instead (WorkPanels.tsx Empty) */
-export function TabEmpty({ tab, data, go }: { tab: WorkTab; data: WorkPage; go: (t: WorkTab) => void }) {
+export function TabEmpty({
+  tab,
+  data,
+  go,
+  other,
+}: {
+  tab: WorkTab;
+  data: WorkPage;
+  go: (t: WorkTab) => void;
+  other?: OtherPlace;
+}) {
   const n = (k: WorkTab) => data.tabs.find(x => x.key === k)?.n || 0;
   const text: Record<WorkTab, [string, string]> = {
     todo: [w('page.org-work.nothingToDoRightNow'), w('page.org-work.newAssignmentsAppearHereRejected')],
@@ -23,12 +35,14 @@ export function TabEmpty({ tab, data, go }: { tab: WorkTab; data: WorkPage; go: 
     ];
   else if (tab === 'approved' && n('review') > 0)
     action = [w('page.org-work.seeWhatIsInReview', { n: n('review') }), 'review'];
+  // Nothing to do in the whole group: where there is
+  const leave = other && !n('fix') && !n('todo') && (tab === 'todo' || tab === 'fix') ? other : undefined;
   return (
     <Empty
       title={text[tab][0]}
       text={text[tab][1]}
-      action={action?.[0]}
-      onAction={action ? () => go(action[1]) : undefined}
+      action={leave ? fill(leave.n ? t.otherGroup : t.otherFree, { name: leave.name, n: leave.n }) : action?.[0]}
+      onAction={leave ? leave.go : action ? () => go(action[1]) : undefined}
     />
   );
 }

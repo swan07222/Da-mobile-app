@@ -1,15 +1,16 @@
 import { useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, AppState } from 'react-native';
-import { ApiError, api, post, sessionId } from '../../../services/api';
+import { AppState } from 'react-native';
+import { ApiError, api, errorText, post, sessionId } from '../../../services/api';
 import { dropAnswer, keepAnswer, keptAnswer } from '../../../services/cache';
 import { deletedIn, forgetMessages, watchDeleted } from '../../../services/chat/deleted';
 import { chatError } from '../../../services/chat/errors';
 import { hearFileLimit } from '../../../services/chat/fileLimit';
 import { goneIn, type Msg, type ReadMark, type Row, readersBy, withoutGone } from '../../../services/chat/messages';
 import { catchUp, mergeMessages, pageAround, parsePage } from '../../../services/chat/sync';
-import { w } from '../../../services/i18n';
+import { t, w } from '../../../services/i18n';
 import * as live from '../../../services/live';
+import { tell } from '../../components';
 import type { GroupConv } from './GroupInfo';
 
 /** Group: who read each of my messages, kept per message so an unchanged row keeps the same object */
@@ -47,6 +48,8 @@ export function useConversation(id: string, seq = 0) {
   const msgs = useMemo(() => withoutGone(loaded, goneMessages), [loaded, goneMessages]);
   const [more, setMore] = useState(false);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  /** Why the last load failed */
+  const [why, setWhy] = useState('');
   const [gone, setGone] = useState('');
   const [peerRead, setPeerRead] = useState(0);
   // Group: how far each other member has read
@@ -98,7 +101,7 @@ export function useConversation(id: string, seq = 0) {
       merge([(await step()).message]);
       return true;
     } catch (e) {
-      Alert.alert(chatError(e));
+      tell(chatError(e));
       return false;
     }
   };
@@ -189,6 +192,7 @@ export function useConversation(id: string, seq = 0) {
           dropAnswer(`chat-${id}`);
           setGone(w('chat.store.thisConversationIsGoneOr'));
         }
+        setWhy(errorText(e, t.network, t.serverError));
         setState(state => (state === 'loading' ? 'failed' : state));
       } finally {
         if (!history) s.busy = false;
@@ -270,7 +274,7 @@ export function useConversation(id: string, seq = 0) {
           setMore(found.hasMore);
         },
         e => {
-          if (visible.current) Alert.alert(chatError(e));
+          if (visible.current) tell(chatError(e));
         },
       )
       .finally(() => {
@@ -288,6 +292,7 @@ export function useConversation(id: string, seq = 0) {
     goneMessages,
     more,
     state,
+    why,
     finding,
     gone,
     peerRead,

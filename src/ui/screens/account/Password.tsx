@@ -1,7 +1,17 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { type Account, checkSession, errorText, me, page, readJson, request, sessionId } from '../../../services/api';
+import {
+  type Account,
+  checkSession,
+  errorText,
+  serverFailed,
+  me,
+  page,
+  readJson,
+  request,
+  sessionId,
+} from '../../../services/api';
 import { encodeForm, FORM_TYPE } from '../../../services/form';
 import { t } from '../../../services/i18n';
 import { Button, Field, Flash, KeyboardScreen } from '../../components';
@@ -65,7 +75,7 @@ export default function Password({
       checkSession(session);
       done({ ...updated, mustSetPassword: false });
     } catch (e) {
-      setError(errorText(e, t.network, t.error));
+      setError(errorText(e, t.network, serverFailed(e) ? t.serverError : t.error));
     } finally {
       setBusy(false);
     }

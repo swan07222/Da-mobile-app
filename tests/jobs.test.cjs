@@ -133,7 +133,7 @@ const task = { org: 'g1', id: 'T1', tab: 'todo', title: 'SHOT_1' };
 const row = over => ({ id: 'T1', state: 'todo', claim: 'none', pkg: 'T1', zip: '', sub: null, ...over });
 
 /** tasks/jobs.ts over the real jobs; upload, poll and download do what the test says */
-function shots({ upload, poll, download, answer } = {}) {
+function shots({ upload, poll, download, answer, status = 200, now } = {}) {
   const p = phone();
   p.journal = new Map();
   p.reports = [];
@@ -146,8 +146,9 @@ function shots({ upload, poll, download, answer } = {}) {
       sessionId: () => 1,
       checkSession() {},
       errorText: (e, network, other) => (e.status === 0 ? network : e.message !== e.code ? e.message : other),
+      serverFailed: e => e.status >= 500,
       readJson: r => r.json(),
-      request: async () => ({ ok: true, json: async () => answer ?? { ok: true } }),
+      request: async () => ({ ok: status < 400, status, json: async () => answer ?? { ok: true } }),
     },
     '../background': { waitForForeground: async () => true },
     '../diagnostics': { reportFailure: (area, e) => p.reports.push([area, e.message]) },
@@ -171,6 +172,7 @@ function shots({ upload, poll, download, answer } = {}) {
       restore: entry => ({ ...entry, uri: 'file:///kept' }),
       record: entry => p.journal.set(entry.key, { ...entry }),
       discard: entry => p.journal.delete(entry.key),
+      lookup: (_of, kind) => [...p.journal.values()].find(x => x.kind === kind),
       startDownload: (of, name) => {
         const entry = { ...of, key: 'd', kind: 'download', name };
         p.journal.set('d', entry);
@@ -178,6 +180,7 @@ function shots({ upload, poll, download, answer } = {}) {
       },
     },
     './upload': { uploadResult: upload, pollReceipt: poll },
+    './workbench': { findRow: async () => now?.() ?? null },
   });
   p.last = () => p.jobs.jobs()[0]?.message;
   return p;
@@ -191,7 +194,7 @@ const sent = async (_org, _id, _copy, _signal, onProgress, beforeFinish) => {
 test("a finished ZIP is kept until the site has checked it, and the check's own words are shown", async () => {
   for (const [ok, text] of [
     [true, english.w('workbench.QuickUpload.uploadPassedPlain')],
-    [false, english.t.zipRefused],
+    [false, `${english.t.zipRefused}\na.zip · 10 B`],
   ]) {
     const end = ok ? { state: 'done', ok } : { state: 'failed', ok, received: { pack: 0 } };
     const p = shots({ upload: sent, poll: async () => ({ ...end, text: '24 frames checked' }) });
@@ -352,4 +355,59 @@ test('ZIPs go once nobody needs them: approved, out of the group, or a month old
   offline.running = [{ id: 'shot:g1/busy:zip', state: 'running' }];
   offline.zips.removeZips();
   assert.deepEqual(offline.gone.sort(), ['approved', 'final', 'fix', 'gone', 'old', 'todo']);
+});
+
+test('a download that was cut off goes on from the profile, but takes nothing that is not theirs any more', async () => {
+  const cut = { ...task, key: 'd', kind: 'download', name: 'T1.zip' };
+  const mine = shots({ download: async () => mine.target, now: () => ({ row: row({ claim: 'mine' }) }) });
+  mine.journal.set('d', cut);
+  await mine.shots.continueZip(cut);
+  assert.equal(mine.fetched, 1);
+  assert.equal(mine.jobs.jobs()[0].file, mine.target);
+  assert.equal(mine.journal.size, 0);
+
+  for (const now of [null, row(), row({ claim: 'other' }), row({ claim: 'mine', state: 'review' })]) {
+    const p = shots({ now: () => now && { row: now } });
+    p.journal.set('d', cut);
+    await p.shots.continueZip(cut);
+    assert.equal(p.fetched, 0);
+    assert.deepEqual(p.last(), { kind: 'warn', text: english.t.zipNotNeeded });
+    assert.equal(p.journal.size, 0);
+  }
+
+  const offline = shots({
+    now: () => {
+      throw new ApiError(0, 'network');
+    },
+  });
+  offline.journal.set('d', cut);
+  await offline.shots.continueZip(cut);
+  assert.equal(offline.last().text, english.t.network);
+  assert.equal(offline.journal.size, 1, 'to be tried again');
+});
+
+test('the site failing is not the shot being refused', async () => {
+  const p = shots({ status: 503, answer: {} });
+  await p.shots.fetchZip(task, row({ claim: 'mine' }), false);
+  assert.equal(p.last().text, english.t.serverError);
+});
+
+test('what was said of a shot goes when it is not so any more', async () => {
+  const passed = async () => ({ state: 'done', ok: true, text: '' });
+  const p = shots({
+    upload: sent,
+    poll: passed,
+    download: async () => {
+      throw new ApiError(0, 'network');
+    },
+  });
+  await p.shots.fetchZip(task, row({ claim: 'mine' }), false);
+  await p.shots.sendZip(task, pick('file:///picked'));
+  const kinds = () => p.jobs.jobs().map(j => j.message.kind);
+  assert.deepEqual(kinds().sort(), ['bad', 'ok']);
+  p.shots.forgetOutdated('g1', row({ claim: 'mine', state: 'review' }));
+  assert.deepEqual(kinds(), ['ok'], 'handed in: the failed download is no news');
+  assert.equal(p.journal.size, 0, 'and there is none to go on with');
+  p.shots.forgetOutdated('g1', row({ claim: 'mine', state: 'fix' }));
+  assert.deepEqual(kinds(), [], 'sent back: "passed the checks" would read as if it still stood');
 });

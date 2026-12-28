@@ -50,7 +50,7 @@ export function Conversations({
   }, [convs.data]);
   const people = useLoad(loadPeople, undefined, 'people');
   const focused = useIsFocused();
-  useBadgeSync('chat', focused && convs.failed, onUnread);
+  useBadgeSync('chat', focused && !!convs.failed, onUnread);
   const byId = useMemo(() => new Map(people.data?.people.map(p => [p.id, p])), [people.data]);
   const { pins, toggle } = usePins(me);
   const unsent = useUnsent();
@@ -87,7 +87,7 @@ export function Conversations({
   }, []);
 
   if (!convs.data)
-    return convs.failed ? <Empty title={t.network} action={t.retry} onAction={convs.refresh} /> : <Empty busy />;
+    return convs.failed ? <Empty title={convs.failed} action={t.retry} onAction={convs.refresh} /> : <Empty busy />;
   const label = w('chat.ChatList.searchChats');
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>

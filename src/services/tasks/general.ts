@@ -301,8 +301,11 @@ export function handIn(
   });
 }
 
-/** The next task of this person, or one free to take, which is theirs from now on: its screen. after: the one just done */
-export async function nextTask(production: string, after = ''): Promise<Route> {
+/**
+ * The next task of this person, or one free to take, which is theirs from now on: its screen. after: the one just done.
+ * The site gives the most urgent one of all their projects: elsewhere says that it is not in this one.
+ */
+export async function nextTask(production: string, after = ''): Promise<{ to: Route; elsewhere: boolean }> {
   const r = await request('/work/next', {
     method: 'POST',
     body: `production=${encodeURIComponent(production)}&after=${encodeURIComponent(after)}`,
@@ -313,7 +316,14 @@ export async function nextTask(production: string, after = ''): Promise<Route> {
   if (err) throw new ApiError(400, 'refused', decodeURIComponent(err[1].replace(/\+/g, ' ')));
   const to = routeOf(path);
   if (!r.ok || !to) throw new ApiError(r.status, 'error');
-  return to.name === 'Item'
-    ? { ...to, params: { ...to.params, said: said(/[?&]ok=([\w-]+)/.exec(path)?.[1] ?? '') } }
-    : to;
+  if (to.name !== 'Item') return { to, elsewhere: true };
+  // Whose it is only its page says; without that answer it is opened as before
+  const at = await page<Head>(itemPath(to.params.id)).then(
+    x => x.props.production?.id,
+    () => undefined,
+  );
+  return {
+    to: { ...to, params: { ...to.params, said: said(/[?&]ok=([\w-]+)/.exec(path)?.[1] ?? '') } },
+    elsewhere: !!at && at !== production,
+  };
 }

@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { type Account, me } from '../../../services/api';
-import { t, w } from '../../../services/i18n';
+import { type Account, errorText, me } from '../../../services/api';
+import { fmtTime } from '../../../services/format';
+import { fill, t, w } from '../../../services/i18n';
 import { Avatar, Button, Flash, JoinSteps } from '../../components';
 import { CompanyLogo } from '../../components/CompanyLogo';
 import { useAlive } from '../../hooks/useAlive';
@@ -24,26 +25,35 @@ export default function Waiting({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  /** What a press on the button found: nothing new is an answer too */
+  const [answer, setAnswer] = useState('');
   const alive = useAlive();
   const latest = useRef(onChange);
   latest.current = onChange;
 
-  const check = useCallback(async () => {
-    setBusy(true);
-    setError('');
-    try {
-      const a = await me();
-      if (alive.current && a.status !== account.status) latest.current(a);
-    } catch {
-      setError(t.network);
-    }
-    if (alive.current) setBusy(false);
-  }, [account.status, alive]);
+  const check = useCallback(
+    async (asked = false) => {
+      setBusy(true);
+      setError('');
+      try {
+        const a = await me();
+        if (!alive.current) return;
+        if (a.status !== account.status) latest.current(a);
+        else if (asked) setAnswer(fill(t.notYet, { time: fmtTime(Date.now()) }));
+      } catch (e) {
+        if (!alive.current) return;
+        setAnswer('');
+        setError(errorText(e, t.network, t.serverError));
+      }
+      if (alive.current) setBusy(false);
+    },
+    [account.status, alive],
+  );
 
   useEffect(() => {
-    const timer = setInterval(check, EVERY_MS);
+    const timer = setInterval(() => void check(), EVERY_MS);
     const sub = AppState.addEventListener('change', s => {
-      if (s === 'active') check();
+      if (s === 'active') void check();
     });
     return () => {
       clearInterval(timer);
@@ -70,7 +80,8 @@ export default function Waiting({
           {pending && <JoinSteps current={1} />}
           {pending ? <Text style={st.text}>{text}</Text> : <Flash kind="bad" text={text} />}
           {!!error && <Flash kind="bad" text={error} />}
-          <Button title={t.checkAgain} icon="retry" onPress={check} busy={busy} />
+          {!!answer && !error && <Flash text={answer} />}
+          <Button title={t.checkAgain} icon="retry" onPress={() => void check(true)} busy={busy} />
           <Button title={t.signOut} kind="link" onPress={() => askSignOut(signOut, true)} style={{ marginTop: 8 }} />
         </View>
       </ScrollView>

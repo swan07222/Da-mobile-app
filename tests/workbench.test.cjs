@@ -192,3 +192,12 @@ test('sentences follow each other as the language writes them', () => {
   assert.equal(wordsIn('zh').inARow('可以。', '不收费。'), '可以。不收费。');
   assert.equal(wordsIn('en').inARow('It goes back.', 'It is free.'), 'It goes back. It is free.');
 });
+
+test('a shot taken again after its full pay ended does not say that full pay ended just now', () => {
+  const { halfWhy } = words();
+  const late = { kind: 'late', at: Date.parse('2026-12-20T04:00:00Z'), n: 0, by: '' };
+  assert.match(halfWhy({ halfReasons: [late] }), /full pay ended .*12:00/);
+  const again = halfWhy({ halfReasons: [{ ...late, retaken: true }] });
+  assert.ok(again.includes(english.t.halfRetaken));
+  assert.doesNotMatch(again, /12:00/);
+});

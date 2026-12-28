@@ -126,7 +126,7 @@ export function Board() {
   const [asked, setAsked] = useState('');
   const [rows, setRows] = useState<Announcement[] | null>(null);
   const [openCount, setOpenCount] = useState(0);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState('');
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [opened, setOpened] = useState<string[]>([]);
@@ -139,10 +139,10 @@ export function Board() {
         if (ticket !== revision.current) return;
         setRows(d.rows || []);
         setOpenCount(Number(d.openCount) || 0);
-        setFailed(false);
+        setFailed('');
         if (!query) void keepAnswer(KEPT, { rows: d.rows, openCount: d.openCount });
-      } catch {
-        if (ticket === revision.current) setFailed(true);
+      } catch (e) {
+        if (ticket === revision.current) setFailed(errorText(e, t.network, t.serverError));
       }
     },
     [asked],
@@ -172,7 +172,7 @@ export function Board() {
         setMsg({ text: w('page.notices.acked') });
         if (ticket === revision.current) await load();
       } catch (e) {
-        setMsg({ text: errorText(e, t.network), bad: true });
+        setMsg({ text: errorText(e, t.network, t.serverError), bad: true });
       }
       setBusy('');
     },
@@ -187,10 +187,11 @@ export function Board() {
     if (query === asked) load();
     else setAsked(query);
   };
-  if (!rows) return failed ? <Empty title={t.network} action={t.retry} onAction={refresh} /> : <Empty busy />;
+  if (!rows) return failed ? <Empty title={failed} action={t.retry} onAction={refresh} /> : <Empty busy />;
   return (
     <FlatList
       data={rows}
+      keyboardShouldPersistTaps="handled"
       keyExtractor={n => n.id}
       refreshControl={<RefreshControl refreshing={false} onRefresh={refresh} colors={[c.ink]} />}
       ListHeaderComponent={
@@ -230,9 +231,9 @@ export function Board() {
               <Flash kind="warn" text={w('page.notices.waitingForYourConfirm', { n: openCount })} />
             </View>
           )}
-          {failed && (
+          {!!failed && (
             <View style={{ marginTop: 12 }}>
-              <Flash kind="bad" text={t.network} />
+              <Flash kind="bad" text={failed} />
             </View>
           )}
           {!!msg && (

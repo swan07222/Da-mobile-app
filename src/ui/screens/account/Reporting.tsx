@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { savePreference } from '../../../services/database';
 import { reportsOn } from '../../../services/diagnostics';
 import { lang, t } from '../../../services/i18n';
 import { go } from '../../../services/notify';
+import { tell } from '../../components';
 import { LinkRow, st, Toggle } from './parts';
 
 /** A yes or no kept with the account on this phone; no when the storage cannot be read, as nothing is sent then */
@@ -20,7 +21,7 @@ function useFlag(key: Parameters<typeof reportsOn>[0]) {
       savePreference(key, value ? '1' : '0');
       setOn(value);
     } catch {
-      Alert.alert(t.storageError);
+      tell(t.storageError);
     }
   };
   return [on, change] as const;

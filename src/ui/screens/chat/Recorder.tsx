@@ -6,13 +6,13 @@ import {
   useAudioRecorder,
 } from 'expo-audio';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, AppState, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, StyleSheet, Text, View } from 'react-native';
 import { type HoldState, microphonePermission, voiceHold } from '../../../services/chat/voiceHold';
 import { discardUpload } from '../../../services/files';
 import { fmtClock } from '../../../services/format';
 import { t, w } from '../../../services/i18n';
 import { showHint } from '../../../services/platform/notifications';
-import { Icon } from '../../components';
+import { confirm, Icon, tell } from '../../components';
 import { c, fs, r, type } from '../../theme';
 
 /** Keep the microphone mounted for the entire gesture, including audio setup. */
@@ -37,14 +37,12 @@ export function Recorder({
           setState(next);
           onRecording(!!next);
         },
-        error: reason =>
-          Alert.alert(
-            reason === 'denied'
-              ? w('chat.Composer.micDenied')
-              : reason === 'short'
-                ? w('chat.Composer.voiceTooShort')
-                : t.error,
-          ),
+        error: reason => {
+          if (reason === 'blocked')
+            confirm(t.micOff, '', { text: t.openSettings, onPress: () => void Linking.openSettings() });
+          else
+            tell(reason === 'denied' ? t.micDenied : reason === 'short' ? w('chat.Composer.voiceTooShort') : t.error);
+        },
         discard: discardUpload,
       }),
     [rec, onRecording],

@@ -12,12 +12,13 @@ import { Showcase } from './Showcase';
 import { firstStep, joinStep, mailCodeStep, twoFactorStep } from './signInSteps';
 import { useSignIn } from './useSignIn';
 
-export default function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => void }) {
+/** notice: why the person is here again, when the platform ended the sign-in */
+export default function SignIn({ onSignedIn, notice }: { onSignedIn: (a: Account) => void; notice: string }) {
   const keyboard = useKeyboardOpen();
   const { height, fontScale } = useWindowDimensions();
   // Keep the primary action above the fold on short displays and at larger type sizes.
   const compact = height < 680 * Math.max(fontScale, 1);
-  const flow = useSignIn(onSignedIn);
+  const flow = useSignIn(onSignedIn, notice);
   const { scroll, mode, verify, pending } = flow;
   const body = pending
     ? twoFactorStep(flow)

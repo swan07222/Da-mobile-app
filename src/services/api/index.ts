@@ -12,13 +12,14 @@ export {
   twoFactor,
 } from './auth';
 export { appBuild, appVersion, clientHeaders, installedVersion } from './client';
-export { ApiError, errorText, unreachable } from './errors';
+export { ApiError, errorText, serverFailed, unreachable } from './errors';
 export { readJson, reason } from './http';
 export { api, page, post, postForm, refusal, request, uploadResponse } from './request';
 export {
   type Account,
   authHeaders,
   CACHE_KEY,
+  endSessions,
   freshImage,
   freshToken,
   lastAccount,

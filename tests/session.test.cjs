@@ -47,7 +47,8 @@ test('offline logout survives failed token deletion and a restart until a new lo
   assert.equal(refreshes, 0);
   broken = false;
   assert.equal(await phone().resume(), null);
-  assert.equal(secure.size, 0);
+  // only what the server has still to hear of: it never signs anyone in
+  assert.deepEqual([...secure.keys()], ['m3d.ending']);
   assert.equal(refreshes, 0);
   await restarted.signIn('second', 'test');
   assert.equal(values.size, 0);
@@ -69,6 +70,7 @@ test('logout wins when refresh finishes late', async () => {
   await api.signOut();
   late.resolve(response(tokens('old')));
   assert.equal(await refresh, false);
+  await api.serverLogout();
   assert.equal(store.size, 0);
   assert.equal(api.accessToken(), '');
 });
@@ -144,6 +146,7 @@ test('logout waits for an already-running secure storage write', async () => {
   const logout = api.signOut();
   late.resolve();
   await Promise.all([logout, refresh]);
+  await api.serverLogout();
   assert.equal(store.size, 0);
   assert.equal(api.accessToken(), '');
 });
@@ -257,6 +260,7 @@ test('password login, two-factor, sign-out, join, approval and online-only resto
   await api.twoFactor(challenge.pendingToken, '123456');
   assert.equal(api.accountId(), 'first');
   await api.signOut();
+  await api.serverLogout();
   assert.equal(store.size, 0);
   const join = await api.joinStart('Test', 'test@example.test', '');
   const joined = await api.codeVerify(join.verifyToken, '123456');
@@ -386,4 +390,40 @@ test('without a connection the account signed in last is known, and only until i
   assert.equal(ended, 1);
   assert.equal(await phone().lastAccount(), null);
   assert.equal(secure.size, 0, 'the key to the kept answers went with the sign-in');
+});
+
+test('the server hears of a sign-out made without a connection when it can be reached, and nobody is signed in by it', async () => {
+  let online = false;
+  const calls = [];
+  const { api, store } = client(async (url, init) => {
+    if (!online) throw Error('offline');
+    calls.push([url.split('/').pop(), init.headers.Authorization || '', init.body || '']);
+    return response(url.endsWith('/refresh') ? { ...tokens('a'), accessToken: 'access-renewed' } : {});
+  });
+  await api.signOut();
+  await api.serverLogout();
+  assert.equal(store.get('m3d.refresh'), undefined);
+  assert.equal(await api.endSessions(), false, 'still to be told');
+  assert.equal(await api.resume(), null);
+  online = true;
+  assert.equal(await api.endSessions(), true);
+  assert.deepEqual(calls, [
+    ['refresh', '', JSON.stringify({ refreshToken: 'old' })],
+    ['logout', 'Bearer access-renewed', ''],
+  ]);
+  assert.equal(store.size, 0, 'the token is gone once the session is over');
+  assert.equal(api.accessToken(), '');
+  assert.equal(await api.endSessions(), true);
+  assert.equal(calls.length, 2, 'told once');
+});
+
+test('a sign-out the server cannot take yet is told again; one it does not know any more is done', async () => {
+  let status = 503;
+  const { api, store } = client(async () => response({}, status));
+  await api.signOut();
+  await api.serverLogout();
+  assert.equal(await api.endSessions(), false);
+  status = 401;
+  assert.equal(await api.endSessions(), true);
+  assert.equal(store.size, 0);
 });

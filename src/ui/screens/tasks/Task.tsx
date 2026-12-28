@@ -3,7 +3,7 @@
 // Everything goes through the workbench's own addresses with the app's sign-in; files on their way are jobs, which go on when
 // the shot is left (services/tasks/jobs.ts).
 import { useHeaderHeight } from '@react-navigation/elements';
-import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
+import { type ComponentRef, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { askAboutShot } from '../../../services/chat/shots';
@@ -42,6 +42,11 @@ export default function Task({
   const alive = useAlive();
   const { row, tab, error, gone, kept, local, load, revision } = useShot(org, id, firstTab, alive);
   const { busy, msg, say, act, form } = useShotForms(tab, load, alive);
+  // Said at the top, whatever button further down asked for it
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (msg) scroll.current?.scrollTo({ y: 0, animated: true });
+  }, [msg]);
   const jobs = useJobs(shotJobs(org, id));
   const now = useNow();
   const headerHeight = useHeaderHeight();
@@ -57,6 +62,7 @@ export default function Task({
     task,
     jobs.find(j => j.upload),
     alive,
+    local,
   );
 
   // Reviewed, taken or withdrawn elsewhere while it is open. Not during a transfer: each piece sent is such an event too, and
@@ -74,16 +80,20 @@ export default function Task({
     wasMoving.current = moving;
   }, [moving, load]);
 
+  // A download that was cut off is said while it can go on: not for a shot handed in or taken by someone else
+  const [unfinished, setUnfinished] = useState(false);
+  const canGet = !!row && !kept && row.claim === 'mine' && (row.state === 'todo' || row.state === 'fix');
   const recall = useEffectEvent(() => {
     try {
-      if (!jobs.length && lookup(task, 'download')) say({ kind: 'warn', text: t.pendingZip });
+      setUnfinished(canGet && !jobs.length && !!lookup(task, 'download'));
     } catch {
       say({ kind: 'bad', text: t.storageError });
     }
   });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what recall looks at, which reads the journal
   useEffect(() => {
     recall();
-  }, []);
+  }, [canGet, jobs.length]);
 
   /** Taking it without its ZIP. The same question as before a download comes first: its answer names the guide to be read */
   async function take() {
@@ -113,12 +123,15 @@ export default function Task({
   return (
     <KeyboardScreen offset={headerHeight}>
       <ScrollView
+        ref={scroll}
         style={{ backgroundColor: c.bg }}
         contentContainerStyle={{ padding: 16, paddingBottom: 40 + insets.bottom, gap: 12 }}
         keyboardShouldPersistTaps="handled"
       >
         <Said message={msg} forget={() => say(null)} />
         {kept && <Flash kind="warn" text={t.savedCopy} />}
+        {!kept && !!error && <Flash kind="bad" text={error} />}
+        {unfinished && <Flash kind="warn" text={t.pendingZip} />}
         <ShotPicture r={row} base={base} />
         <ShotCard r={row} now={now} base={base} appealing={busy === 'appeal'} form={form} />
         <TaskActions

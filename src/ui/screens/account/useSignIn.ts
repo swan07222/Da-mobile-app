@@ -24,13 +24,13 @@ const explain = (e: unknown) => {
     if (e.status === 0) return t.network;
     if (e.message && e.message !== e.code) return e.message;
     if (e.status === 401 || e.status === 400) return t.wrong;
-    return t.network;
+    return e.status >= 500 ? t.serverError : t.network;
   }
   return t.network;
 };
 
-/** The sign-in form: what was typed, the step it is at, and what each step asks the platform */
-export function useSignIn(onSignedIn: (a: Account) => void) {
+/** The sign-in form: what was typed, the step it is at, and what each step asks the platform. notice: said until then */
+export function useSignIn(onSignedIn: (a: Account) => void, notice: string) {
   const [mode, setMode] = useState<Mode>('password');
   const [site, setSite] = useState(currentSite());
   const [email, setEmail] = useState('');
@@ -43,7 +43,7 @@ export function useSignIn(onSignedIn: (a: Account) => void) {
   const [pending, setPending] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
+  const [info, setInfo] = useState(notice);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);

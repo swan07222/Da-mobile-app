@@ -3,6 +3,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { Account } from '../../services/api';
 import { t, w } from '../../services/i18n';
 import { navigation as navRef, type Stack, screensReady } from '../../services/notify';
+import { keepScreens, keptScreens } from '../../services/place';
 import type { Places } from '../../services/places';
 import type { Check } from '../../services/update';
 import { useMotion } from '../components/Motion';
@@ -58,7 +59,14 @@ export function Navigation({
 }) {
   const motion = useMotion();
   return (
-    <NavigationContainer ref={navRef} onReady={screensReady} theme={THEME}>
+    <NavigationContainer
+      ref={navRef}
+      onReady={screensReady}
+      theme={THEME}
+      // Android starts the screens again when the text size changes: back to the one that was open
+      initialState={keptScreens()}
+      onStateChange={keepScreens}
+    >
       <S.Navigator
         screenOptions={{
           animation: motion ? 'default' : 'none',

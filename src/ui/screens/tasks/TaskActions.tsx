@@ -13,8 +13,8 @@ import { Card } from './Card';
 import { FinalAbandon } from './FinalAbandon';
 import type { ShotForm } from './useShotForms';
 
-const ask = (text: string, ok: string, destructive: boolean, onPress: () => void) =>
-  confirm('', text, { text: ok, destructive, onPress });
+const ask = (text: string, ok: string, destructive: boolean, onPress: () => void, keep?: string) =>
+  confirm('', text, { text: ok, destructive, onPress, keep });
 
 /** What one can do with the shot: one main action, then the others and the ⋯ menu (website workbench/row/RowActions.tsx) */
 export function TaskActions({
@@ -61,7 +61,7 @@ export function TaskActions({
   if (submission?.comparison && r.state !== 'fix') {
     const video = { path: `${base}/comparison`, title: `${r.code || r.id}-comparison.mp4` };
     menu.push({ text: 'comparison.mp4', onPress: () => go({ name: 'Video', params: video }) });
-    if (submission.mine) menu.push({ text: '.sha256', onPress: get('sha256', `${submission.name}.sha256`, 1) });
+    if (submission.mine) menu.push({ text: t.checksum, onPress: get('sha256', `${submission.name}.sha256`, 1) });
   }
 
   return (
@@ -138,8 +138,12 @@ export function TaskActions({
             disabled={off || r.withdraw === 'locked'}
             busy={busy === 'withdraw'}
             onPress={() =>
-              ask(w('workbench.Row.cancelReviewConfirm'), w('workbench.Row.withdrawUpload'), false, () =>
-                form('withdraw', `${base}/withdraw`, { submission: r.withdrawId || '' }),
+              ask(
+                w('workbench.Row.cancelReviewConfirm'),
+                w('workbench.Row.withdrawUpload'),
+                false,
+                () => form('withdraw', `${base}/withdraw`, { submission: r.withdrawId || '' }),
+                w('workbench.Row.keepInReview'),
               )
             }
           />

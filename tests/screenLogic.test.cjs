@@ -234,3 +234,28 @@ test('a dialog always has a title: the question itself when it is short, else wh
     ['Leave the group', 'Leave “Harbor”? You see no more of it.'],
   ]);
 });
+
+test('a long message is not cut off as a dialog title: Android shows two lines of one', () => {
+  const shown = [];
+  const { confirm, tell } = load('components/dialogs', {
+    'react-native': { Alert: { alert: (title, message) => shown.push([title, message]) }, Linking: {} },
+    '../../services/config': {},
+    '../../services/i18n': { t: { cancel: 'Cancel', appName: 'Model3D' } },
+    '../../services/notify': {},
+  });
+  tell('Forwarded.');
+  tell('Nothing was recorded: Model3D may not use the microphone. Hold the microphone again and choose Allow.');
+  tell('没有麦克风权限，没有录音。请再次按住麦克风，并选择允许。');
+  tell('A file that is longer than what fits in the two lines of a title without any stop in it');
+  confirm('Nothing was recorded: Model3D may not use the camera. Allow it in the phone settings.', '', {
+    text: 'Open settings',
+    onPress() {},
+  });
+  assert.deepEqual(shown, [
+    ['Forwarded.', undefined],
+    ['Nothing was recorded', 'Model3D may not use the microphone. Hold the microphone again and choose Allow.'],
+    ['没有麦克风权限，没有录音', '请再次按住麦克风，并选择允许。'],
+    ['Model3D', 'A file that is longer than what fits in the two lines of a title without any stop in it'],
+    ['Nothing was recorded', 'Model3D may not use the camera. Allow it in the phone settings.'],
+  ]);
+});

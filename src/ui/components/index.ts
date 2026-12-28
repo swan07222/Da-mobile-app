@@ -2,12 +2,12 @@
 export { Avatar } from './Avatar';
 export { Button } from './Button';
 export { Checkbox, Tick } from './Checkbox';
-export { confirm, openLink, openOnSite, openPath } from './dialogs';
+export { confirm, openLink, openOnSite, openPath, tell } from './dialogs';
 export { Empty, Flash, Progress, Stale } from './Feedback';
 export { FilePick } from './FilePick';
 export { FileRow } from './FileRow';
-export { isVideo, offerFile } from './fileMenu';
 export { FoldArrow, FoldLine } from './Fold';
+export { isVideo, offerFile } from './fileMenu';
 export { Icon, type IconName } from './Icon';
 export { ImageViewer, type Viewed } from './ImageViewer';
 export { Field, Input, type InputRef } from './Input';

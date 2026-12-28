@@ -7,7 +7,7 @@ import { t } from '../../../services/i18n';
 import { jobs, onJobs } from '../../../services/jobs';
 import { go } from '../../../services/notify';
 import type { WorkPlace } from '../../../services/places';
-import { checkZip, sendZip, shotJobs } from '../../../services/tasks/jobs';
+import { checkZip, continueZip, sendZip, shotJobs } from '../../../services/tasks/jobs';
 import { discard, pending, restore, type Transfer } from '../../../services/tasks/transfers';
 import { Button, confirm, Flash } from '../../components';
 import { c } from '../../theme';
@@ -20,12 +20,13 @@ const moving = () =>
     .map(j => j.id)
     .join('\n');
 
-/** An upload goes on at once (the bar over the tabs shows it); for the rest its shot is opened, which says what is missing */
+/** It goes on at once: the bar over the tabs shows how. An upload whose copy is gone: its shot is opened, which says so */
 function goOn(item: Transfer) {
   const { org, id, tab, title } = item;
   const task = { org, id, tab, title };
   const copy = item.kind === 'upload' && !item.checking ? restore(item) : null;
-  if (item.checking) void checkZip(item);
+  if (item.kind === 'download') void continueZip(item);
+  else if (item.checking) void checkZip(item);
   else if (copy) void sendZip(task, copy);
   else go({ name: 'Task', params: task });
 }

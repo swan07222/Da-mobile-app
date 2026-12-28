@@ -4,6 +4,7 @@ import {
   type Account,
   ApiError,
   signOut as apiSignOut,
+  endSessions,
   lastAccount,
   me,
   resume,
@@ -33,6 +34,11 @@ export function useSession() {
   const [state, setState] = useState<'loading' | 'out' | 'in' | 'retry' | 'signOutFailed'>('loading');
   const [account, setAccount] = useState<Account | null>(null);
   const [reachable, setReachable] = useState(connected());
+  /** Signed out by the platform, not by the person: the sign-in screen says so */
+  const [ended, setEnded] = useState(false);
+  /** The server has not heard of a sign-out yet */
+  const [ending, setEnding] = useState(false);
+  const tellServer = useCallback(() => void endSessions().then(done => setEnding(!done)), []);
 
   // Opened offline or on a slow line: the site has not confirmed the account yet
   const [unconfirmed, setUnconfirmed] = useState(false);
@@ -44,6 +50,7 @@ export function useSession() {
   const signedIn = useCallback(
     (a: Account) => {
       setUnconfirmed(false);
+      setEnded(false);
       show(a);
     },
     [show],
@@ -62,6 +69,7 @@ export function useSession() {
     stopJobs();
     live.stop();
     setState('loading');
+    setEnded(false);
     // A forced sign-out (an expired session) keeps them for the same person's next sign-in; this one is chosen.
     try {
       forgetAccount();
@@ -76,12 +84,14 @@ export function useSession() {
       return;
     }
     reset();
+    tellServer();
   };
 
   const restoring = useRef(false);
   const restore = useCallback(async () => {
     if (restoring.current) return;
     restoring.current = true;
+    tellServer();
     const id = sessionId();
     let answered = false;
     const slow = setTimeout(async () => {
@@ -110,7 +120,7 @@ export function useSession() {
       clearTimeout(slow);
       restoring.current = false;
     }
-  }, [reset, signedIn, show]);
+  }, [reset, signedIn, show, tellServer]);
 
   useEffect(() => {
     clearUploadCache();
@@ -119,7 +129,10 @@ export function useSession() {
     } catch {
       // Storage unavailable: again at the next start.
     }
-    setSignedOutHandler(reset);
+    setSignedOutHandler(() => {
+      reset();
+      setEnded(true);
+    });
     setPasswordHandler(() => setAccount(a => (a && !a.mustSetPassword ? { ...a, mustSetPassword: true } : a)));
     return observeConnection(setReachable);
   }, [reset]);
@@ -146,6 +159,21 @@ export function useSession() {
     };
   }, [state, reachable, unconfirmed, restore, signedIn]);
 
+  // Signed out without a connection: the server is told as soon as it can be reached
+  useEffect(() => {
+    if (!ending) return;
+    const tell = () => {
+      if (AppState.currentState === 'active') tellServer();
+    };
+    if (reachable) tell();
+    const timer = setInterval(tell, 30_000);
+    const sub = AppState.addEventListener('change', tell);
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [ending, reachable, tellServer]);
+
   const failed = useCallback(() => setState('out'), []);
-  return { state, account, reachable, signedIn, signOut, restore, failed };
+  return { state, account, ended, reachable, signedIn, signOut, restore, failed };
 }

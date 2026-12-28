@@ -34,7 +34,7 @@ const zh: Text = {
     ],
     [
       '手机上保存什么',
-      '最近的聊天、任务，以及你下载的文件，这样没有网络时也能查看。登录凭证保存在系统的安全存储中。退出登录后，它们会从应用中删除；你自己另存到手机里的文件不受影响。',
+      '最近的聊天、任务，以及你下载的文件，这样没有网络时也能查看。登录凭证保存在系统的安全存储中。退出登录后，它们会从应用中删除（没有网络时，登录凭证会在安全存储中保留到平台得知你已退出为止，只用于结束这次登录）；你自己另存到手机里的文件不受影响。',
     ],
     [
       '手机权限',
@@ -61,7 +61,7 @@ const en: Text = {
     ],
     [
       'What stays on this phone',
-      'Recent chats, tasks and the files you download, so that you can read them without a connection. Your sign-in is kept in the phone’s secure storage. Signing out deletes all of it from the app; files you saved elsewhere on the phone stay.',
+      'Recent chats, tasks and the files you download, so that you can read them without a connection. Your sign-in is kept in the phone’s secure storage. Signing out deletes all of it from the app (without a connection, the sign-in stays in the secure storage until the platform has been told that you signed out, and serves only for that); files you saved elsewhere on the phone stay.',
     ],
     [
       'Phone permissions',

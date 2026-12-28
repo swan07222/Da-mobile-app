@@ -17,7 +17,7 @@ import {
 import { Button, Chips, confirm, openPath, Pager, PageScreen, Pill, words } from '../../components';
 import { useSitePage } from '../../hooks/useSitePage';
 import { c, fs, r as radius, type } from '../../theme';
-import { Agree, dueText, ProjectNotes, payText, Status, takeText } from './parts';
+import { Agree, dueText, goNext, ProjectNotes, payText, Status, takeText } from './parts';
 
 /** named: no chip above says which project this is */
 export function Items({ project, named }: { project: Project; named: boolean }) {
@@ -90,7 +90,7 @@ function List({
                   busy={of.busy === 'next'}
                   onPress={() =>
                     void of.act('next', async () => {
-                      go(await nextTask(project.id));
+                      goNext(await nextTask(project.id));
                       return '';
                     })
                   }

@@ -30,6 +30,11 @@ const REFRESH_KEY = 'm3d.refresh';
 const REFRESH_SITE_KEY = 'm3d.refreshSite';
 // This contains no credentials. It must survive a failed SecureStore deletion.
 const SIGNED_OUT = 'm3d.signedOut';
+/**
+ * Sign-ins ended on this phone that the server has not heard of yet: their refresh tokens, in the same secure storage. They only
+ * ever end those sessions (endSessions): nothing signs in with them.
+ */
+const ENDING_KEY = 'm3d.ending';
 /** The last person on this phone signed out, or was signed out */
 export const signedOutHere = () => isRestoreBlocked() || storage.getItemSync(SIGNED_OUT) !== null;
 const ACCOUNT_KEY = 'm3d.account'; // legacy profile removed on sign-out
@@ -214,6 +219,23 @@ async function clearCredentials() {
   await SecureStore.deleteItemAsync(CACHE_KEY);
 }
 
+type Ending = { site: string; token: string };
+const ENDINGS_MAX = 5;
+async function endings(): Promise<Ending[]> {
+  try {
+    const list: unknown = JSON.parse((await SecureStore.getItemAsync(ENDING_KEY)) || '[]');
+    return Array.isArray(list) ? list.filter(x => typeof x?.site === 'string' && typeof x?.token === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+/** Inside persist, so two changes never overwrite each other */
+async function changeEndings(change: (list: Ending[]) => Ending[]) {
+  const list = change(await endings());
+  if (list.length) await SecureStore.setItemAsync(ENDING_KEY, JSON.stringify(list.slice(-ENDINGS_MAX)));
+  else await SecureStore.deleteItemAsync(ENDING_KEY);
+}
+
 function forget(revoke?: (token: string | null) => void) {
   invalidate();
   remembered = '';
@@ -231,6 +253,9 @@ function forget(revoke?: (token: string | null) => void) {
       } catch {
         // A live bearer still allows revocation without the saved token.
       }
+      const ended = token && { site: currentSite(), token };
+      // Written before anything is asked: without a connection, or closed right away, the app tells the server later.
+      if (ended) await changeEndings(list => [...list.filter(x => x.token !== ended.token), ended]).catch(() => {});
       revoke(token);
     }
     await clearCredentials();
@@ -239,12 +264,41 @@ function forget(revoke?: (token: string | null) => void) {
 
 // The server voids a session only through a live access token (website auth.clearAccountSession). After a while in the
 // background the kept one has run out, so renew it once with the stored refresh token just for the logout call.
-async function logoutBearer(bearer: string, until: number, token: string | null, site: string): Promise<string> {
-  if (bearer && Date.now() < until) return bearer;
-  if (!token) return '';
-  const r = await authRequest('refresh', { refreshToken: token }, site, 8000);
-  const body = await readJson(r);
-  return r.ok && typeof body?.accessToken === 'string' ? body.accessToken : '';
+/** True: the session is over on the server. False or a throw: to be tried again */
+async function endOnServer(token: string | null, site: string, live = ''): Promise<boolean> {
+  let bearer = live;
+  if (!bearer) {
+    if (!token) return true;
+    const r = await authRequest('refresh', { refreshToken: token }, site, 8000);
+    if (r.status === 401) return true;
+    const body = await readJson(r);
+    if (!r.ok || typeof body?.accessToken !== 'string') return false;
+    bearer = body.accessToken;
+  }
+  return (await raw('/api/v1/auth/logout', { method: 'POST', timeoutMs: 8000 }, site, bearer)).ok;
+}
+const heard = (token: string) => persist(() => changeEndings(list => list.filter(x => x.token !== token)));
+
+/** Tells the server of sign-outs it has not heard of. True: none is left */
+export function endSessions(): Promise<boolean> {
+  const run = lastLogout.then(async () => {
+    await pendingWrites();
+    let left = false;
+    for (const { token, site } of await endings()) {
+      try {
+        if (await endOnServer(token, site)) await heard(token);
+        else left = true;
+      } catch {
+        left = true;
+      }
+    }
+    return !left;
+  });
+  lastLogout = run.then(
+    () => {},
+    () => {},
+  );
+  return run;
 }
 
 export async function signOut() {
@@ -252,9 +306,9 @@ export async function signOut() {
   const site = currentSite();
   const [bearer, until] = [accessToken(), accessExpiry()];
   await forget(token => {
-    lastLogout = logoutBearer(bearer, until, token, site)
-      .then(async b => {
-        if (b) await raw('/api/v1/auth/logout', { method: 'POST', timeoutMs: 8000 }, site, b);
+    lastLogout = endOnServer(token, site, bearer && Date.now() < until ? bearer : '')
+      .then(async over => {
+        if (over && token) await heard(token);
       })
       .catch(() => {});
   });

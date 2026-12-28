@@ -1,28 +1,32 @@
 import { useEffect, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Conv } from '../../../services/chat/directory';
+import { errorText } from '../../../services/api';
+import { type Conv, type ForwardTo, forwardTargets, type Person, personKey } from '../../../services/chat/directory';
 import { t, w } from '../../../services/i18n';
-import { Avatar, Button, Checkbox, Input } from '../../components';
+import { Avatar, Button, Checkbox, Input, tell } from '../../components';
 import { useMotion } from '../../components/Motion';
 import { c, fs, r, type } from '../../theme';
-import { isListed, loadConvs, toggled } from './conversationData';
+import { direct, isListed, loadConvs, loadPeople, toggled } from './conversationData';
 
-/** Forward a message: pick up to 10 chats (not project channels) */
+/** Forward a message: pick up to 10 chats (not project channels), or people one has no chat with yet, which begins one */
 export function ForwardPicker({
   from,
+  me,
   visible,
   onClose,
   onSend,
 }: {
   from: string;
+  me: string;
   visible: boolean;
   onClose: () => void;
   onSend: (ids: string[]) => Promise<void>;
 }) {
   const motion = useMotion();
   const [list, setList] = useState<Conv[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [failed, setFailed] = useState('');
   const [q, setQ] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [picked, setPicked] = useState<string[]>([]);
@@ -36,24 +40,43 @@ export function ForwardPicker({
   // biome-ignore lint/correctness/useExhaustiveDependencies: another attempt is a reason to ask again
   useEffect(() => {
     if (!visible) return;
-    setFailed(false);
+    setFailed('');
     // Closed or opened again meanwhile: an answer from before must not replace a newer list.
     let current = true;
     loadConvs().then(
-      d => current && setList(d.conversations.filter(x => isListed(x) && x.id !== from)),
-      () => current && setFailed(true),
+      d => current && setList(d.conversations.filter(isListed)),
+      e => current && setFailed(errorText(e, t.network, t.serverError)),
+    );
+    // Without them the chats can still be chosen
+    loadPeople().then(
+      d => current && setPeople(d.people),
+      () => {},
     );
     return () => {
       current = false;
     };
-  }, [visible, from, attempt]);
+  }, [visible, attempt]);
   const words = q.trim().toLowerCase();
-  const found = (list || []).filter(x => !words || x.title.toLowerCase().includes(words));
+  const { chats, others } = forwardTargets(list || [], list ? people : [], { from, me, words });
+  const sections = [
+    { key: 'chats', title: others.length ? t.chats : '', data: chats },
+    { key: 'people', title: t.people, data: others },
+  ].filter(x => x.data.length);
   const tick = (id: string) => setPicked(x => (x.length >= 10 && !x.includes(id) ? x : toggled(x, id)));
   async function go() {
     setBusy(true);
     try {
-      await onSend(picked);
+      const ids: string[] = [];
+      try {
+        for (const id of picked) {
+          const person = people.find(p => personKey(p.id) === id);
+          ids.push(person ? await direct(person.id) : id);
+        }
+      } catch (e) {
+        tell(errorText(e, t.network, t.serverError));
+        return;
+      }
+      await onSend(ids);
       onClose();
     } catch {
       // Said by the caller; the picker stays open to try again.
@@ -83,17 +106,19 @@ export function ForwardPicker({
           </Text>
           <Text style={st.sheetHint}>{w('chat.Messages.forwardPick')}</Text>
           <View style={{ paddingHorizontal: 16, paddingBottom: 6 }}>
-            <Input icon="search" placeholder={w('chat.ChatList.searchChats')} value={q} onChangeText={setQ} />
+            <Input icon="search" placeholder={t.chatsOrPeople} value={q} onChangeText={setQ} />
           </View>
-          <FlatList
-            data={found}
+          <SectionList<ForwardTo, (typeof sections)[number]>
+            sections={sections}
+            stickySectionHeadersEnabled={false}
+            renderSectionHeader={({ section }) => (section.title ? <Text style={st.head}>{section.title}</Text> : null)}
             keyboardShouldPersistTaps="handled"
             keyExtractor={x => x.id}
             style={{ maxHeight: 380 }}
             ListEmptyComponent={
               failed && !list ? (
                 <View style={{ padding: 16, gap: 8, alignItems: 'flex-start' }}>
-                  <Text style={st.sheetHintText}>{t.network}</Text>
+                  <Text style={st.sheetHintText}>{failed}</Text>
                   <Button kind="ghost" small title={t.retry} onPress={() => setAttempt(n => n + 1)} />
                 </View>
               ) : (
@@ -150,6 +175,7 @@ const st = StyleSheet.create({
   sheetTitle: { paddingHorizontal: 16, fontSize: fs.md, color: c.text, ...type(700) },
   sheetHint: { paddingHorizontal: 16, marginTop: 2, marginBottom: 6, fontSize: fs.xs, color: c.muted, ...type(400) },
   sheetHintText: { fontSize: fs.sm, color: c.muted, ...type(400) },
+  head: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4, fontSize: fs.xs, color: c.muted, ...type(650) },
   pick: {
     minHeight: 48,
     flexDirection: 'row',

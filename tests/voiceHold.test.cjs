@@ -264,3 +264,21 @@ test('five-minute cutoff sends a single capped message before the final lift', a
   assert.deepEqual(x.sent, [{ uri: x.rec.uri, ms: 300000 }]);
   assert.equal(x.calls.filter(c => c === 'stop').length, 1);
 });
+
+test('a refused microphone is said although its dialog ended the touch, and how to allow it once it is refused for good', async () => {
+  for (const [canAskAgain, reason] of [
+    [true, 'denied'],
+    [false, 'blocked'],
+  ]) {
+    const x = fixture({
+      check: async () => ({ granted: false }),
+      ask: async () => {
+        x.hold.cancel();
+        return { granted: false, canAskAgain };
+      },
+    });
+    await x.press();
+    assert.deepEqual(x.calls, [reason]);
+    assert.equal(x.sent.length, 0);
+  }
+});

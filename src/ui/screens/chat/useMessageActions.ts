@@ -7,7 +7,7 @@ import { systemLabel } from '../../../services/chat/directory';
 import { chatError } from '../../../services/chat/errors';
 import { canChange, type Msg } from '../../../services/chat/messages';
 import { lang, t, w } from '../../../services/i18n';
-import { confirm, type MenuItem, menu } from '../../components';
+import { confirm, type MenuItem, menu, tell } from '../../components';
 import { replyLine } from './Quote';
 import type { useConversation } from './useConversation';
 
@@ -32,7 +32,7 @@ export function useMessageActions(
       await api(`${pathOf(m)}/forward`, { method: 'POST', body: JSON.stringify({ to }) });
       Alert.alert(t.forwarded);
     } catch (e) {
-      Alert.alert(chatError(e));
+      tell(chatError(e));
       throw e;
     }
   }
@@ -61,7 +61,7 @@ export function useMessageActions(
       text: w('common.delete'),
       destructive: true,
       onPress: () => {
-        deleteMessage(id, m.seq).catch(e => Alert.alert(chatError(e)));
+        deleteMessage(id, m.seq).catch(e => tell(chatError(e)));
       },
     });
   /** What is done with the words, the photo or the file of a message */

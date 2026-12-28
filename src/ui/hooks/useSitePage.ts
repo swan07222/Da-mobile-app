@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, errorText, page } from '../../services/api';
+import { ApiError, errorText, page, serverFailed } from '../../services/api';
 import { dropAnswer, keepAnswer, keptAnswer } from '../../services/cache';
 import { t } from '../../services/i18n';
 import type { Message } from '../../services/jobs';
@@ -7,6 +7,8 @@ import { stepped } from '../../services/live';
 import { useAlive } from './useAlive';
 import { useFocusRefresh } from './useFocusRefresh';
 
+/** What went wrong, in words: the site's own, or whose failure it was */
+const wrong = (e: unknown) => errorText(e, t.network, serverFailed(e) ? t.serverError : t.error);
 type Shown<T> = { name: string; props: T };
 /** Does one step at a time (named, for its button) and says how it went: the text it gives, or why it was refused. True: done */
 export type Act = (name: string, step: () => Promise<string>) => Promise<boolean>;
@@ -48,7 +50,7 @@ export function useSitePage<T>(path: string, kept = '', before = ''): SitePage<T
       if (kept) void keepAnswer(kept, { name, props });
     } catch (e) {
       if (ticket !== revision.current) return;
-      setError(errorText(e, t.network, t.error));
+      setError(wrong(e));
       // no longer theirs to see, or gone: the copy goes too
       if (e instanceof ApiError && [403, 404].includes(e.status)) {
         setNow(null);
@@ -81,7 +83,7 @@ export function useSitePage<T>(path: string, kept = '', before = ''): SitePage<T
         stepped();
         if (alive.current && text) say({ kind: 'ok', text });
       } catch (e) {
-        if (alive.current) say({ kind: 'bad', text: errorText(e, t.network, t.error) });
+        if (alive.current) say({ kind: 'bad', text: wrong(e) });
       }
       // also after a refusal: what it said no to has changed
       await reload();

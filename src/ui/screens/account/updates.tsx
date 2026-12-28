@@ -3,7 +3,7 @@ import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { fill, lang, t } from '../../../services/i18n';
 import { installUpdate, openDownload, type Release, releaseLabel, updateReady } from '../../../services/update';
-import { Button } from '../../components';
+import { Button, tell } from '../../components';
 import { c, title as titleType } from '../../theme';
 import { CubeDrawing } from './CubeDrawing';
 import { st as shared } from './parts';
@@ -95,7 +95,7 @@ export function RequiredUpdate({ rel, retry }: { rel: Release | null; retry: () 
           onPress={() => {
             setBusy(true);
             retry()
-              .catch(() => Alert.alert(t.network))
+              .catch(() => tell(t.network))
               .finally(() => setBusy(false));
           }}
         />

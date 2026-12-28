@@ -1,10 +1,10 @@
 import type { File } from 'expo-file-system';
 import { useCallback, useRef, useState } from 'react';
-import { errorText } from '../../../services/api';
+import { errorText, serverFailed, unreachable } from '../../../services/api';
 import { pruneKept } from '../../../services/files';
 import { t } from '../../../services/i18n';
 import type { WorkTab } from '../../../services/notify';
-import { zipOf } from '../../../services/tasks/jobs';
+import { forgetOutdated, zipOf } from '../../../services/tasks/jobs';
 import { findRow, keptRow, type RowData } from '../../../services/tasks/workbench';
 import type { useAlive } from '../../hooks/useAlive';
 
@@ -72,12 +72,18 @@ export function useShot(org: string, id: string, firstTab: WorkTab, alive: Retur
       const f = show(found.row, found.tab);
       setKept(false);
       setError('');
+      try {
+        forgetOutdated(org, found.row);
+      } catch {
+        /* storage trouble: said when something is kept again */
+      }
       tidy(found.tab === 'approved' || found.tab === 'final' ? null : f);
     } catch (e) {
       await recall();
       if (!current()) return;
-      setKept(fromPhone.current);
-      setError(errorText(e, t.network, t.error));
+      // (the site's own failure is not a missing connection)
+      setKept(fromPhone.current && unreachable(e) && !serverFailed(e));
+      setError(errorText(e, t.network, serverFailed(e) ? t.serverError : t.error));
     } finally {
       clearTimeout(slow);
     }

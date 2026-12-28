@@ -81,6 +81,8 @@ const emit = (e: OutboxEvent) => {
   for (const f of watchers) f(e);
 };
 const sending = new Set<string>();
+// Sent since the app started: "Try again" tapped in a menu that was open while it went by itself (resend.ts) does nothing
+const sent = new Set<string>();
 // One per chat used since the app started. Aborted when the person is no longer in it: its sends stop, and an outbox a screen
 // still holds neither reads nor writes. Opened again (added back), the chat gets a new one.
 const chats = new Map<string, AbortController>();
@@ -263,7 +265,7 @@ export function outbox(id: string) {
      * after: kept at once, but sent only when this has ended (several photos arrive in the order they were picked)
      */
     async send(p: Pending, after?: Promise<unknown>) {
-      if (sending.has(p.cid) || signal.aborted) return;
+      if (sending.has(p.cid) || sent.has(p.cid) || signal.aborted) return;
       sending.add(p.cid);
       let item: Pending = { ...p, failed: false };
       emit({ id, cid: p.cid, item });
@@ -275,6 +277,8 @@ export function outbox(id: string) {
         if (item.upload) {
           const f = new FormData();
           appendFile(f, 'file', { uri: item.upload.uri, name: item.upload.name, type: item.upload.type });
+          // React Native percent-encodes the name beside the file (中文.txt arrives as %E4%B8%AD…): the site takes this one
+          f.append('fileName', item.upload.name);
           f.append('cid', item.cid);
           if (item.text) f.append('text', item.text);
           if (item.reply) f.append('replyTo', String(item.reply.seq));
@@ -295,6 +299,7 @@ export function outbox(id: string) {
         // Not the platform's answer (a proxy's page): kept as not sent, as sending it again is safe
         if (!Number.isSafeInteger(message?.seq)) throw new Error('Invalid reply');
         sending.delete(p.cid);
+        sent.add(p.cid);
         discard(item);
         emit({ id, cid: p.cid, message });
       } catch (e) {

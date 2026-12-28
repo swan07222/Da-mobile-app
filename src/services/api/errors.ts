@@ -13,6 +13,9 @@ export class ApiError extends Error {
 /** No answer, or the server's own failure (5xx): not a refused sign-in */
 export const unreachable = (e: unknown) => e instanceof ApiError && (e.status === 0 || e.status >= 500);
 
+/** The site answered, but could not do it: its own failure, not the connection's */
+export const serverFailed = (e: unknown) => e instanceof ApiError && e.status >= 500;
+
 /** A failed request in words for the person: the server's own message, else a network or generic one */
 export function errorText(e: unknown, network: string, generic = network): string {
   if (e instanceof ApiError) {

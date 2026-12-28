@@ -1,12 +1,14 @@
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import { currentSite } from '../../../services/config';
 import { pushAvailable } from '../../../services/device';
-import { t } from '../../../services/i18n';
+import { chooseLang, chosenLang, type Lang, lang, onLangChosen, t, wantedLang } from '../../../services/i18n';
+import { jobs } from '../../../services/jobs';
 import { automaticUpdates, setAutomaticUpdates } from '../../../services/update';
+import { menu, tell } from '../../components';
 import { c, fs, type } from '../../theme';
-import { st as shared, Toggle } from './parts';
+import { LinkRow, st as shared, Toggle } from './parts';
 import { usePush } from './usePush';
 
 /**
@@ -40,9 +42,34 @@ function Row({
   );
 }
 
-/** Phone notifications, automatic updates (Android) and the platform's address */
+/** Each in its own language, for whoever cannot read the one the app is in */
+const LANGUAGES: Record<Lang, string> = { zh: '中文', en: 'English' };
+function pickLanguage() {
+  const choose = (next: Lang | '') => {
+    try {
+      chooseLang(next);
+    } catch {
+      return tell(t.error);
+    }
+    // the app starts again in it (ui/app/useAppearance.ts), once no file is on its way
+    if (wantedLang() !== lang && jobs().some(j => j.state !== 'over')) tell(t.languageLater);
+  };
+  menu(
+    t.language,
+    undefined,
+    [
+      { text: t.phoneLanguage, onPress: () => choose('') },
+      { text: LANGUAGES.zh, onPress: () => choose('zh') },
+      { text: LANGUAGES.en, onPress: () => choose('en') },
+    ],
+    t.cancel,
+  );
+}
+
+/** The language, phone notifications, automatic updates (Android) and the platform's address */
 export function Preferences({ stacked }: { stacked: boolean }) {
   const push = usePush();
+  const language = useSyncExternalStore(onLangChosen, chosenLang);
   const [auto, setAuto] = useState<boolean | null>(null);
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -56,6 +83,12 @@ export function Preferences({ stacked }: { stacked: boolean }) {
 
   return (
     <View style={shared.group}>
+      <LinkRow
+        label={lang === 'zh' ? `${t.language} / Language` : `${t.language} / 语言`}
+        note={language ? LANGUAGES[language] : t.phoneLanguage}
+        stacked={stacked}
+        onPress={pickLanguage}
+      />
       <Row label={t.notifications} stacked={stacked} control={pushAvailable}>
         {!pushAvailable ? (
           <Text style={[st.value, stacked && st.full]}>{t.pushUnavailable}</Text>

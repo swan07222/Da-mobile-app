@@ -46,3 +46,20 @@ test('suggestions take unique leads before staff, preserving directory order', (
   );
   assert.deepEqual(suggestions({ people: [people[2]], ownTeam: 'other' }), []);
 });
+
+test('a message can go to the other chats and to people one has no chat with yet', () => {
+  const { forwardTargets, personKey } = service('chat/directory', { '../i18n': { w: key => key } });
+  const cv = (id, type, title, ...members) => ({ id, type, title, members: members.map(x => ({ id: x })) });
+  const list = [
+    cv('c1', 'direct', 'Bob', 'me', 'bob'),
+    cv('c2', 'group', 'Team', 'me', 'cat'),
+    cv('c3', 'direct', 'Dan', 'me', 'dan'),
+  ];
+  const people = ['me', 'bob', 'cat', 'dan'].map(id => ({ id, name: id, initials: '', photo: '' }));
+  const ids = x => x.map(y => y.id);
+  const all = forwardTargets(list, people, { from: 'c1', me: 'me', words: '' });
+  assert.deepEqual(ids(all.chats), ['c2', 'c3']);
+  assert.deepEqual(ids(all.others), [personKey('cat')], 'not oneself, not the chat it comes from');
+  const found = forwardTargets(list, people, { from: 'c1', me: 'me', words: 'ca' });
+  assert.deepEqual([ids(found.chats), ids(found.others)], [[], [personKey('cat')]]);
+});

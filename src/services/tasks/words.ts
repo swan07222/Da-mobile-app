@@ -1,7 +1,7 @@
 // What the workbench says about a shot (website areas/workbench/Row.tsx): its tab, who has it, the time left, the pay and
 // why it is halved, and the words of the confirms.
 import { fmtClock, fmtCnyMinor, fmtTime } from '../format';
-import { inARow, w } from '../i18n';
+import { inARow, t, w } from '../i18n';
 import type { NotePart, RowData } from './workbench';
 
 /** The tab names the site's workbench uses */
@@ -43,9 +43,11 @@ export const fmtTimeBj = (ms: number) => `${fmtTime(ms)} ${w('workbench.Row.beij
 export function halfWhy(r: RowData) {
   const parts = (r.halfReasons || []).map(x =>
     x.kind === 'late'
-      ? x.at
-        ? w('workbench.Row.halfWhyLateAt', { time: fmtTime(x.at) })
-        : w('workbench.Row.halfWhyLate')
+      ? x.retaken
+        ? t.halfRetaken
+        : x.at
+          ? w('workbench.Row.halfWhyLateAt', { time: fmtTime(x.at) })
+          : w('workbench.Row.halfWhyLate')
       : x.kind === 'returned'
         ? w('workbench.Row.halfWhyReturned', { n: x.n })
         : x.by

@@ -133,6 +133,7 @@ export function GroupInfo({
           style={{ alignSelf: 'flex-start', marginHorizontal: 16, marginBottom: 6 }}
         />
         <FlatList
+          keyboardShouldPersistTaps="handled"
           data={members}
           keyExtractor={m => m.id}
           renderItem={({ item: m }) => (

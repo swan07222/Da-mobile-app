@@ -34,7 +34,7 @@ export default function App() {
   const [fontsLoaded, fontError] = useFonts(FONTS);
   // Nothing is sent or asked of the platform before this person agreed to how the app uses information
   const [agreed, setAgreed] = useState(() => !!consent());
-  const { state, account, reachable, signedIn, signOut, restore, failed } = useSession();
+  const { state, account, ended, reachable, signedIn, signOut, restore, failed } = useSession();
   const { required, setRequired, askUpdate, recall } = useRequiredUpdate();
   const waiting = Boolean(account?.status && account.status !== 'active');
   const active = state === 'in' && !!account && !required && !waiting && !account.mustSetPassword;
@@ -60,7 +60,7 @@ export default function App() {
   else if (state === 'loading') body = <Launch />;
   else if (state === 'signOutFailed') body = <Empty title={t.signOutIncomplete} action={t.retry} onAction={signOut} />;
   else if (state === 'retry') body = <Empty title={t.network} action={t.retry} onAction={restore} />;
-  else if (state === 'out' || !account) body = <SignIn onSignedIn={signedIn} />;
+  else if (state === 'out' || !account) body = <SignIn onSignedIn={signedIn} notice={ended ? t.signedOut : ''} />;
   else if (waiting) body = <Waiting account={account} onChange={signedIn} signOut={signOut} />;
   else if (account.mustSetPassword) body = <Password account={account} done={signedIn} signOut={signOut} />;
   else

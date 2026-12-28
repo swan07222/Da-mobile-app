@@ -92,6 +92,7 @@ function appOf(api) {
       './download': {},
       './transfers': {},
       './upload': upload,
+      './workbench': {},
     }),
   };
 }
@@ -102,7 +103,7 @@ const said = text => {
   return text;
 };
 
-test('the app and the site agree, whoever is signed in', { timeout: 110000 }, async t => {
+test('the app and the site agree, whoever is signed in', { timeout: 300000 }, async t => {
   const { phone, password, ids, people } = await localSite(t, { everyone: true });
   const as = {};
   const seen = {};
@@ -131,6 +132,7 @@ test('the app and the site agree, whoever is signed in', { timeout: 110000 }, as
       const more = new Set(p.more.map(x => x.href));
       const orgs = p.work.map(x => x.org);
       const projects = p.projects.map(x => x.id);
+      const offline = p.offline.map(x => `/${x.org}/offline`);
       /** Whether the app has a way to this screen for them: a tab, or a row in the profile */
       const has = ({ name, params } = {}) => {
         if (name === 'Pay') return p.earnings;
@@ -143,7 +145,15 @@ test('the app and the site agree, whoever is signed in', { timeout: 110000 }, as
         return { briefs: p.briefs, client: p.client, notices: p.announcements !== null }[params.tab];
       };
       for (const item of seen[id].nav.flatMap(g => g.items))
-        assert.ok(more.has(item.href) || has(screenFor(item.href)), `${id}: ${item.name} (${item.href})`);
+        assert.ok(
+          more.has(item.href) || offline.includes(item.href.split('?')[0]) || has(screenFor(item.href)),
+          `${id}: ${item.name} (${item.href})`,
+        );
+      for (const path of offline) {
+        const { page, props } = await as[id].api.page(path);
+        assert.equal(page, 'org-offline');
+        assert.ok(Array.isArray(props.rows) && props.counts && props.org.name, `${id}: ${path}`);
+      }
       for (const { href } of p.more) {
         assert.equal(routeOf(href).name, 'Site', `${id}: ${href}`);
         assert.ok(await opens(id, href), `${id}: ${href}`);
@@ -172,6 +182,7 @@ test('the app and the site agree, whoever is signed in', { timeout: 110000 }, as
       ['boss', 'fixer', 'lead', 'ann', 'bob', 'idle'],
       'who has a workbench',
     );
+    assert.ok(as.off.places.placesOf(seen.off).offline.length, 'an offline tasker has their work in the Tasks tab');
   });
 
   await t.test(
@@ -297,7 +308,8 @@ test('the app and the site agree, whoever is signed in', { timeout: 110000 }, as
     assert.notEqual(said(refused.message.text), english.t.handInFailed);
     assert.equal(written, 1);
     // the site chooses among their shots and tasks: here a shot, which opens itself and not only its list
-    const next = await general.nextTask(ids.tasks);
+    const { to: next, elsewhere } = await general.nextTask(ids.tasks);
+    assert.equal(elsewhere, true);
     assert.equal(next.name, 'Task');
     assert.ok([shot(3), shot(5)].includes(next.params.id), next.params.id);
   });

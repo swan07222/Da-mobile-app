@@ -1,4 +1,3 @@
-import { Alert } from 'react-native';
 import { ApiError } from '../../../services/api';
 import { chatError } from '../../../services/chat/errors';
 import { fileLimit, fileLimitText } from '../../../services/chat/fileLimit';
@@ -6,6 +5,7 @@ import type { Pending } from '../../../services/chat/messages';
 import type { outbox } from '../../../services/chat/outbox';
 import { sizeOf } from '../../../services/files';
 import { w } from '../../../services/i18n';
+import { tell } from '../../components';
 import { useAlive } from '../../hooks/useAlive';
 import { loadConvs } from './conversationData';
 
@@ -13,7 +13,7 @@ import { loadConvs } from './conversationData';
 export function fits(file: NonNullable<Pending['upload']>, voice?: number) {
   if ((file.size || sizeOf(file.uri)) <= fileLimit()) return true;
   const name = voice ? w('chat.Messages.voiceMessage') : file.name;
-  Alert.alert(w('chat.store.fileIsTooLarge', { name, size: fileLimitText() }));
+  tell(w('chat.store.fileIsTooLarge', { name, size: fileLimitText() }));
   return false;
 }
 
@@ -30,8 +30,8 @@ export function useSend(box: ReturnType<typeof outbox>, reload: () => void) {
       if (e instanceof ApiError && e.status === 413) {
         // the limit became smaller since the site last said it: ask, then name the one that counts
         await loadConvs().catch(() => {});
-        if (alive.current) Alert.alert(w('chat.store.fileTooLargeMax', { size: fileLimitText() }));
-      } else if (e instanceof ApiError && e.status === 429) Alert.alert(chatError(e));
+        if (alive.current) tell(w('chat.store.fileTooLargeMax', { size: fileLimitText() }));
+      } else if (e instanceof ApiError && e.status === 429) tell(chatError(e));
       // no longer in this chat: the next read says so in place of the messages
       else if (e instanceof ApiError && (e.status === 404 || e.status === 403)) reload();
     }

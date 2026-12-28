@@ -96,6 +96,7 @@ export const MessageList = memo(function MessageList({
   return (
     <View style={{ flex: 1 }}>
       <FlatList
+        keyboardShouldPersistTaps="handled"
         onScroll={scrolled}
         scrollEventThrottle={100}
         maintainVisibleContentPosition={HOLD}

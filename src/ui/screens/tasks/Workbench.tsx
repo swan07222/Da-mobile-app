@@ -11,7 +11,7 @@ import { type RowData, TAB_ORDER } from '../../../services/tasks/workbench';
 import { Button, Empty, Tabs } from '../../components';
 import { useNow } from '../../hooks/useNow';
 import { c, fs, type } from '../../theme';
-import { TabEmpty } from './TabEmpty';
+import { type OtherPlace, TabEmpty } from './TabEmpty';
 import { TaskRow } from './TaskRow';
 import { useShotNotes } from './useShotNotes';
 import { useWorkbench } from './useWorkbench';
@@ -22,10 +22,13 @@ export function Workbench({
   org,
   request,
   open,
+  other,
 }: {
   org: string;
   request?: { work?: WorkTab };
   open: (r: RowData, tab: WorkTab) => void;
+  /** Another group or project with something to do */
+  other?: OtherPlace;
 }) {
   const list = useWorkbench(org, request);
   const { tab, setTab, shown, data, ready, rows, sections, busy, error, more } = list;
@@ -102,12 +105,12 @@ export function Workbench({
           ) : rows.length || data.q ? (
             <Empty
               title={w('page.org-work.noTasksMatch')}
-              text={w('page.org-work.clearTheSearchOrChoose')}
+              text={t.clearOrAll}
               action={w('common.clear')}
               onAction={list.clear}
             />
           ) : (
-            <TabEmpty tab={tab} data={data} go={setTab} />
+            <TabEmpty tab={tab} data={data} go={setTab} other={other} />
           )
         }
         ListFooterComponent={

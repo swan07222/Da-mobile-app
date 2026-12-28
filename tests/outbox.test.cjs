@@ -73,6 +73,24 @@ test('a message that fails after its chat was left is there after a restart and 
   assert.equal(app.unsentChats().size, 0);
 });
 
+test('a retry tapped after the message went by itself does not bring it back as not sent', async () => {
+  const { state, boot } = phone();
+  state.answer = offline;
+  const app = boot();
+  const box = app.outbox('c1');
+  await assert.rejects(box.send(text('message-1', 'hello')), /network/);
+  const [shown] = box.load().items;
+  state.answer = async () => ({ message: { seq: 7 } });
+  await box.send(shown);
+  const events = [];
+  app.watchOutbox(e => events.push(e));
+  state.answer = offline;
+  await box.send(shown);
+  assert.equal(state.sent.length, 2);
+  assert.deepEqual(events, []);
+  assert.deepEqual(box.load().items, []);
+});
+
 test('a chat opened again during a send shows it as being sent and hears how it ended', async () => {
   const { state, boot } = phone();
   const app = boot();
@@ -463,4 +481,26 @@ test('a draft and an unsent message stop quoting a message that was deleted', as
       ['again', 2],
     ],
   );
+});
+
+test('a file says its name in plain text beside it, on the first try and when sent again', async () => {
+  for (const name of ['说明 文件.txt', '100% 文件.txt', '50%20off.pdf']) {
+    const { disk, state, boot } = phone();
+    disk.set('cache/a', 'bytes');
+    state.answer = offline;
+    const upload = { uri: 'cache/a', name, type: 'text/plain', size: 5 };
+    await assert.rejects(
+      boot()
+        .outbox('c1')
+        .send({ ...text('message-3', ''), upload }),
+      /network/,
+    );
+    const box = boot().outbox('c1');
+    state.answer = async () => ({ message: { seq: 11 } });
+    await box.send(box.load().items[0]);
+    assert.deepEqual(
+      state.sent.map(x => x.body.get('fileName')),
+      [name, name],
+    );
+  }
 });

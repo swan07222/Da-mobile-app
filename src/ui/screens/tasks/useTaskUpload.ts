@@ -1,4 +1,5 @@
 import * as DocumentPicker from 'expo-document-picker';
+import type { File } from 'expo-file-system';
 import { useEffect, useRef, useState } from 'react';
 import { discardUpload, sizeOf } from '../../../services/files';
 import { t, w } from '../../../services/i18n';
@@ -11,9 +12,14 @@ import type { useAlive } from '../../hooks/useAlive';
 /**
  * Choosing the finished ZIP, and what the phone keeps of an upload that is not finished (tasks/transfers.ts). Sending it is a
  * job of its own (services/tasks/jobs.ts), which goes on when the shot is left; job is that one, while it runs and until its
- * end was seen.
+ * end was seen. local: the task ZIP on the phone, which is easily picked again by mistake.
  */
-export function useTaskUpload(task: TaskRef, job: Job | undefined, alive: ReturnType<typeof useAlive>) {
+export function useTaskUpload(
+  task: TaskRef,
+  job: Job | undefined,
+  alive: ReturnType<typeof useAlive>,
+  local: File | null,
+) {
   const [pick, setPick] = useState<Pick | null>(null);
   const [saved, setSaved] = useState<Transfer | null>(null);
   const [note, setNote] = useState<Message | null>(null);
@@ -62,7 +68,7 @@ export function useTaskUpload(task: TaskRef, job: Job | undefined, alive: Return
     loose.current = a.uri;
     // what was said of the one before
     if (job) forgetJob(job.id);
-    setNote(null);
+    setNote(a.size && a.size === local?.size ? { kind: 'warn', text: t.sameZip } : null);
     setPick({ uri: a.uri, name: a.name, size: a.size || 0, modified: a.lastModified || 0 });
   }
 

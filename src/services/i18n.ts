@@ -1,11 +1,11 @@
-// The app's words, Chinese when the phone is in Chinese, else English. What the site says (its messages, task names, review
+// The app's words in the language chosen under Me, else the phone's: Chinese when it is in Chinese, else English. What the site says (its messages, task names, review
 // notes) comes in the same language: the app sends the site's language cookie.
 import { getLocales } from 'expo-localization';
+import storage from 'expo-sqlite/kv-store';
 import { siteEn, siteZh } from './site-words';
 
 const zh = {
   searchTasks: '搜索镜头',
-  profile: '个人资料',
   briefHelp: '查看需求、提交反馈或上传团队样片。',
   showPassword: '显示密码',
   hidePassword: '隐藏密码',
@@ -110,6 +110,7 @@ const zh = {
   twoFactorTitle: '两步验证',
   waitingText: '你的加入申请已提交。管理员通过后即可使用，届时本页会自动进入。',
   checkAgain: '刷新状态',
+  notYet: '状态没有变化（{time} 检查）。',
   suspended: '此账号已停用，请联系管理员。',
   rejected: '你的申请未通过。如有疑问请联系管理员。',
   openZip: '打开 / 分享',
@@ -156,7 +157,6 @@ const zh = {
   zipUnfinished: '下载未完成，打开镜头即可继续',
   checkWaits: '已上传，打开镜头查看检查结果',
   changeHere: '这里需要修改',
-  changePlan: '修改计划',
   payDetails: '在网页中查看全部明细',
   privacy: '隐私说明',
   agree: '同意并继续',
@@ -175,11 +175,35 @@ const zh = {
   pushServerMissing: '平台尚未开通手机通知，请联系管理员。',
   pushFailed: '通知设置没有保存成功。请检查网络后重试。',
   pushUnavailable: '此版本不支持手机通知',
+  serverError: '平台暂时出了问题，请稍后再试。',
+  zipNotNeeded: '这个镜头的下载不能继续：它的状态已变，或已不由你负责。如仍需要，请打开镜头重新领取。',
+  halfRetaken: '你再次领取时，全额报酬时限已过',
+  micOff: '没有麦克风权限，没有录音。请在系统设置中允许 Model3D 使用麦克风。',
+  micDenied: '没有麦克风权限，没有录音。请再次按住麦克风，并选择允许。',
+  clearOrAll: '清除搜索，或选“全部”。',
+  sameZip: '这个文件和下载到手机的任务 ZIP 大小相同，可能就是原文件。请确认选的是做好的 ZIP。',
+  otherProject: '下一个任务在其他项目里，现在打开吗？',
+  markedFrames: '问题截图（{n} 张）：点图片查看大图',
+  checksum: '校验文件（.sha256）',
+  otherGroup: '去“{name}”看看（{n}）',
+  otherFree: '看看“{name}”有没有可领取的任务',
+  signedOut: '你已被退出登录：登录已过期、密码已更改，或账号已停用。请重新登录。',
+  deliveries: '交付',
+  people: '联系人',
+  chatsOrPeople: '搜索会话或联系人',
+  language: '语言',
+  phoneLanguage: '跟随手机',
+  languageLater: '文件传输结束后，应用会换成所选语言。',
+  offlineWork: '离线作业',
+  offlineLead: '在这里查看镜头。领取、下载和提交做好的 ZIP 在离线作业页进行。',
+  offlineOpen: '领取、下载或提交',
+  offlineNone: '现在没有要做或要修改的镜头。',
+  offlineAll: '查看全部 {n} 个镜头',
+  offlineFree: '未领取',
 };
 type Texts = typeof zh;
 const en: Texts = {
   searchTasks: 'Search shots',
-  profile: 'Profile',
   briefHelp: 'Review briefs, leave feedback or upload a team sample.',
   showPassword: 'Show password',
   hidePassword: 'Hide password',
@@ -288,6 +312,7 @@ const en: Texts = {
   waitingText:
     'Your request to join was sent. You can start once an admin approves it; this page goes on by itself then.',
   checkAgain: 'Check again',
+  notYet: 'No change yet. Checked at {time}.',
   suspended: 'This account is suspended. Contact an admin.',
   rejected: 'Your request was not approved. Contact an admin if you have questions.',
   openZip: 'Open / share',
@@ -335,7 +360,6 @@ const en: Texts = {
   zipUnfinished: 'Download not finished. Open the shot to go on',
   checkWaits: 'Uploaded. Open the shot to see what the check says',
   changeHere: 'Something should change here',
-  changePlan: 'Change the plan',
   payDetails: 'See every detail on the web page',
   privacy: 'Privacy',
   agree: 'Agree and continue',
@@ -355,9 +379,60 @@ const en: Texts = {
   pushServerMissing: 'The platform has not set up phone notifications yet. Contact your administrator.',
   pushFailed: 'Could not save the notification setting. Check your connection and try again.',
   pushUnavailable: 'Not available in this version',
+  serverError: 'The platform had a problem. Try again in a moment.',
+  zipNotNeeded:
+    'This download cannot go on: the shot has changed, or it is no longer yours. If you still need it, open the shot and take it again.',
+  halfRetaken: 'your full-pay time was already over when you took it again',
+  micOff: 'Nothing was recorded: Model3D may not use the microphone. Allow it in the phone settings.',
+  micDenied: 'Nothing was recorded: Model3D may not use the microphone. Hold the microphone again and choose Allow.',
+  clearOrAll: 'Clear the search, or choose “All”.',
+  sameZip:
+    'This file is as large as the task ZIP on this phone, so it may be the original. Make sure you chose the finished ZIP.',
+  otherProject: 'Your next task is in another project. Open it?',
+  markedFrames: 'Marked frames ({n}): tap a picture to see it larger',
+  checksum: 'Checksum file (.sha256)',
+  otherGroup: 'Go to {name} ({n})',
+  otherFree: 'See if {name} has free tasks',
+  signedOut:
+    'You were signed out: your sign-in ran out, your password was changed, or the account was suspended. Sign in again.',
+  deliveries: 'Deliveries',
+  people: 'People',
+  chatsOrPeople: 'Search chats or people',
+  language: 'Language',
+  phoneLanguage: 'Same as the phone',
+  languageLater: 'The app changes its language when the file transfer is over.',
+  offlineWork: 'Offline work',
+  offlineLead: 'See your shots here. Take, download and hand in finished ZIPs on the offline work page.',
+  offlineOpen: 'Take, download or hand in',
+  offlineNone: 'Nothing to do or to fix right now.',
+  offlineAll: 'See all {n} shots',
+  offlineFree: 'Free to take',
 };
 
-export const lang: 'zh' | 'en' = /^zh/i.test(getLocales()[0]?.languageCode || '') ? 'zh' : 'en';
+export type Lang = 'zh' | 'en';
+const LANGUAGE = 'm3d.language';
+/** The language chosen in the app for this phone; '' follows the phone's */
+export function chosenLang(): Lang | '' {
+  try {
+    const kept = storage.getItemSync(LANGUAGE);
+    return kept === 'zh' || kept === 'en' ? kept : '';
+  } catch {
+    return '';
+  }
+}
+/** The language the app should be in now. Its words are chosen when it starts: another one needs a new start (useAppearance) */
+export const wantedLang = (): Lang => chosenLang() || (/^zh/i.test(getLocales()[0]?.languageCode || '') ? 'zh' : 'en');
+const choosers = new Set<() => void>();
+export function chooseLang(next: Lang | '') {
+  storage.setItemSync(LANGUAGE, next);
+  for (const tell of choosers) tell();
+}
+export function onLangChosen(tell: () => void) {
+  choosers.add(tell);
+  return () => void choosers.delete(tell);
+}
+
+export const lang = wantedLang();
 export const t: Texts = lang === 'zh' ? zh : en;
 
 // ---- the website's own words (src/services/site-words.ts, copied from the site's locale files by scripts/site-words.mjs)

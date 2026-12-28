@@ -151,3 +151,20 @@ test('offline writes never replay when an authenticated check succeeds', async (
   await api.post('/claim');
   assert.equal(writes, 1);
 });
+
+test('what the site said to a form is heard from the address it leads back to, or from its JSON answer', async () => {
+  const answers = {
+    '/withdraw': response({ ok: true, back: 'todo', message: 'Review of T002 cancelled.' }),
+    '/claim': Object.assign(response({ page: 'org-work', props: {} }), {
+      url: `${site.currentSite()}/g1/work?msg=Taken+over`,
+    }),
+    '/agree': response({ ok: true }),
+  };
+  const { api } = client(async url =>
+    url.endsWith('/login') ? response(tokens('a')) : answers[url.slice(site.currentSite().length)],
+  );
+  await api.signIn('a', 'password');
+  assert.deepEqual(await api.postForm('/withdraw', {}), { ok: '', message: 'Review of T002 cancelled.' });
+  assert.deepEqual(await api.postForm('/claim', {}), { ok: 'Taken over', message: '' });
+  assert.deepEqual(await api.postForm('/agree', {}), { ok: '', message: '' });
+});

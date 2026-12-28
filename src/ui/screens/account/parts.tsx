@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Switch, Text } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Icon } from '../../components';
 import { c, fs, r as radius, type } from '../../theme';
 
@@ -15,15 +15,17 @@ export function Toggle({ label, value, onChange }: { label: string; value: boole
   );
 }
 
-/** A row of a group that opens something */
+/** A row of a group that opens something. stacked: large text on a narrow phone, so the note goes under the label */
 export function LinkRow({
   label,
   note,
   last,
+  stacked,
   onPress,
 }: {
   label: string;
   note?: string;
+  stacked?: boolean;
   last?: boolean;
   onPress: () => void;
 }) {
@@ -34,12 +36,14 @@ export function LinkRow({
       onPress={onPress}
       style={({ pressed }) => [st.row, last && { borderBottomWidth: 0 }, pressed && { backgroundColor: c.hover }]}
     >
-      <Text style={[st.label, { flex: 1 }]}>{label}</Text>
-      {!!note && (
-        <Text style={[st.hint, { maxWidth: '45%' }]} numberOfLines={1}>
-          {note}
-        </Text>
-      )}
+      <View style={stacked ? { flex: 1, gap: 4 } : st.side}>
+        <Text style={[st.label, !stacked && { flex: 1 }]}>{label}</Text>
+        {!!note && (
+          <Text style={[st.hint, !stacked && { maxWidth: '45%' }]} numberOfLines={stacked ? 2 : 1}>
+            {note}
+          </Text>
+        )}
+      </View>
       <Icon name="chevron" size={16} color={c.muted} />
     </Pressable>
   );
@@ -63,5 +67,6 @@ export const st = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: c.line,
   },
+  side: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   label: { flexShrink: 1, lineHeight: 21, fontSize: fs.base, color: c.text, ...type(500) },
 });

@@ -1,13 +1,14 @@
+import { useHeaderHeight } from '@react-navigation/elements';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Linking, Networking, View } from 'react-native';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
-import { clientHeaders, errorText, post } from '../../../services/api';
+import { clientHeaders, errorText, serverFailed, post } from '../../../services/api';
 import { currentSite } from '../../../services/config';
 import { fetchFile } from '../../../services/fetchFile';
 import { t } from '../../../services/i18n';
 import { pathAfterLogin, safePath } from '../../../services/notify';
 import { samePage } from '../../../services/places';
-import { Empty } from '../../components';
+import { Empty, KeyboardScreen } from '../../components';
 import { useAlive } from '../../hooks/useAlive';
 import { useJobs } from '../../hooks/useJobs';
 import { c, dark } from '../../theme';
@@ -56,6 +57,7 @@ export default function SitePage({
   const shown = useRef(path);
   const entered = useRef(0);
   const alive = useAlive();
+  const headerHeight = useHeaderHeight();
   useJobs('page:');
 
   const enter = useCallback(
@@ -68,7 +70,7 @@ export default function SitePage({
         if (!safePath(url)) throw new Error('Invalid reply');
         if (alive.current) setAddress(currentSite() + url);
       } catch (e) {
-        if (alive.current) setError(errorText(e, t.network, t.error));
+        if (alive.current) setError(errorText(e, t.network, serverFailed(e) ? t.serverError : t.error));
       }
     },
     [alive],
@@ -110,44 +112,47 @@ export default function SitePage({
   if (error) return <Empty title={error} action={t.retry} onAction={() => void enter(shown.current)} />;
   if (!address) return <Empty busy />;
   return (
-    <WebView
-      ref={web}
-      source={{
-        uri: address,
-        headers: {
-          'X-M3D-Client': clientHeaders['X-M3D-Client'],
-          'Accept-Language': clientHeaders['Accept-Language'],
-        },
-      }}
-      incognito
-      allowsBackForwardNavigationGestures
-      setSupportMultipleWindows={false}
-      injectedJavaScriptBeforeContentLoaded={BEFORE}
-      startInLoadingState
-      renderLoading={() => (
-        <View style={{ position: 'absolute', inset: 0, backgroundColor: c.bg }}>
-          <Empty busy />
-        </View>
-      )}
-      renderError={() => <Empty title={t.network} action={t.retry} onAction={() => void enter(shown.current)} />}
-      onNavigationStateChange={moved}
-      onMessage={({ nativeEvent }) => named(nativeEvent.url, nativeEvent.data)}
-      onShouldStartLoadWithRequest={({ url, isTopFrame }) => {
-        if (pathOf(url) || isTopFrame === false || url === 'about:blank') return true;
-        if (/^(?:https?|mailto|tel):/i.test(url)) Linking.openURL(url).catch(() => {});
-        return false;
-      }}
-      // The phone's memory ran out while it was in the background
-      onRenderProcessGone={() => void enter(shown.current)}
-      onContentProcessDidTerminate={() => web.current?.reload()}
-      downloadingMessage={t.downloading}
-      onFileDownload={({ nativeEvent }) => {
-        const at = pathOf(nativeEvent.downloadUrl);
-        if (!at) return;
-        const name = decodeURIComponent(at.split(/[?#]/)[0].split('/').pop() || 'file');
-        void fetchFile({ id: `page:${at}`, title: '', name, to: null }, at, ['files', 'page', at]);
-      }}
-      style={{ flex: 1, backgroundColor: c.bg }}
-    />
+    // the page's bar of buttons stays above the keyboard, and what it says with it
+    <KeyboardScreen offset={headerHeight}>
+      <WebView
+        ref={web}
+        source={{
+          uri: address,
+          headers: {
+            'X-M3D-Client': clientHeaders['X-M3D-Client'],
+            'Accept-Language': clientHeaders['Accept-Language'],
+          },
+        }}
+        incognito
+        allowsBackForwardNavigationGestures
+        setSupportMultipleWindows={false}
+        injectedJavaScriptBeforeContentLoaded={BEFORE}
+        startInLoadingState
+        renderLoading={() => (
+          <View style={{ position: 'absolute', inset: 0, backgroundColor: c.bg }}>
+            <Empty busy />
+          </View>
+        )}
+        renderError={() => <Empty title={t.network} action={t.retry} onAction={() => void enter(shown.current)} />}
+        onNavigationStateChange={moved}
+        onMessage={({ nativeEvent }) => named(nativeEvent.url, nativeEvent.data)}
+        onShouldStartLoadWithRequest={({ url, isTopFrame }) => {
+          if (pathOf(url) || isTopFrame === false || url === 'about:blank') return true;
+          if (/^(?:https?|mailto|tel):/i.test(url)) Linking.openURL(url).catch(() => {});
+          return false;
+        }}
+        // The phone's memory ran out while it was in the background
+        onRenderProcessGone={() => void enter(shown.current)}
+        onContentProcessDidTerminate={() => web.current?.reload()}
+        downloadingMessage={t.downloading}
+        onFileDownload={({ nativeEvent }) => {
+          const at = pathOf(nativeEvent.downloadUrl);
+          if (!at) return;
+          const name = decodeURIComponent(at.split(/[?#]/)[0].split('/').pop() || 'file');
+          void fetchFile({ id: `page:${at}`, title: '', name, to: null }, at, ['files', 'page', at]);
+        }}
+        style={{ flex: 1, backgroundColor: c.bg }}
+      />
+    </KeyboardScreen>
   );
 }

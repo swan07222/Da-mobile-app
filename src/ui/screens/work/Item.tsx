@@ -20,7 +20,7 @@ import { useSitePage } from '../../hooks/useSitePage';
 import { title as titleType } from '../../theme';
 import { HandIn } from './HandIn';
 import { ItemFiles } from './ItemFiles';
-import { Agree, ProjectNotes, payText, Status, takeText } from './parts';
+import { Agree, goNext, ProjectNotes, payText, Status, takeText } from './parts';
 import { Talk } from './Talk';
 
 /** said: what the step that led here did */
@@ -73,7 +73,7 @@ export default function Item({ id, title, said }: { id: string; title: string; s
                 busy={of.busy === 'next'}
                 onPress={() =>
                   void of.act('next', async () => {
-                    go(await nextTask(d.production.id, id), true);
+                    goNext(await nextTask(d.production.id, id), true);
                     return '';
                   })
                 }

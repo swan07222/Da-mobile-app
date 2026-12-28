@@ -1,13 +1,16 @@
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { fileErrorText } from '../../../services/fileErrors';
 import { download, localFile } from '../../../services/files';
 import { fmtClock } from '../../../services/format';
 import { w } from '../../../services/i18n';
-import { Icon } from '../../components';
+import { Icon, tell } from '../../components';
 import { c, fs, type } from '../../theme';
+
+/** The length as the site says it: 8.6 s is 0:09 */
+const lengthOf = (ms: number) => Math.round(ms / 1000);
 
 /**
  * A voice message: play / pause, how far, how long. Fetched once with the sign-in and played from the phone (an
@@ -28,7 +31,7 @@ export function Voice({ conv, seq, ms, mine }: { conv: string; seq: number; ms: 
       const f = await download(`/chat/files/${conv}/${seq}`, target, undefined, ctrl.signal);
       setUri(f.uri);
     } catch (e) {
-      if (!ctrl.signal.aborted) Alert.alert(fileErrorText(e));
+      if (!ctrl.signal.aborted) tell(fileErrorText(e));
     }
     loading.current = null;
     if (!ctrl.signal.aborted) setBusy(false);
@@ -40,7 +43,7 @@ export function Voice({ conv, seq, ms, mine }: { conv: string; seq: number; ms: 
     <VoiceBar
       mine={mine}
       label={w('chat.Messages.play')}
-      seconds={ms / 1000}
+      seconds={lengthOf(ms)}
       onPress={load}
       icon={
         busy ? <ActivityIndicator size="small" color={iconColor} /> : <Icon name="play" size={16} color={iconColor} />
@@ -62,14 +65,14 @@ function VoicePlayer({ uri, ms, mine }: { uri: string; ms: number; mine: boolean
       player.seekTo(0).catch(() => {});
     }
   }, [s.didJustFinish, player]);
-  const total = s.duration || ms / 1000;
+  const total = ms / 1000 || s.duration;
   const pct = total ? Math.min(1, s.currentTime / total) : 0;
 
   return (
     <VoiceBar
       mine={mine}
       label={s.playing ? w('chat.Messages.pause') : w('chat.Messages.play')}
-      seconds={s.playing || s.currentTime ? s.currentTime : total}
+      seconds={s.playing || s.currentTime ? s.currentTime : lengthOf(total * 1000)}
       done={pct}
       onPress={() => (s.playing ? player.pause() : player.play())}
       icon={<Icon name={s.playing ? 'pause' : 'play'} size={16} color={mine ? c.actInk : c.onInk} />}

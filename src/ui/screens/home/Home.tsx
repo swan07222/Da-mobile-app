@@ -9,6 +9,7 @@ import { t, w } from '../../../services/i18n';
 import * as live from '../../../services/live';
 import { go, type HomeTab, type Stack } from '../../../services/notify';
 import { connected, observeConnection } from '../../../services/online';
+import { keepTab, keptTab } from '../../../services/place';
 import type { Places, WorkPlace } from '../../../services/places';
 import type { Check } from '../../../services/update';
 import { Badge, Icon, type IconName, openPath } from '../../components';
@@ -74,6 +75,11 @@ export default function Home({ navigation, route, account, places, briefs, signO
   const p = places;
   const client = account.roles.every(r => r === 'client');
   const work: WorkPlace[] = p ? p.work : worksInGroup(account) ? [{ org: account.orgId, name: t.tasks, badge: 0 }] : [];
+  const offline: WorkPlace[] = p
+    ? p.offline
+    : account.orgId && account.roles.includes('tasker_offline')
+      ? [{ org: account.orgId, name: '', badge: 0 }]
+      : [];
   const projects = (p?.projects ?? []).filter(x => x.flow === 'tasks');
   const focused = useIsFocused();
   const [chat, setChat] = useState(0);
@@ -90,17 +96,18 @@ export default function Home({ navigation, route, account, places, briefs, signO
       badgeKind: waiting ? 'hot' : 'act',
     },
   ];
-  if (work.length + projects.length)
+  if (work.length + offline.length + projects.length)
     tabs.push({
       key: 'tasks',
       label: t.tasks,
-      badge: [...work, ...projects].reduce((n, x) => n + x.badge, 0),
+      badge: [...work, ...offline, ...projects].reduce((n, x) => n + x.badge, 0),
       badgeKind: 'grey',
     });
   if (p?.client) tabs.push({ key: 'client', label: t.clientTab });
   if (p ? p.briefs : briefs) tabs.push({ key: 'briefs', label: t.briefsTab });
   tabs.push({ key: 'me', label: t.me });
-  const [tab, setTab] = useState<HomeTab>(route.params?.tab || 'chats');
+  const [tab, setTab] = useState<HomeTab>(() => route.params?.tab || keptTab() || 'chats');
+  useEffect(() => keepTab(tab), [tab]);
   const forget = () =>
     navigation.setParams({ tab: undefined, work: undefined, org: undefined, project: undefined, path: undefined });
   // A notification or notice asked for a tab (services/notify.ts). One this person does not have (a page of a role they had, a
@@ -108,7 +115,7 @@ export default function Home({ navigation, route, account, places, briefs, signO
   const asked = route.params;
   const has =
     tabs.some(x => x.key === asked?.tab) &&
-    (!asked?.org || work.some(x => x.org === asked.org)) &&
+    (!asked?.org || [...work, ...offline].some(x => x.org === asked.org)) &&
     (!asked?.project || projects.some(x => x.id === asked.project));
   const elsewhere = !!p && !!asked?.tab && !!asked.path && !has;
   useEffect(() => {
@@ -139,7 +146,7 @@ export default function Home({ navigation, route, account, places, briefs, signO
   }, [shown, navigation]);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <TopBar heading={shown === 'me' ? t.profile : selected.label} />
+      <TopBar heading={selected.label} />
       <FestivalBanner compact />
       {work.length > 0 && shown !== 'tasks' && (
         <DeadlineReminder
@@ -160,11 +167,17 @@ export default function Home({ navigation, route, account, places, briefs, signO
           />
         )}
         {shown === 'notices' && (
-          <Notices openPath={openPath} waiting={p ? p.announcements : client ? null : 0} onUnread={setBell} />
+          <Notices
+            openPath={openPath}
+            client={client}
+            waiting={p ? p.announcements : client ? null : 0}
+            onUnread={setBell}
+          />
         )}
         {shown === 'tasks' && (
           <Tasks
             places={work}
+            offline={offline}
             projects={projects}
             request={route.params}
             onPick={forget}

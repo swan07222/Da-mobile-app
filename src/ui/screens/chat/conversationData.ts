@@ -2,14 +2,14 @@
 // account, and lists loaded on focus and refreshed by live hints. Message search is useSearch.ts.
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
-import { api, post, sessionId } from '../../../services/api';
+import { api, errorText, post, sessionId } from '../../../services/api';
 import { keepAnswer, keptAnswer } from '../../../services/cache';
 import { type Conv, type Directory, type Last, type Person, systemLabel } from '../../../services/chat/directory';
 import { hearFileLimit } from '../../../services/chat/fileLimit';
 import { unsentChats, watchOutbox } from '../../../services/chat/outbox';
 import { preference, savePreference } from '../../../services/database';
 import { t, w } from '../../../services/i18n';
+import { tell } from '../../components';
 import { useFocusRefresh } from '../../hooks/useFocusRefresh';
 
 /** Their first role, without how they work ("Tasker · online"): beside the dot that says who is online it reads as presence */
@@ -61,7 +61,7 @@ export function usePins(me: string) {
       savePreference('pins', JSON.stringify(next));
       setPins(next);
     } catch {
-      Alert.alert(t.storageError);
+      tell(t.storageError);
     }
   };
   return { pins, toggle };
@@ -84,7 +84,8 @@ const CHAT_EVENTS = ['resync', 'chat'] as const;
 /** chat: also after every chat event. kept: the name its last answer is kept under, shown until the site has answered */
 export function useLoad<T>(load: () => Promise<T>, event?: 'chat', kept = '') {
   const [data, setData] = useState<T | null>(null);
-  const [failed, setFailed] = useState(false);
+  /** Why it could not be loaded; '' when it was */
+  const [failed, setFailed] = useState('');
   const [busy, setBusy] = useState(false);
   const revision = useRef(0);
   useEffect(() => {
@@ -105,11 +106,11 @@ export function useLoad<T>(load: () => Promise<T>, event?: 'chat', kept = '') {
         const next = await load();
         if (ticket === revision.current) {
           setData(next);
-          setFailed(false);
+          setFailed('');
           if (kept) void keepAnswer(kept, next);
         }
-      } catch {
-        if (ticket === revision.current) setFailed(true);
+      } catch (e) {
+        if (ticket === revision.current) setFailed(errorText(e, t.network, t.serverError));
       } finally {
         if (ticket === revision.current) setBusy(false);
       }

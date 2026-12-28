@@ -101,13 +101,14 @@ export async function page<P = unknown>(
 
 /**
  * A form the site's pages post (urlencoded fields or FormData with a file). The site answers with a redirect back to its page,
- * which carries the result in the address: ?ok= / ?msg= (done, with what it said) or ?err= (refused, the reason in words).
+ * which carries the result in the address: ?ok= / ?msg= (done, with what it said) or ?err= (refused, the reason in words). A form
+ * that also serves the offline page answers the app in JSON instead (withdrawing an upload): message is what that said.
  */
 export async function postForm(
   path: string,
   fields: Record<string, string> | FormData,
   timeoutMs = 30000,
-): Promise<{ ok: string }> {
+): Promise<{ ok: string; message: string }> {
   const multipart = fields instanceof FormData;
   const body = multipart ? fields : encodeForm(fields);
   const headers = multipart ? undefined : FORM_TYPE;
@@ -126,7 +127,9 @@ export async function postForm(
   }
   if (params.err) throw new ApiError(r.status === 200 ? 400 : r.status, 'refused', params.err);
   if (!r.ok) throw new ApiError(r.status, `http-${r.status}`, await reason(r));
-  return { ok: params.ok || params.msg || '' };
+  const ok = params.ok || params.msg || '';
+  const answer = ok ? null : await r.json().catch(() => null);
+  return { ok, message: typeof answer?.message === 'string' ? answer.message : '' };
 }
 
 export const post = <T = unknown>(path: string, data?: unknown) =>

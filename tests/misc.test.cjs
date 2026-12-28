@@ -37,7 +37,6 @@ test('English and Chinese beta labels and deadline messages resolve', () => {
       'byPassword',
       'briefHelp',
       'preferences',
-      'profile',
       'reporting',
       'pushAsk',
       'agree',

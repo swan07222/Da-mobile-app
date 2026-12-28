@@ -28,7 +28,7 @@ function compile(id) {
 
 // Run the real TS services without a native runtime. Each test supplies its own dependencies.
 function service(name, dependencies, globals = {}) {
-  if (name === 'api' && !dependencies['expo-sqlite/kv-store']) {
+  if ((name === 'api' || name === 'i18n') && !dependencies['expo-sqlite/kv-store']) {
     const markers = new Map();
     dependencies['expo-sqlite/kv-store'] = {
       getItemSync: key => markers.get(key) ?? null,

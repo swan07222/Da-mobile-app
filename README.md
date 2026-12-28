@@ -20,7 +20,7 @@ What they show comes from the site as data: every site page answers JSON (`{page
   viewer with zoom, unread counts, live updates while open. A message the connection lost is sent again by itself within a day;
   one the site refused waits for a tap (`src/services/chat/resend.ts`). Lists show small copies of photos (`?thumb=1`). Long-press a message: reply (a quote of the
   message answered; a tap on it shows that message), react (8 emoji, the same chips as on the website and the desktop app),
-  copy, forward (to up to 10 chats), edit, recall (it leaves a line) and delete (it leaves nothing, for everyone, at any time: in a
+  copy, forward (to up to 10 chats, or people one has no chat with yet), edit, recall (it leaves a line) and delete (it leaves nothing, for everyone, at any time: in a
   chat of two any message, in a group one's own and for its owner everybody's; `src/services/chat/deleted.ts`). With the message field empty, hold the microphone to record and release to send.
   Slide up and release to cancel. Recordings shorter than 0.8 seconds are discarded. The limit is five minutes.
   Leaving the chat or switching apps cancels recording. Groups: make one from
@@ -34,11 +34,15 @@ What they show comes from the site as data: every site page answers JSON (`{page
   with its download), download its task ZIP to the phone (then open or share it), upload the finished result ZIP (resumable, in
   pieces, as the website: `src/services/tasks/upload.ts`), watch the clip and the comparison, appeal, give it up (the question
   says what that costs), ask about it (opens the chat with who can answer, with the shot attached).
+- **Offline work** (offline taskers): the shots of the group and how they stand, in the Tasks tab (`src/services/tasks/offline.ts`).
+  Taking, downloading and handing in many ZIPs at once is the site's page, which opens in the app.
 - **General tasks** (projects whose work is not a white-model shot: `src/services/tasks/general.ts`, `src/ui/screens/work/`): the
   task list with what is free and what is one's own, terms and rules, claiming, handing in text, a link and files, the talk about
   the task, and the next task.
 - **Project guide**: under Me for every project, and opened from a download that the site refuses until the guide was read.
-- **Pay and plan** (people who are paid; taskers): the account's payouts and the month's plan, under Me.
+- **Pay and plan** (people who are paid; taskers): the account's payouts, and the plan of this week and the next, which is changed there
+  too (`src/services/plan.ts`), under Me.
+- **Language**: Chinese or English as the phone, or the one chosen under Me; the app starts again in it.
 - **Clients**: their projects with every package; a package's shots with their videos, remarks at a time, asking for changes or
   signing it off; accepting general tasks. Someone with view-only access sees the same without the buttons.
 - **Pages of the site** (assigning, review, accounts, tutorials…): Me lists what the account's website menu has beyond the app's own
@@ -88,7 +92,8 @@ What is done for each of them (in the code, so later builds keep it):
   `plugins/trust-isrg-root.js` puts it in the APK (`assets/certs/isrg-root-x1.pem`, Android's network security config).
   Android release builds require HTTPS. Only debug builds allow local HTTP for Metro and emulator tests.
 - Signing out records a non-secret SQLite marker before deleting credentials. A restart retries interrupted deletion
-  and skips automatic sign-in until an explicit login succeeds. Signing out also clears Android JPush alerts and temporary
+  and skips automatic sign-in until an explicit login succeeds. Without a connection the refresh token stays in the secure
+  storage under another name until the server has ended that session (`endSessions`); nothing signs in with it. Signing out also clears Android JPush alerts and temporary
   uploads. Unsent chat messages, their files and drafts stay in the account's private
   documents until sent, discarded or an explicit sign-out (`src/services/chat/outbox.ts`). They are not separately encrypted.
   The chat list marks them. Before signing out the app names the uploads, messages and drafts that would be lost.

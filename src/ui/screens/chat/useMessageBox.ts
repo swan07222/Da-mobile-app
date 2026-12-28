@@ -2,7 +2,7 @@
 // goes from here to the chat: words, photos and files (shown first, then sent) and voice messages, and the ones that were not sent.
 import * as Crypto from 'expo-crypto';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Linking } from 'react-native';
+import { AppState, Linking } from 'react-native';
 import { post } from '../../../services/api';
 import {
   type Compose,
@@ -17,7 +17,7 @@ import {
 import { type Msg, type Pending, quoteOf } from '../../../services/chat/messages';
 import { discardUpload, localFile, sizeOf } from '../../../services/files';
 import { fill, t, w } from '../../../services/i18n';
-import { confirm, type MenuItem, menu } from '../../components';
+import { confirm, type MenuItem, menu, tell } from '../../components';
 import type { Gif } from './ChatPicker';
 import { CameraOff, pickAttachments, type Source, type Upload } from './pickAttachment';
 import type { useConversation } from './useConversation';
@@ -104,7 +104,7 @@ export function useMessageBox(
         file.writeSync(gif.gif, { encoding: 'base64' });
         upload = { uri: file.uri, name, type: 'image/gif', size: file.size };
       } catch {
-        Alert.alert(t.error);
+        tell(t.error);
         return;
       }
       if (!fits(upload)) return;
@@ -128,17 +128,17 @@ export function useMessageBox(
       if (!visible.current) return;
       if (e instanceof CameraOff)
         confirm(t.cameraOff, '', { text: t.openSettings, onPress: () => void Linking.openSettings() });
-      else Alert.alert(t.error);
+      else tell(t.error);
     });
   }
   async function pickAndShow(source: Source) {
     const room = MAX_STAGED - staged.length;
-    if (room < 1) return Alert.alert(fill(t.photosMax, { n: MAX_STAGED }));
+    if (room < 1) return tell(fill(t.photosMax, { n: MAX_STAGED }));
     const picked = await pickAttachments(source, room);
     // some phones' pickers know no limit
     const taken = visible.current ? picked.slice(0, room).filter(x => fits(x)) : [];
     for (const x of picked) if (!taken.includes(x)) discardUpload(x.uri);
-    if (visible.current && picked.length > room) Alert.alert(fill(t.photosMax, { n: MAX_STAGED }));
+    if (visible.current && picked.length > room) tell(fill(t.photosMax, { n: MAX_STAGED }));
     if (taken.length) setStaged(old => [...old, ...taken]);
   }
   function unstage(x: Upload) {

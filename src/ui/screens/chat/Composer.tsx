@@ -1,12 +1,12 @@
 // The message box (website areas/chat/Composer.tsx): what is being answered or edited, quick replies, attach, and hold to
 // record a voice message when the box is empty.
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { insertAt, MAX_TEXT } from '../../../services/chat/compose';
 import type { Reply } from '../../../services/chat/messages';
 import { lang, w } from '../../../services/i18n';
-import { Icon, type MenuItem } from '../../components';
+import { Icon, type MenuItem, tell } from '../../components';
 import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 import { c, fs, r, type } from '../../theme';
 import { ChatPicker, type Gif, pickerLabel } from './ChatPicker';
@@ -66,7 +66,7 @@ export function Composer({
   function insert(piece: string, apart = false) {
     const next = insertAt(text, piece, caret.current, apart);
     if (!next) {
-      Alert.alert(lang === 'zh' ? '消息不能超过 4000 个字符' : 'Messages can contain up to 4,000 characters');
+      tell(lang === 'zh' ? '消息不能超过 4000 个字符' : 'Messages can contain up to 4,000 characters');
       return;
     }
     const pos = next.caret;

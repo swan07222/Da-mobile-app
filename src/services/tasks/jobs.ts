@@ -2,18 +2,18 @@
 // its check, the shot's ZIP to the phone, and its other files. The ZIP being sent is kept on the phone until the site has
 // checked it (transfers.ts), so an upload that was cut off goes on where it was.
 import type { File } from 'expo-file-system';
-import { ApiError, checkSession, errorText, readJson, request, sessionId } from '../api';
+import { ApiError, checkSession, errorText, readJson, request, serverFailed, sessionId } from '../api';
 import { waitForForeground } from '../background';
 import { reportFailure } from '../diagnostics';
 import { fetchFile } from '../fetchFile';
 import { discardUpload, type ExpectedFile, localFile, matches } from '../files';
 import { fmtBytes } from '../format';
 import { t, w } from '../i18n';
-import { type Message, type Outcome, runJob, type Step } from '../jobs';
+import { forgetJob, jobs, type Message, type Outcome, runJob, type Step } from '../jobs';
 import { downloadZip } from './download';
-import { discard, prepare, record, restore, startDownload, type TaskRef, type Transfer } from './transfers';
+import { discard, lookup, prepare, record, restore, startDownload, type TaskRef, type Transfer } from './transfers';
 import { type Pick, pollReceipt, uploadResult } from './upload';
-import type { RowData } from './workbench';
+import { findRow, type RowData } from './workbench';
 
 export const shotPath = (org: string, id: string) => `/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(id)}`;
 /** The names of a shot's jobs begin with this: then up (its result), zip (its ZIP), or the address of another file */
@@ -25,6 +25,33 @@ const about = ({ org, id, tab, title }: TaskRef, what: string, upload: boolean, 
   name,
   to: { name: 'Task' as const, params: { org, id, tab, title } },
 });
+
+/** What was said of the shot's files earlier: gone once it is not so any more. which: the part of a job's name after shotJobs */
+function forgetSaid({ org, id }: { org: string; id: string }, stale: (which: string, message: Message) => boolean) {
+  const start = shotJobs(org, id);
+  for (const { id: name, state, message, file } of jobs())
+    if (state === 'over' && message && !file && name.startsWith(start) && stale(name.slice(start.length), message))
+      forgetJob(name);
+}
+/** Another download begins: that an earlier one failed is no news any more */
+const forgetFailed = (task: TaskRef) => forgetSaid(task, (which, m) => which !== 'up' && m.kind !== 'ok');
+/**
+ * The shot as the site shows it now. "Passed the checks" of an upload that was withdrawn or sent back, and a failed download
+ * of a ZIP that is not needed any more, are forgotten; so is a download that was cut off when the shot is not theirs to work on
+ */
+export function forgetOutdated(org: string, r: RowData) {
+  const working = r.state === 'todo' || r.state === 'fix';
+  const task = { org, id: r.id };
+  const cut = lookup(task, 'download');
+  const zip = `${shotJobs(org, r.id)}zip`;
+  if (cut && !(working && r.claim === 'mine') && !jobs().some(j => j.id === zip && j.state !== 'over')) discard(cut);
+  forgetSaid(task, (which, m) =>
+    which === 'up'
+      ? // (one the site is still checking has its entry in the journal)
+        m.kind === 'ok' && working && !lookup(task, 'upload')
+      : !working && ['zip', 'repair-download'].includes(which),
+  );
+}
 
 export const resuming = (done: number, total: number) =>
   w('workbench.QuickUpload.resuming', { done: fmtBytes(done), total: fmtBytes(total) });
@@ -63,7 +90,10 @@ async function receipt(s: Step, entry: Transfer, initial?: Awaited<ReturnType<ty
   return {
     message: {
       kind: passed ? 'ok' : 'bad',
-      text: passed ? w('workbench.QuickUpload.uploadPassedPlain') : t.zipRefused,
+      // (the shot's own ZIP and the finished one have the same name: the size tells which was sent)
+      text: passed
+        ? w('workbench.QuickUpload.uploadPassedPlain')
+        : `${t.zipRefused}\n${entry.name} · ${fmtBytes(entry.size)}`,
       detail: result.text,
     },
   };
@@ -72,7 +102,7 @@ async function receipt(s: Step, entry: Transfer, initial?: Awaited<ReturnType<ty
 function receiptFailure(e: unknown, stopped: boolean, session: number): Outcome {
   if (stopped) return { message: null };
   reportFailure('receipt', e, session);
-  return { message: { kind: 'warn', text: errorText(e, t.network, t.error) } };
+  return { message: { kind: 'warn', text: errorText(e, t.network, serverFailed(e) ? t.serverError : t.error) } };
 }
 
 /** Sends the picked ZIP as the shot's result, resumable, and tells what the site's check says */
@@ -151,7 +181,10 @@ export async function askForZip(
   const r = await request(`${shotPath(org, id)}/can-download.json`, { signal });
   const b = (await readJson(r)) ?? {};
   if (!r.ok || b.ok !== true) {
-    const text = typeof b.error === 'string' ? b.error : w('page.org-work.downloadNotPossible');
+    const said = typeof b.error === 'string' ? b.error : '';
+    // the site's own failure says nothing about this shot
+    if (r.status >= 500 && !said) throw new ApiError(r.status, `http-${r.status}`);
+    const text = said || w('page.org-work.downloadNotPossible');
     const guide = typeof b.guide === 'string' && b.guide ? b.guide : undefined;
     return { refused: { kind: 'bad', text, guide } };
   }
@@ -164,37 +197,23 @@ export async function askForZip(
 function downloadFailure(e: unknown, session: number): Outcome {
   reportFailure('download', e, session);
   const full = e instanceof Error && /ENOSPC|no space left/i.test(e.message);
-  const text = full ? t.storageError : errorText(e, t.network, w('page.org-work.downloadFailedTryAgain'));
+  const other = serverFailed(e) ? t.serverError : w('page.org-work.downloadFailedTryAgain');
+  const text = full ? t.storageError : errorText(e, t.network, other);
   return { message: { kind: 'bad', text } };
 }
 
 /** The shot's ZIP to the phone, where it stays; the one already there when it is still the right one and again is not asked */
 export function fetchZip(task: TaskRef, r: RowData, again: boolean) {
   const session = sessionId();
-  const target = zipOf(task.org, r);
+  forgetFailed(task);
   let begun = false;
-  return runJob(about(task, 'zip', false, target.name), {
+  return runJob(about(task, 'zip', false, zipOf(task.org, r).name), {
     awake: true,
     resumes: true,
-    async step(s) {
-      const may = await askForZip(task.org, task.id, s.signal);
-      checkSession(session);
-      if (may.refused) return { message: may.refused };
-      if (!again && r.claim === 'mine' && target.exists && (await matches(target, may.expected)))
-        return { message: null, file: target };
-      const entry = startDownload(task, target.name);
-      begun = true;
-      const file = await downloadZip(`${shotPath(task.org, task.id)}/download`, target, {
-        signal: s.signal,
-        expected: may.expected,
-        stored: may.stored,
-        onProgress: s.progress,
-        onRetry: s.retry,
-      });
-      checkSession(session);
-      discard(entry);
-      return { message: null, file };
-    },
+    step: s =>
+      zipStep(s, task, r, again, () => {
+        begun = true;
+      }),
     failed(e, stopped) {
       if (stopped) return { message: begun ? { kind: 'warn', text: t.pendingZip } : null };
       return downloadFailure(e, session);
@@ -202,10 +221,65 @@ export function fetchZip(task: TaskRef, r: RowData, again: boolean) {
   });
 }
 
+/**
+ * Goes on with a download that was cut off, from the profile. The shot may have changed meanwhile: one that is not this
+ * person's any more is not taken again by it (the download of a free shot takes it), and there is nothing left to go on with.
+ */
+export function continueZip(entry: Transfer) {
+  const session = sessionId();
+  const { org, id, tab, title, name } = entry;
+  const task = { org, id, tab, title };
+  forgetFailed(task);
+  return runJob(about(task, 'zip', false, name), {
+    awake: true,
+    resumes: true,
+    async step(s) {
+      const found = await findRow(org, id, tab);
+      checkSession(session);
+      if (s.signal.aborted) throw new Error('Cancelled');
+      const r = found?.row;
+      if (r?.claim !== 'mine' || (r.state !== 'todo' && r.state !== 'fix')) {
+        discard(entry);
+        return { message: { kind: 'warn', text: t.zipNotNeeded } };
+      }
+      return zipStep(s, task, r, false);
+    },
+    failed: (e, stopped) => (stopped ? { message: { kind: 'warn', text: t.pendingZip } } : downloadFailure(e, session)),
+  });
+}
+
+async function zipStep(s: Step, task: TaskRef, r: RowData, again: boolean, begun?: () => void): Promise<Outcome> {
+  const session = sessionId();
+  const target = zipOf(task.org, r);
+  const may = await askForZip(task.org, task.id, s.signal);
+  checkSession(session);
+  if (may.refused) return { message: may.refused };
+  const whole = !again && r.claim === 'mine' && target.exists && (await matches(target, may.expected));
+  if (whole) {
+    // (closed after the file had arrived, before that was written down)
+    const old = lookup(task, 'download');
+    if (old) discard(old);
+    return { message: null, file: target };
+  }
+  const entry = startDownload(task, target.name);
+  begun?.();
+  const file = await downloadZip(`${shotPath(task.org, task.id)}/download`, target, {
+    signal: s.signal,
+    expected: may.expected,
+    stored: may.stored,
+    onProgress: s.progress,
+    onRetry: s.retry,
+  });
+  checkSession(session);
+  discard(entry);
+  return { message: null, file };
+}
+
 /** Another file of the shot: its result, the comparison, the rejected upload. Not kept. size: what is known of it */
 export function fetchShotFile(task: TaskRef, path: string, name: string, size?: number) {
   const session = sessionId();
   const folder = ['tasks', task.org, task.id, path];
+  forgetFailed(task);
   return fetchFile(about(task, path, false, name), `${shotPath(task.org, task.id)}/${path}`, folder, size, e =>
     downloadFailure(e, session),
   );

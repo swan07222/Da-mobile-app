@@ -10,10 +10,12 @@ import { Feed } from './Feed';
 /** The bell's list, and the announcements beside it. waiting: how many this person has still to confirm; null: none for them */
 export function Notices({
   openPath,
+  client,
   waiting,
   onUnread,
 }: {
   openPath: (path: string) => void;
+  client: boolean;
   waiting: number | null;
   onUnread: (n: number) => void;
 }) {
@@ -37,7 +39,7 @@ export function Notices({
           onChange={setSec}
         />
       )}
-      {sec === 'feed' || !announcements ? <Feed openPath={openPath} onUnread={onUnread} /> : <Board />}
+      {sec === 'feed' || !announcements ? <Feed openPath={openPath} client={client} onUnread={onUnread} /> : <Board />}
     </View>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { post } from '../../../services/api';
+import { errorText, post } from '../../../services/api';
 import { type Directory, type Person, peopleGroups } from '../../../services/chat/directory';
 import { t, w } from '../../../services/i18n';
 import { Avatar, Button, Checkbox, Empty, Flash, Input, KeyboardScreen, ModalHead } from '../../components';
@@ -32,7 +32,7 @@ export function People({
   const [grouping, setGrouping] = useState(Boolean(invite));
   const [picked, setPicked] = useState<string[]>([]);
   const [name, setName] = useState('');
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [q, setQ] = useState('');
   const { busy, error, setError, act } = useAct();
@@ -48,16 +48,16 @@ export function People({
   useEffect(() => {
     if (!visible) return;
     let active = true;
-    setFailed(false);
+    setFailed('');
     loadPeople().then(
       d => {
         if (active) {
           setData(d);
-          setFailed(false);
+          setFailed('');
         }
       },
-      () => {
-        if (active) setFailed(true);
+      e => {
+        if (active) setFailed(errorText(e, t.network, t.serverError));
       },
     );
     return () => {
@@ -136,12 +136,13 @@ export function People({
           )}
           {!data ? (
             failed ? (
-              <Empty title={t.network} action={t.retry} onAction={() => setAttempt(n => n + 1)} />
+              <Empty title={failed} action={t.retry} onAction={() => setAttempt(n => n + 1)} />
             ) : (
               <Empty busy />
             )
           ) : (
             <SectionList
+              keyboardShouldPersistTaps="handled"
               sections={groups}
               keyExtractor={(x, i) => `${x.p.id}:${i}`}
               stickySectionHeadersEnabled

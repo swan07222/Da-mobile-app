@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const service = require('./service.cjs');
 
-const { placesOf, samePage } = service('places', { './api': {} });
+const { otherPlace, placesOf, samePage } = service('places', { './api': {} });
 const me = { id: 'ann', name: 'Ann', roles: ['Online tasker', 'Team leader'] };
 const nav = [
   {
@@ -62,4 +62,30 @@ test('a page is the same one after its form was saved', () => {
     assert.ok(samePage(at, '/plan'), at);
   assert.ok(samePage('/dispatch?production=p&ok=1', '/dispatch?production=p'));
   for (const at of ['/earnings', '/plan/x', '/plan?page=2', '/plan?book=1']) assert.ok(!samePage(at, '/plan'), at);
+});
+
+test('offline work is a place of its own, once for each group, with what waits there', () => {
+  const offline = (key, href, name, badge) => ({ key, href, name, badge });
+  const group = {
+    key: 'g1',
+    name: 'Harbour',
+    items: [
+      offline('o-g1-offline', '/g1/offline', 'Offline work', 3),
+      offline('pr:offline', '/g1/offline?production=pr', 'Harbour film', 2),
+    ],
+  };
+  const p = placesOf({ me, nav: [group], places: { work: [], projects: [], pages: [] } });
+  assert.deepEqual(p.offline, [{ org: 'g1', name: 'Harbour', badge: 3 }]);
+  assert.deepEqual(p.more, [], 'not listed under Me as well');
+  assert.deepEqual(placesOf({ me, nav }).offline, []);
+});
+
+test('an empty work group shows the way to where there is work, also to a project whose free tasks the site does not count', () => {
+  const group = { key: 'g:g2', n: 0 };
+  const away = { key: 'o:g2', n: 0 };
+  const cars = { key: 'p:cars', n: 0, free: true };
+  assert.equal(otherPlace([group, away, cars], group.key), cars);
+  assert.equal(otherPlace([group, cars, { key: 'g:g1', n: 2 }], group.key).key, 'g:g1', 'counted work comes first');
+  assert.equal(otherPlace([group, away], group.key), undefined);
+  assert.equal(otherPlace([cars], cars.key), undefined);
 });

@@ -16,8 +16,8 @@ import { tidyZips } from '../../services/tasks/zips';
  * What the website's menu offers the active account, read again after live events; without the menu, whether briefs may be
  * seen. Only the active account owns menu requests, device registration and the live socket.
  */
-/** (Not 'places': what a version before this one kept there has another shape) */
-const KEPT = 'menu';
+/** (Not 'places' or 'menu': what versions before this one kept there has another shape) */
+const KEPT = 'menu-2';
 export function usePlaces(account: Account | null, signedIn: boolean) {
   const [places, setPlaces] = useState<Places | null>(null);
   const [briefs, setBriefs] = useState(false);

@@ -2,7 +2,7 @@ import type React from 'react';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { fmtClock, fmtTime } from '../../../services/format';
-import { w } from '../../../services/i18n';
+import { fill, t, w } from '../../../services/i18n';
 import { noteText } from '../../../services/tasks/words';
 import type { RowData } from '../../../services/tasks/workbench';
 import { ImageViewer, SiteImage, type Viewed } from '../../components';
@@ -15,7 +15,7 @@ export function ReviewNote({ r, base, children }: { r: RowData; base: string; ch
   if (!v) return null;
   const marks = v.marks.length > 0 && (
     <View style={{ marginTop: 8, gap: 8 }}>
-      <Text style={st.small}>{w('workbench.Row.markedFramesClickAnImage', { n: v.marks.length })}</Text>
+      <Text style={st.small}>{fill(t.markedFrames, { n: v.marks.length })}</Text>
       {v.marks.map(m => {
         const path = `${base}/marks/${encodeURIComponent(m.id)}`;
         const title = fmtClock(m.t) + (m.note ? ` · ${m.note}` : '');

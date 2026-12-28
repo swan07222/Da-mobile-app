@@ -43,6 +43,24 @@ const ORDER: Section[] = ['pinned', 'team', 'groups', 'clients', 'others', 'dire
 
 export const peerOf = (cv: Conv, me: string) =>
   cv.type === 'group' ? '' : (cv.members || []).find(m => m.id !== me)?.id || '';
+/** A place a message can be forwarded to */
+export type ForwardTo = Pick<Person, 'id' | 'initials' | 'photo'> & { title: string };
+export const personKey = (id: string) => `with:${id}`;
+/** The chats, without the one it comes from, and the people one has no chat with yet (id: personKey) */
+export function forwardTargets(
+  list: Conv[],
+  people: Person[],
+  { from, me, words }: { from: string; me: string; words: string },
+): { chats: ForwardTo[]; others: ForwardTo[] } {
+  const known = new Set([me, ...list.map(cv => peerOf(cv, me))]);
+  const match = (name: string) => !words || name.toLowerCase().includes(words);
+  return {
+    chats: list.filter(cv => cv.id !== from && match(cv.title)),
+    others: people
+      .filter(p => !known.has(p.id) && match(p.name))
+      .map(p => ({ id: personKey(p.id), title: p.name, initials: p.initials, photo: p.photo })),
+  };
+}
 export function systemLabel(kind: string) {
   if (kind === 'delivery') return w('chat.ChatList.systemDelivery');
   if (kind === 'approved') return w('chat.ChatList.systemApproved');

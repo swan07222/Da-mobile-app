@@ -44,6 +44,8 @@ export type Project = Told['projects'][number];
 export type SitePage = { href: string; name: string; group: string };
 export type Places = {
   work: WorkPlace[];
+  /** The work groups they work offline for (/<org>/offline). The badge is only there for who has no workbench in the group */
+  offline: WorkPlace[];
   projects: Project[];
   briefs: boolean;
   /** Announcements waiting for their confirmation; null when they get none (clients) */
@@ -56,7 +58,17 @@ export type Places = {
   chatUnread: number;
 };
 
+/**
+ * Where to look when nothing is to do here: the first place with something to do, else a general project (free: true). The site
+ * counts only a person's own tasks there, not the ones that are free to take
+ */
+export function otherPlace<P extends { key: string; n: number; free?: boolean }>(all: P[], key: string): P | undefined {
+  const others = all.filter(x => x.key !== key);
+  return others.find(x => x.n > 0) ?? others.find(x => x.free);
+}
+
 const WORK_HREF = /^\/([A-Za-z0-9_-]+)\/work(?:\?|$)/;
+const OFFLINE_HREF = /^\/([A-Za-z0-9_-]+)\/offline(?:\?|$)/;
 const PAGES = ['briefs', 'notices', 'client', 'plan', 'earnings'];
 
 /** The work group whose workbench a menu item opens; '' when it is another page. Keys: o-<group>, <project>:work, work (older) */
@@ -94,6 +106,7 @@ function readMenu(nav: NavGroup[]): Told {
 const hasScreen = (it: NavItem) =>
   PAGES.includes(it.key) ||
   Boolean(workbenchOf(it)) ||
+  OFFLINE_HREF.test(it.href) ||
   /^cw:|:w-mine$/.test(it.key) ||
   /^\/documents\?production=/.test(it.href);
 
@@ -102,12 +115,26 @@ export function placesOf(shared: Partial<Shared>): Places {
   const nav = shared.nav || [];
   const { work, projects, pages } = shared.places ?? readMenu(nav);
   const items = nav.flatMap(g => (g.items || []).map(it => ({ g, it })));
+  // (each project of the group lists it too, under the project's name)
+  const offline = new Map<string, WorkPlace>();
+  for (const { g, it } of items) {
+    const org = OFFLINE_HREF.exec(it.href || '')?.[1];
+    if (!org) continue;
+    const known = offline.get(org);
+    const own = work.find(x => x.org === org)?.name;
+    offline.set(org, {
+      org,
+      name: known?.name ?? own ?? g.name,
+      badge: Math.max(known?.badge ?? 0, Number(it.badge) || 0),
+    });
+  }
   const more = new Map<string, SitePage>();
   for (const { g, it } of items)
     if (it.href && !hasScreen(it) && !more.has(it.href))
       more.set(it.href, { href: it.href, name: it.name, group: g.name });
   return {
     work,
+    offline: [...offline.values()],
     projects,
     briefs: pages.includes('briefs'),
     announcements: pages.includes('notices')

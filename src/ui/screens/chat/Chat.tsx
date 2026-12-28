@@ -72,7 +72,7 @@ export default function Chat({
   if (state === 'loading') return <Empty busy />;
   if (gone) return <Empty title={gone} />;
   if (state === 'failed' && !msgs.length)
-    return <Empty title={t.network} action={t.retry} onAction={conversation.retry} />;
+    return <Empty title={conversation.why} action={t.retry} onAction={conversation.retry} />;
   if (finding) return <Empty busy />;
 
   return (
@@ -99,7 +99,7 @@ export default function Chat({
       {group && (
         <GroupInfo conv={group} me={me} visible={info} onClose={() => setInfo(false)} onChanged={conversation.reload} />
       )}
-      <ForwardPicker from={id} {...forwardPicker} />
+      <ForwardPicker from={id} me={me} {...forwardPicker} />
       <ImageViewer
         image={
           photo?.file && !goneMessages.has(photo.seq)
