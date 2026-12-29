@@ -24,7 +24,7 @@ export type Package = Counts & {
   ready: boolean;
 };
 /** A general project; waiting: delivered and not answered */
-export type General = { id: string; title: string; dueOn: string; total: number; done: number; waiting: number };
+type General = { id: string; title: string; dueOn: string; total: number; done: number; waiting: number };
 export type ClientPage = { list?: Package[]; general?: General[] };
 
 export type Shot = {
@@ -124,7 +124,7 @@ export const versionText = (d: { at: string; versionNo?: number; version: string
   d.versionNo ? w('delivery.status.version', { date: dayOf(d.at), no: d.versionNo }) : d.version.slice(0, 8);
 
 /** Why there is nothing to download right now */
-export function noDelivery(p: Project) {
+function noDelivery(p: Project) {
   if (p.filesGone)
     return w(
       {

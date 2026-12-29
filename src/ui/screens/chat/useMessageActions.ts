@@ -55,7 +55,7 @@ export function useMessageActions(
       destructive: true,
       onPress: () => change(() => post(`${pathOf(m)}/recall`)),
     });
-  /** Leaves nothing behind, also not for the others: neither a line like a recalled one, nor a time limit */
+  /** Leaves nothing behind, also not for the others; unlike a recall it has no time limit */
   const remove = (m: Msg) =>
     confirm('', t.deleteAsk, {
       text: w('common.delete'),
@@ -85,7 +85,6 @@ export function useMessageActions(
     return items;
   }
   function lineOf(m: Msg) {
-    if (m.recalled) return w('chat.Messages.messageRecalled');
     if (m.system) return systemLabel(m.system.kind);
     if (!m.text && !m.file && m.shots?.length) return w('chat.ChatList.shot');
     return replyLine({
@@ -96,7 +95,7 @@ export function useMessageActions(
     });
   }
   function actions(m: Msg) {
-    const items = m.recalled || m.system ? [] : contentActions(m);
+    const items = m.system ? [] : contentActions(m);
     if (m.mayDelete) items.push({ text: w('common.delete'), destructive: true, onPress: () => remove(m) });
     menu(w('chat.Messages.messageActions'), lineOf(m), items, t.cancel);
   }

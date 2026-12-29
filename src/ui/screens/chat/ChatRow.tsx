@@ -73,46 +73,33 @@ export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, tr
         </View>
       )}
       <View style={[st.row, mine ? { justifyContent: 'flex-end' } : { paddingLeft: 28 }]}>
-        {m?.recalled ? (
-          <Pressable onLongPress={m.mayDelete ? actions : undefined} style={[st.bubble, st.recalled]}>
-            <Text style={st.recalledText}>
-              {mine ? w('chat.Messages.youRecalled') : w('chat.Messages.messageRecalled')}
+        <Pressable
+          onLongPress={actions}
+          onPress={() =>
+            p?.failed ? h.unsent(p) : m?.file && !m.voice && !m.file.expired && !m.fileExpired ? h.openFile(m) : null
+          }
+          style={[
+            st.bubble,
+            mine && st.mine,
+            m?.file?.image && !m.file.expired && !m.text && !m.reply && !m.forwarded && st.photoBubble,
+          ]}
+        >
+          {!!m?.forwarded && <Forwarded name={m.forwarded.fromName} mine={mine} />}
+          {reply && <ReplyQuote q={reply} mine={mine} onPress={() => h.jump(reply.seq)} onLongPress={actions} />}
+          <MessageBody m={m} p={p} mine={mine} conv={conv} onLongPress={actions} />
+          {(m?.editedAt || mine) && (
+            <Text style={[st.meta, { textAlign: mine ? 'right' : 'left', marginTop: 2 }, mine && { color: c.work }]}>
+              {m?.editedAt ? `${w('chat.Messages.edited')} ` : ''}
+              {p && !p.failed ? w('chat.Messages.sending') : ''}
+              {mine && m ? <ReadTick read={read} readers={readers} /> : null}
             </Text>
-            {!!m.original && !!(m.original.text || m.original.file) && (
-              <Text style={st.meta}>
-                {w('chat.Messages.originally')}: {m.original.text || m.original.file?.name}
-              </Text>
-            )}
-          </Pressable>
-        ) : (
-          <Pressable
-            onLongPress={actions}
-            onPress={() =>
-              p?.failed ? h.unsent(p) : m?.file && !m.voice && !m.file.expired && !m.fileExpired ? h.openFile(m) : null
-            }
-            style={[
-              st.bubble,
-              mine && st.mine,
-              m?.file?.image && !m.file.expired && !m.text && !m.reply && !m.forwarded && st.photoBubble,
-            ]}
-          >
-            {!!m?.forwarded && <Forwarded name={m.forwarded.fromName} mine={mine} />}
-            {reply && <ReplyQuote q={reply} mine={mine} onPress={() => h.jump(reply.seq)} onLongPress={actions} />}
-            <MessageBody m={m} p={p} mine={mine} conv={conv} onLongPress={actions} />
-            {(m?.editedAt || mine) && (
-              <Text style={[st.meta, { textAlign: mine ? 'right' : 'left', marginTop: 2 }, mine && { color: c.work }]}>
-                {m?.editedAt ? `${w('chat.Messages.edited')} ` : ''}
-                {p && !p.failed ? w('chat.Messages.sending') : ''}
-                {mine && m ? <ReadTick read={read} readers={readers} /> : null}
-              </Text>
-            )}
-            {p?.failed && (
-              <Text style={[st.meta, { color: c.onInkBad, marginTop: 2 }]}>{w('chat.Messages.notSentRetry')}</Text>
-            )}
-          </Pressable>
-        )}
+          )}
+          {p?.failed && (
+            <Text style={[st.meta, { color: c.onInkBad, marginTop: 2 }]}>{w('chat.Messages.notSentRetry')}</Text>
+          )}
+        </Pressable>
       </View>
-      {!!m && !m.recalled && !!m.reactions?.length && (
+      {!!m && !!m.reactions?.length && (
         <View style={mine ? null : { paddingLeft: 28 }}>
           <Reactions list={m.reactions} mine={mine} onToggle={e => h.react(m, e)} />
         </View>
@@ -186,8 +173,6 @@ const st = StyleSheet.create({
   },
   mine: { backgroundColor: c.ink, borderColor: c.ink, borderTopLeftRadius: 14, borderTopRightRadius: 4 },
   photoBubble: { padding: 4 },
-  recalled: { borderStyle: 'dashed', borderColor: c.lineStrong, backgroundColor: 'transparent' },
-  recalledText: { fontStyle: 'italic', fontSize: fs.sm, color: c.muted, ...type(400) },
   meta: { fontSize: fs.xs, color: c.faint, ...type(400, true) },
   tick: { fontSize: fs.xs, color: c.work, letterSpacing: -2, ...type(700, true) },
   readers: { letterSpacing: 0, textDecorationLine: 'underline', textDecorationStyle: 'dotted' },

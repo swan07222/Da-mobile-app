@@ -5,7 +5,7 @@ import { fill, lang, t, w } from '../i18n';
 import { fmtTimeBj, leftText } from './words';
 
 export type OfflineTab = 'todo' | 'fix' | 'review' | 'approved';
-export type OfflineRow = {
+type OfflineRow = {
   id: string;
   code: string;
   file: string;

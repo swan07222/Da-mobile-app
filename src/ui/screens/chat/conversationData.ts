@@ -20,9 +20,8 @@ export const isListed = (cv: Conv) => cv.type !== 'project';
 /** The line under the name: who wrote last and what */
 export function previewOf(last: Last | null, me: string) {
   if (!last) return { text: w('chat.ChatList.noMessagesYet'), none: true };
-  if (last.deleted) return { text: w('chat.Messages.messageDeleted'), none: true };
+  if (last.deleted || last.recalled) return { text: w('chat.Messages.messageDeleted'), none: true };
   const who = last.from === me ? `${w('chat.ChatList.you')}: ` : '';
-  if (last.recalled) return { text: who + w('chat.ChatList.recalled'), none: true };
   if (last.system) return { text: who + systemLabel(last.system) };
   if (last.text) return { text: who + last.text.split('\n')[0] };
   if (last.voice) return { text: who + w('chat.Messages.voiceMessage'), icon: 'mic' as const };

@@ -2,6 +2,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Alert,
+  AppState,
   Pressable,
   RefreshControl,
   SectionList,
@@ -26,6 +27,8 @@ import { People } from './People';
 import { Suggest } from './Suggest';
 import { useSearch } from './useSearch';
 
+const ONLINE_MS = 20000;
+
 export function Conversations({
   me,
   client,
@@ -41,7 +44,7 @@ export function Conversations({
   const { width, fontScale } = useWindowDimensions();
   const stacked = width / fontScale < 345;
   const convs = useLoad(loadConvs, 'chat', 'chats');
-  const { edit } = convs;
+  const { edit, refresh } = convs;
   useEffect(() => watchGone(id => edit(list => withoutChat(list, id))), [edit]);
   const deleted = useSyncExternalStore(watchDeleted, deletedMessages);
   // A phone that was away hears here what was deleted meanwhile
@@ -50,6 +53,14 @@ export function Conversations({
   }, [convs.data]);
   const people = useLoad(loadPeople, undefined, 'people');
   const focused = useIsFocused();
+  // Nothing says that somebody came or left: while the list is looked at, it is asked for who is online now
+  useEffect(() => {
+    if (!focused) return;
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') void refresh(false);
+    }, ONLINE_MS);
+    return () => clearInterval(timer);
+  }, [focused, refresh]);
   useBadgeSync('chat', focused && !!convs.failed, onUnread);
   const byId = useMemo(() => new Map(people.data?.people.map(p => [p.id, p])), [people.data]);
   const { pins, toggle } = usePins(me);

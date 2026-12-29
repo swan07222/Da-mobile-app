@@ -7,7 +7,7 @@ import { FileRow, ImageViewer, isVideo, type Viewed, words } from '../../compone
 import type { useFiles } from '../../hooks/useFiles';
 
 const PICTURE = /\.(png|jpe?g|webp|gif)$/i;
-export type Marks = Version['reviews'][number]['marks'];
+type Marks = Version['reviews'][number]['marks'];
 
 const about = (m: ItemFile['media']) =>
   m

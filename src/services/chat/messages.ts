@@ -32,7 +32,6 @@ export type Msg = {
   deleted?: boolean;
   /** This person may delete it for everyone */
   mayDelete?: boolean;
-  original?: { text: string; file: { name: string } | null };
   system?: { kind: string; note?: string; url?: string };
   changeUntil?: string;
   reply?: Reply;
@@ -60,29 +59,26 @@ export type Row =
 
 /** May I still edit or recall this message (checked when it is pressed, so no clock has to redraw the list) */
 export const canChange = (m: Msg, me: string) =>
-  m.from === me && !!m.changeUntil && Date.parse(m.changeUntil) > Date.now() && !m.recalled;
+  m.from === me && !!m.changeUntil && Date.parse(m.changeUntil) > Date.now();
 
 /** The name of the job that fetches a message's file; its card in the chat shows how far it is (MessageBody.tsx) */
 export const chatFile = (conv: string, seq: number) => `chat:${conv}:${seq}`;
 
 /** The messages nobody quotes, answers or edits any more, by number */
-export type Gone = ReadonlyMap<number, 'recalled' | 'deleted'>;
+export type Gone = ReadonlySet<number>;
 /** deleted: heard of as deleted, also some that are not loaded */
 export function goneIn(msgs: Msg[], deleted: ReadonlySet<number>): Gone {
-  const gone = new Map<number, 'recalled' | 'deleted'>();
-  for (const m of msgs) if (m.recalled) gone.set(m.seq, m.deleted ? 'deleted' : 'recalled');
-  for (const seq of deleted) gone.set(seq, 'deleted');
+  const gone = new Set(deleted);
+  for (const m of msgs) if (m.recalled) gone.add(m.seq);
   return gone;
 }
 function withoutWords(m: Msg, gone: Gone): Msg {
   if (m.deleted) return m;
-  if (gone.get(m.seq) === 'deleted')
+  if (gone.has(m.seq))
     return { seq: m.seq, from: m.from, at: m.at, text: '', file: null, recalled: true, deleted: true };
-  const quoted = m.reply && !m.reply.gone && gone.get(m.reply.seq);
-  if (!m.reply || !quoted) return m;
+  if (!m.reply || m.reply.gone || !gone.has(m.reply.seq)) return m;
   const { seq, from, fromName } = m.reply;
-  const text = quoted === 'deleted' ? w('chat.Messages.messageDeleted') : w('chat.Messages.messageRecalled');
-  return { ...m, reply: { seq, from, fromName, text, file: '', gone: true } };
+  return { ...m, reply: { seq, from, fromName, text: w('chat.Messages.messageDeleted'), file: '', gone: true } };
 }
 /**
  * The messages without what is gone: of a deleted one its number stays (what is new is asked for by numbers), and a quote says
@@ -119,7 +115,7 @@ export function rowsOf(msgs: Msg[], pending: Pending[], me: string, gone?: Gone)
   let at = 0;
   let system = false;
   const items: { m?: Msg; p?: Pending; from: string; at: string; key: string }[] = [
-    ...msgs.filter(m => !m.deleted).map(m => ({ m, from: m.from, at: m.at, key: `m${m.seq}` })),
+    ...msgs.filter(m => !m.recalled).map(m => ({ m, from: m.from, at: m.at, key: `m${m.seq}` })),
     // the site sends an answer to a message that is gone without the quote
     ...pending.map(p => ({
       p: p.reply && gone?.has(p.reply.seq) ? { ...p, reply: undefined } : p,

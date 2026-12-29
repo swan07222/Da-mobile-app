@@ -69,7 +69,7 @@ function update(id: string, change: (saved: Saved) => Saved) {
 }
 
 /** item: a message being sent or not sent, as it is now; message: the server's answer that replaces it; neither: a draft changed */
-export type OutboxEvent = { id: string; cid?: string; item?: Pending; message?: Msg };
+type OutboxEvent = { id: string; cid?: string; item?: Pending; message?: Msg };
 const watchers = new Set<(e: OutboxEvent) => void>();
 export function watchOutbox(f: (e: OutboxEvent) => void) {
   watchers.add(f);

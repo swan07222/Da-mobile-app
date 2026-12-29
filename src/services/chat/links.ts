@@ -3,7 +3,7 @@
 const ADDRESS =
   /(https?:\/\/[^\s<>"'\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]*[^\s<>"'\u3000-\u303f\u4e00-\u9fff\uff00-\uffef.,;:!?)\]}])/g;
 
-export type TextPart = { text: string; link: boolean };
+type TextPart = { text: string; link: boolean };
 
 /** A message's words in order, the addresses among them marked */
 export const linkParts = (text: string): TextPart[] =>

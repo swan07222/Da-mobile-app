@@ -3,7 +3,7 @@ import { unsentCount } from './chat/outbox';
 import { draftCount } from './drafts';
 import { pending } from './tasks/transfers';
 
-export type Unsaved = { uploads: number; messages: number; drafts: number };
+type Unsaved = { uploads: number; messages: number; drafts: number };
 
 export function unsaved(): Unsaved {
   let uploads = 0;

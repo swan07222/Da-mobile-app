@@ -117,7 +117,7 @@ test('a deleted message leaves no row and no words, and nothing quotes a message
   assert.doesNotMatch(JSON.stringify(list), /secret/);
   assert.deepEqual(
     [3, 4, 5].map(seq => list[seq - 1].reply.text),
-    ['chat.Messages.messageDeleted', 'chat.Messages.messageRecalled', 'chat.Messages.messageDeleted'],
+    ['chat.Messages.messageDeleted', 'chat.Messages.messageDeleted', 'chat.Messages.messageDeleted'],
   );
   assert.equal(list[5], msgs[5], 'an untouched message keeps its object');
   assert.equal(withoutGone(list, goneIn(list, new Set([1, 90]))), list, 'nothing left to take out');
@@ -126,7 +126,7 @@ test('a deleted message leaves no row and no words, and nothing quotes a message
   const rows = rowsOf(list, [unsent], 'me', gone).filter(r => r.kind === 'msg');
   assert.deepEqual(
     rows.map(r => r.key),
-    ['px', 'm6', 'm5', 'm4', 'm3', 'm2'],
+    ['px', 'm6', 'm5', 'm4', 'm3'],
   );
   assert.equal(rows[0].p.reply, undefined);
 });
