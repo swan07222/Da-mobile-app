@@ -11,19 +11,23 @@ import { reportCrashes } from '../../services/diagnostics';
 import * as live from '../../services/live';
 import { loadPlaces, type Places } from '../../services/places';
 import { tidyZips } from '../../services/tasks/zips';
+import { loadViews, type RoleMenu } from '../../services/views';
+
+/** (Not 'places', 'menu' or 'menu-2': what versions before this one kept there has another shape) */
+const KEPT = 'menu-3';
+type Menu = { places: Places | null; views: RoleMenu[] };
+const NONE: Menu = { places: null, views: [] };
 
 /**
- * What the website's menu offers the active account, read again after live events; without the menu, whether briefs may be
- * seen. Only the active account owns menu requests, device registration and the live socket.
+ * What the website's menu offers the active account, whole and by role view, read again after live events; without the menu,
+ * whether briefs may be seen. Only the active account owns menu requests, device registration and the live socket.
  */
-/** (Not 'places' or 'menu': what versions before this one kept there has another shape) */
-const KEPT = 'menu-2';
 export function usePlaces(account: Account | null, signedIn: boolean) {
-  const [places, setPlaces] = useState<Places | null>(null);
+  const [menu, setMenu] = useState(NONE);
   const [briefs, setBriefs] = useState(false);
   useEffect(() => {
     if (signedIn) return;
-    setPlaces(null);
+    setMenu(NONE);
     setBriefs(false);
   }, [signedIn]);
   // By id: a new name or role must not close and open the live connection
@@ -43,10 +47,10 @@ export function usePlaces(account: Account | null, signedIn: boolean) {
       timer = setTimeout(async () => {
         if (!latest()) return;
         try {
-          const menu = await loadPlaces();
+          const [places, views] = await Promise.all([loadPlaces(), loadViews()]);
           if (!latest()) return;
-          setPlaces(menu);
-          void keepAnswer(KEPT, menu);
+          setMenu({ places, views });
+          void keepAnswer(KEPT, { places, views });
           void tidyZips();
         } catch {
           if (!latest()) return;
@@ -56,8 +60,8 @@ export function usePlaces(account: Account | null, signedIn: boolean) {
       }, 500);
     };
     // The menu as it was last time, until the site answers
-    void keptAnswer<Places>(KEPT).then(menu => {
-      if (menu && current()) setPlaces(old => old ?? menu);
+    void keptAnswer<Menu>(KEPT).then(kept => {
+      if (kept && current()) setMenu(old => (old.places ? old : kept));
     });
     const offs = [
       ...['open', 'notice', 'step'].map(e => live.on(e, lookPlaces)),
@@ -84,5 +88,5 @@ export function usePlaces(account: Account | null, signedIn: boolean) {
       live.stop();
     };
   }, [id]);
-  return { places, briefs };
+  return { ...menu, briefs };
 }

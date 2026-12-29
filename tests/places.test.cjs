@@ -33,7 +33,7 @@ test('the site says which places have a screen in the app; its other pages are l
     projects: [{ id: 'pr', name: 'Labels', flow: 'tasks', does: true, badge: 4 }],
     pages: ['notices', 'earnings'],
   };
-  const p = placesOf({ me, nav, places, chatUnread: 5 });
+  const p = placesOf({ me, nav, places });
   assert.deepEqual(p.work, places.work);
   assert.deepEqual(p.projects, places.projects);
   assert.equal(p.announcements, 2);
@@ -42,7 +42,6 @@ test('the site says which places have a screen in the app; its other pages are l
   assert.equal(p.client, false);
   assert.deepEqual(p.more, [{ href: '/tutorials', name: 'Tutorials', group: 'Me' }]);
   assert.equal(p.me.roles, 'Online tasker · Team leader');
-  assert.equal(p.chatUnread, 5);
 });
 
 test('a site from before that is read by its menu', () => {
@@ -78,6 +77,19 @@ test('offline work is a place of its own, once for each group, with what waits t
   assert.deepEqual(p.offline, [{ org: 'g1', name: 'Harbour', badge: 3 }]);
   assert.deepEqual(p.more, [], 'not listed under Me as well');
   assert.deepEqual(placesOf({ me, nav }).offline, []);
+});
+
+test('offline work is found while a general project is the open one', () => {
+  // only the open project is listed as items; the picker leads to the others
+  const film = (id, badge) => ({ id, name: id, href: `/g1/offline?production=${id}`, badge });
+  const group = {
+    key: 'tp:labels',
+    name: 'Labels',
+    items: [{ key: 'labels:w-mine', href: '/work?production=labels', name: 'Tasks', badge: 1 }],
+    projects: [{ id: 'labels', name: 'Labels', href: '/work?production=labels', badge: 1 }, film('a', 2), film('b', 3)],
+  };
+  const p = placesOf({ me, nav: [group], places: { work: [], projects: [], pages: [] } });
+  assert.deepEqual(p.offline, [{ org: 'g1', name: '', badge: 5 }]);
 });
 
 test('an empty work group shows the way to where there is work, also to a project whose free tasks the site does not count', () => {

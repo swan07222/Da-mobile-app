@@ -42,7 +42,7 @@ export function Launch() {
             style={{
               width: 40,
               height: 4,
-              backgroundColor: c.act,
+              backgroundColor: c.blue,
               transform: [
                 { translateX: enabled ? position.interpolate({ inputRange: [0, 1], outputRange: [-40, 112] }) : 36 },
               ],
@@ -54,7 +54,7 @@ export function Launch() {
   );
 }
 
-/** The site's loader (.m3d-loader): the logo with an ink arc and a yellow arc going round it */
+/** The site's loader (.m3d-loader): the logo with an ink arc and a blue arc going round it */
 function Loader({ size = 56 }: { size?: number }) {
   const { value: spin } = useLoop(1100, SPIN);
   const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
@@ -73,7 +73,7 @@ function Loader({ size = 56 }: { size?: number }) {
           borderWidth: size > 40 ? 3 : 2,
           borderColor: 'transparent',
           borderTopColor: c.ink,
-          borderBottomColor: c.act,
+          borderBottomColor: c.blue,
           transform: [{ rotate }],
         }}
       />
@@ -164,7 +164,11 @@ export function Progress({ pct, warn }: { pct: number; warn?: boolean }) {
       style={s.bar}
     >
       <View
-        style={{ width: `${Math.max(0, Math.min(100, pct))}%`, height: '100%', backgroundColor: warn ? c.warn : c.ink }}
+        style={{
+          width: `${Math.max(0, Math.min(100, pct))}%`,
+          height: '100%',
+          backgroundColor: warn ? c.warn : c.blue,
+        }}
       />
     </View>
   );

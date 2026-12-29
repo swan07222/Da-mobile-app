@@ -17,7 +17,7 @@ import { deletedMessages, forgetMessages, watchDeleted } from '../../../services
 import { type Conv, conversationSections, peerOf, withoutChat, withoutDeleted } from '../../../services/chat/directory';
 import { watchGone } from '../../../services/chat/membership';
 import { t, w } from '../../../services/i18n';
-import { Button, Chips, Empty, Icon } from '../../components';
+import { Button, Chips, Empty, Icon, typing } from '../../components';
 import { c, fs, r, type } from '../../theme';
 import { PushAsk } from '../account/PushAsk';
 import { ConversationRow } from './ConversationRow';
@@ -106,9 +106,7 @@ export function Conversations({
         <View style={st.searchBox}>
           <Icon name="search" size={20} color={c.muted} />
           <TextInput
-            cursorColor={c.ink}
-            selectionColor={c.act}
-            selectionHandleColor={c.ink}
+            {...typing}
             style={st.search}
             placeholder={label}
             accessibilityLabel={label}

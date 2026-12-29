@@ -75,7 +75,7 @@ export function AppUpdate({ stacked, onRequired }: { stacked: boolean; onRequire
           {Platform.OS === 'android' && (
             <Button
               small
-              kind="ink"
+              kind={rel ? 'ghost' : 'ink'}
               busy={checking}
               title={t.checkUpdate}
               onPress={() => look(true)}

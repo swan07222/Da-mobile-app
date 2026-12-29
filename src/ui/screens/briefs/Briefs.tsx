@@ -16,7 +16,7 @@ const myState = (s: Status): [string, Tone] =>
       selected: [w('page.briefs.selected'), 'pass'],
       sample: [w('page.briefs.sampleSent'), 'info'],
       feedback: [w('page.briefs.commentSent'), 'info'],
-      none: [w('page.briefs.noResponse'), 'act'],
+      none: [w('page.briefs.noResponse'), 'none'],
     }) as Record<Status, [string, Tone]>
   )[s] || [s, 'idle'];
 

@@ -47,7 +47,7 @@ type EarningsPage = {
 };
 
 const STATUS: Record<Statement['status'], [Tone, string]> = {
-  ready: ['act', 'page.earnings.confirmedAwaitingPayment'],
+  ready: ['review', 'page.earnings.confirmedAwaitingPayment'],
   processing: ['info', 'page.earnings.paymentProcessing'],
   paid: ['pass', 'page.earnings.paid'],
   void: ['closed', 'page.earnings.voided'],

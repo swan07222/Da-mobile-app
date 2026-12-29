@@ -116,7 +116,7 @@ export type ItemPage = Head & {
   };
   batch: { id: string; name: string } | null;
   own: boolean;
-  /** Returned as often as the project allows: dispatch decides */
+  /** Returned as often as the project allows: an admin decides */
   stopped: boolean;
   settled: boolean;
   take: string;

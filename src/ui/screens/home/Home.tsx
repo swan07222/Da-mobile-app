@@ -12,6 +12,7 @@ import { connected, observeConnection } from '../../../services/online';
 import { keepTab, keptTab } from '../../../services/place';
 import type { Places, WorkPlace } from '../../../services/places';
 import type { Check } from '../../../services/update';
+import { clientOnly } from '../../../services/views';
 import type { ViewState } from '../../app/useView';
 import { Badge, Icon, type IconName, openPath } from '../../components';
 import { CompanyLogo } from '../../components/CompanyLogo';
@@ -72,14 +73,26 @@ type HomeProps = NativeStackScreenProps<Stack, 'Home'> & {
   places: Places | null;
   role: ViewState;
   briefs: boolean;
+  /** The account as the site has it now */
+  onAccount: (a: Account) => void;
   signOut: () => void;
   onRequired: (check: Check) => void;
 };
 
-export default function Home({ navigation, route, account, places, role, briefs, signOut, onRequired }: HomeProps) {
+export default function Home({
+  navigation,
+  route,
+  account,
+  places,
+  role,
+  briefs,
+  onAccount,
+  signOut,
+  onRequired,
+}: HomeProps) {
   // what the role view shown lists (all of it for who has one role)
   const p = role.places;
-  const client = account.roles.every(r => r === 'client');
+  const client = clientOnly(account);
   const noWork = role.view === 'client' || role.view === 'review';
   const work: WorkPlace[] = p
     ? p.work
@@ -176,7 +189,7 @@ export default function Home({ navigation, route, account, places, role, briefs,
           }}
         />
       )}
-      {shown !== 'me' && needsTeam(account, places) && <NoTeam />}
+      {shown !== 'me' && needsTeam(account, places) && <NoTeam onAccount={onAccount} />}
       {shown !== 'me' && role.view !== 'client' && <StartCard list={start.list} />}
       <Enter key={shown}>
         {shown === 'chats' && (
@@ -290,7 +303,7 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 2,
   },
-  mark: { position: 'absolute', top: -1, width: '72%', height: 3, backgroundColor: c.act, borderRadius: 2 },
+  mark: { position: 'absolute', top: -1, width: '72%', height: 3, backgroundColor: c.blue, borderRadius: 2 },
   tabText: { fontSize: 12, color: c.muted, ...type(600) },
   tabOn: { color: c.ink, ...type(800) },
   tabBadge: {

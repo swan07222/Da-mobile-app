@@ -90,5 +90,5 @@ const st = StyleSheet.create({
   none: { paddingHorizontal: 16, paddingVertical: 8, color: c.muted, fontSize: fs.sm, ...type(400) },
   found: { paddingHorizontal: 16, paddingVertical: 8, gap: 2 },
   snippet: { color: c.text2, fontSize: fs.sm, ...type(400) },
-  mark: { backgroundColor: c.act, color: c.actInk },
+  mark: { backgroundColor: c.workLine, color: c.text },
 });

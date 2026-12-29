@@ -15,10 +15,10 @@ export function RoleSwitcher({ choices, choose }: Pick<ViewState, 'choices' | 'c
           onPress={() => choose(x.view)}
           accessibilityRole="radio"
           accessibilityState={{ checked: x.on }}
-          accessibilityLabel={x.waiting ? `${t.views[x.view]}, ${x.waiting}` : t.views[x.view]}
+          accessibilityLabel={x.waiting ? `${x.name}, ${x.waiting}` : x.name}
           style={({ pressed }) => [st.choice, x.on && st.on, pressed && !x.on && { backgroundColor: c.hover }]}
         >
-          <Text style={[st.text, x.on && st.textOn]}>{t.views[x.view]}</Text>
+          <Text style={[st.text, x.on && st.textOn]}>{x.name}</Text>
           {!!x.waiting && <Badge n={x.waiting} kind="grey" />}
         </Pressable>
       ))}
@@ -38,7 +38,7 @@ const st = StyleSheet.create({
     borderWidth: 1,
     borderColor: c.line,
   },
-  on: { backgroundColor: c.subtle, borderColor: c.act },
+  on: { backgroundColor: c.fresh, borderColor: c.blue },
   text: { fontSize: fs.sm, color: c.text2, ...type(600) },
   textOn: { color: c.ink, ...type(800) },
 });

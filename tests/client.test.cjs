@@ -151,3 +151,26 @@ test("a general project's delivery is accepted by its version, all of it only as
   ]);
   assert.equal(c.deliveryPath('pr 1', 2), '/client/work?production=pr%201&page=2');
 });
+
+test('a client reads until when a delivery waits for an answer, in Beijing time', () => {
+  const c = client();
+  // 18:30 UTC is already the next day in Beijing
+  const at = '2026-12-31T18:30:00.000Z';
+  const by = word => w(word, { date: '2027/01/01 02:30' });
+  assert.equal(c.packageAnswerBy({ ready: true, autoSignoffAt: at }), by('common.acceptedWithNoAnswer'));
+  assert.equal(c.generalAnswerBy({ waiting: 2, acceptAt: at }), by('common.firstAcceptedWithNoAnswer'));
+  assert.equal(c.answerBy({ acceptAt: at }), by('common.acceptedWithNoAnswer'));
+  // answered, not counting, or an older site
+  for (const p of [{ ready: false, autoSignoffAt: at }, { ready: true, autoSignoffAt: '' }, { ready: true }])
+    assert.equal(c.packageAnswerBy(p), '');
+  for (const g of [{ waiting: 0, acceptAt: at }, { waiting: 1, acceptAt: '' }, { waiting: 1 }])
+    assert.equal(c.generalAnswerBy(g), '');
+  for (const x of [{ acceptAt: '' }, {}]) assert.equal(c.answerBy(x), '');
+  // without a date the number of days is said instead
+  const days = delivered => c.answerDays({ days: 7, delivered });
+  assert.equal(days([{ acceptAt: at }]), '');
+  assert.equal(days([]), '');
+  for (const x of [{}, { acceptAt: '' }])
+    assert.equal(days([{ acceptAt: at }, x]), w('page.client-work.auto', { n: 7 }));
+  assert.equal(c.answerDays({ days: null, delivered: [{}] }), '');
+});

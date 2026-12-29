@@ -85,7 +85,7 @@ export const TaskRow = memo(function TaskRow({
             {mine && <Pill tone="act" text={w('workbench.Row.youAreResponsible')} />}
             {r.claim === 'other' && <Pill tone="other" text={memberOf(r)} />}
             {working && r.claim === 'none' && !r.trialOf && <Pill tone="none" text={memberOf(r)} />}
-            {r.state === 'review' && r.sub?.team && <Pill tone="act" text={w('common.teamReview')} />}
+            {r.state === 'review' && r.sub?.team && <Pill tone="review" text={w('common.teamReview')} />}
             {r.state === 'approved' && r.final && <Pill tone="pass" text={w('common.clientApproved')} />}
           </View>
         </View>

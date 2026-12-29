@@ -5,6 +5,9 @@ import { Icon } from '../../components';
 import { useMotion } from '../../components/Motion';
 import { c, r, type } from '../../theme';
 
+/** The handle stands on a dark and a white picture, the same ones at night */
+const BLACK = '#0a0a0a';
+
 const clamp = (n: number) => Math.max(0.08, Math.min(0.92, n));
 
 /** The same soundstage pair as the web sign-in page. Both exposures use the same crop. */
@@ -71,9 +74,9 @@ export function Showcase() {
           <Animated.View pointerEvents="none" style={[s.rule, { left: 0, transform: [{ translateX: offset }] }]}>
             <View style={s.handle}>
               <View style={{ transform: [{ rotate: '180deg' }] }}>
-                <Icon name="chevron" size={13} color={c.actInk} />
+                <Icon name="chevron" size={13} color={BLACK} />
               </View>
-              <Icon name="chevron" size={13} color={c.actInk} />
+              <Icon name="chevron" size={13} color={BLACK} />
             </View>
           </Animated.View>
           <Pressable
@@ -124,7 +127,7 @@ const s = StyleSheet.create({
     bottom: 0,
     marginLeft: -1,
     width: 2,
-    backgroundColor: c.act,
+    backgroundColor: BLACK,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -135,6 +138,8 @@ const s = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: c.act,
+    borderWidth: 2,
+    borderColor: BLACK,
+    backgroundColor: '#fff',
   },
 });

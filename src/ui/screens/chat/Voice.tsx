@@ -38,7 +38,7 @@ export function Voice({ conv, seq, ms, mine }: { conv: string; seq: number; ms: 
   }
 
   if (uri) return <VoicePlayer uri={uri} ms={ms} mine={mine} />;
-  const iconColor = mine ? c.actInk : c.onInk;
+  const iconColor = mine ? c.ink : c.onInk;
   return (
     <VoiceBar
       mine={mine}
@@ -75,7 +75,7 @@ function VoicePlayer({ uri, ms, mine }: { uri: string; ms: number; mine: boolean
       seconds={s.playing || s.currentTime ? s.currentTime : lengthOf(total * 1000)}
       done={pct}
       onPress={() => (s.playing ? player.pause() : player.play())}
-      icon={<Icon name={s.playing ? 'pause' : 'play'} size={16} color={mine ? c.actInk : c.onInk} />}
+      icon={<Icon name={s.playing ? 'pause' : 'play'} size={16} color={mine ? c.ink : c.onInk} />}
     />
   );
 }
@@ -116,7 +116,7 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: c.ink,
   },
-  playMine: { backgroundColor: c.act },
+  playMine: { backgroundColor: c.onInkAct },
   wave: { flex: 1, height: 4, borderRadius: 2, backgroundColor: c.line, overflow: 'hidden' },
   waveDone: { height: 4, backgroundColor: c.ink },
   voiceTime: { fontSize: fs.xs, color: c.muted, minWidth: 38, textAlign: 'right', ...type(400, true) },

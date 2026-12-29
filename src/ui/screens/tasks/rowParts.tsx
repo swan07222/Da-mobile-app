@@ -38,7 +38,7 @@ export function TitleLine({ r, now }: { r: RowData; now: number }) {
     );
   } else if (r.state === 'fix') chip = <Pill tone="bad" text={w('common.needsFix')} />;
   else if (r.state === 'review')
-    chip = <Pill tone="act" text={r.sub?.team ? w('common.teamReview') : w('common.inReview')} />;
+    chip = <Pill tone="review" text={r.sub?.team ? w('common.teamReview') : w('common.inReview')} />;
   else
     chip = (
       <Pill tone="pass" text={r.final || r.state === 'final' ? w('common.clientApproved') : w('common.approved2')} />

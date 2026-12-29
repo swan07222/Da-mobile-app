@@ -44,6 +44,11 @@ function pick(name, content) {
   return { uri, name, size: disk.get(uri).length, modified: 1 };
 }
 
+const viewsAnd = (places, api) => ({
+  places,
+  views: service('views', { 'expo-sqlite/kv-store': {}, './api': api, './i18n': { lang: 'en' }, './places': places }),
+});
+
 /** The app's services as this person, signed in with the api given */
 function appOf(api) {
   const jobs = service('jobs', {
@@ -62,7 +67,13 @@ function appOf(api) {
     api,
     jobs,
     upload,
-    places: service('places', { './api': api }),
+    ...viewsAnd(service('places', { './api': api }), api),
+    features: service('features', {
+      './api': api,
+      './files': {},
+      './format': format,
+      './notify': { routeOf },
+    }),
     work: service('tasks/workbench', { '../api': api, '../cache': {}, zod: require('zod') }),
     shots: service('chat/shots', {
       '../api': api,
@@ -127,7 +138,9 @@ test('the app and the site agree, whoever is signed in', { timeout: 300000 }, as
   const rowOf = async (who, n, tab = 'todo') => (await as[who].work.findRow('g1', shot(n), tab))?.row;
 
   await t.test("every page of a person's website menu is somewhere in the app, and every place opens", async () => {
-    for (const { id } of people) {
+    for (const { id, roles } of people) {
+      // admins look at the pages of the others
+      const admin = roles.includes('admin');
       const p = as[id].places.placesOf(seen[id]);
       const more = new Set(p.more.map(x => x.href));
       const orgs = p.work.map(x => x.org);
@@ -137,6 +150,8 @@ test('the app and the site agree, whoever is signed in', { timeout: 300000 }, as
       const has = ({ name, params } = {}) => {
         if (name === 'Pay') return p.earnings;
         if (name === 'Plan') return p.plan;
+        // everybody has it, under Me
+        if (name === 'Projects') return true;
         if (name === 'Guide') return projects.includes(params.id);
         if (name === 'Delivery') return p.client;
         if (name !== 'Home') return false;
@@ -162,8 +177,8 @@ test('the app and the site agree, whoever is signed in', { timeout: 300000 }, as
       for (const [path, mine] of [
         ['/plan', p.plan],
         ['/earnings', p.earnings],
-        ['/client', p.client || id === 'boss'],
-        ['/briefs', p.briefs || id === 'boss'],
+        ['/client', p.client || admin],
+        ['/briefs', p.briefs || admin],
       ])
         assert.equal(!!(await opens(id, path)), mine, `${id} ${path}`);
       for (const org of orgs) assert.equal((await as[id].work.loadWork(org, 'todo')).org.id, org);
@@ -184,6 +199,66 @@ test('the app and the site agree, whoever is signed in', { timeout: 300000 }, as
     );
     assert.ok(as.off.places.placesOf(seen.off).offline.length, 'an offline tasker has their work in the Tasks tab');
   });
+
+  await t.test('each role view lists places that open, and together they leave nothing out', async () => {
+    const switchers = {};
+    for (const { id } of people) {
+      const { views, places, api } = as[id];
+      const menus = await views.loadViews();
+      if (!menus.length) continue;
+      switchers[id] = menus.map(m => m.view);
+      const whole = places.placesOf(seen[id]);
+      const { orgId } = await api.me();
+      const lists = menus.map(m => {
+        assert.ok(m.en && m.zh && m.waiting >= 0, `${id} ${m.view}`);
+        return views.placesIn(m, whole, orgId);
+      });
+      for (const list of ['work', 'offline'])
+        assert.deepEqual(
+          [...new Set(lists.flatMap(p => p[list].map(x => x.org)))].sort(),
+          whole[list].map(x => x.org).sort(),
+          `${id}: ${list}`,
+        );
+      assert.deepEqual(
+        [...new Set(lists.flatMap(p => p.projects.map(x => x.id)))].sort(),
+        whole.projects.map(x => x.id).sort(),
+        `${id}: projects`,
+      );
+      for (const page of ['briefs', 'plan', 'earnings', 'client'])
+        assert.equal(
+          lists.some(p => p[page]),
+          whole[page],
+          `${id}: ${page}`,
+        );
+      for (const { href } of lists.flatMap(p => p.more)) assert.ok(await opens(id, href), `${id}: ${href}`);
+    }
+    assert.ok(Object.keys(switchers).length, 'somebody has two roles');
+  });
+
+  await t.test(
+    'teams, trials, the checklist and the Projects page answer everyone; an admin sets a co-admin',
+    async () => {
+      for (const { id } of people) {
+        const { features } = as[id];
+        const mine = await features.loadMyTeams();
+        assert.ok(Array.isArray(mine.manages) && Array.isArray(mine.invites), id);
+        for (const team of mine.manages) assert.ok((await features.loadTeam(team.id)).members, `${id}: ${team.name}`);
+        assert.ok(Array.isArray((await features.loadMyTrials()).trials), id);
+        await features.loadTeamTrials();
+        assert.equal(typeof (await features.loadChecklist()).show, 'boolean', id);
+        assert.ok(Array.isArray((await features.loadPosts()).posts), id);
+      }
+      const { features } = as.boss;
+      const [team] = await features.findTeams('');
+      const memberOf = async () => (await features.loadTeam(team.id)).members.find(m => !m.lead);
+      const { id, co } = await memberOf();
+      // just signed in: the site does not ask for the password again
+      said(await features.setCo(team.id, id, !co));
+      assert.equal((await memberOf()).co, !co);
+      await features.setCo(team.id, id, co);
+      await assert.rejects(as.ann.features.setCo(team.id, id, true), { status: 403, code: 'denied' });
+    },
+  );
 
   await t.test(
     'a shot: the guide first, taking it, what giving it up costs, and where a link to it leads',
@@ -338,6 +413,12 @@ test('the app and the site agree, whoever is signed in', { timeout: 300000 }, as
     const d = (await api.page(client.deliveryPath(ids.tasks))).props;
     const [x] = d.delivered;
     assert.equal(x.code, 'A5');
+    // until when each waits for an answer: a date, or '' when it does not count by itself
+    const dates = [...list.list.map(y => y.autoSignoffAt), ...list.general.map(y => y.acceptAt), x.acceptAt];
+    for (const at of dates) assert.ok(at === '' || Date.parse(at) > 0, `answer by ${at}`);
+    for (const line of [...list.list.map(client.packageAnswerBy), ...list.general.map(client.generalAnswerBy)])
+      assert.doesNotMatch(line, /undefined|\{/);
+    t.diagnostic(`answer by: ${JSON.stringify(dates)}`);
     said(await client.answerFor(d, x));
     const after = (await api.page(client.deliveryPath(ids.tasks))).props;
     assert.deepEqual([after.delivered.length, after.accepted.length], [0, 1]);

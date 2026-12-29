@@ -2,7 +2,15 @@
 // and the answer to each: accepting it or saying what should change. Sending files of their own stays on the site's page.
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import { acceptAll, answerFor, type Delivered, type DeliveryPage, deliveryPath } from '../../../services/client';
+import {
+  acceptAll,
+  answerBy,
+  answerDays,
+  answerFor,
+  type Delivered,
+  type DeliveryPage,
+  deliveryPath,
+} from '../../../services/client';
 import { dayOf } from '../../../services/format';
 import { t, w } from '../../../services/i18n';
 import { go } from '../../../services/notify';
@@ -47,22 +55,7 @@ export default function Delivery({ id, title }: { id: string; title: string }) {
             <Text accessibilityRole="header" style={words.h2}>
               {w('page.client-work.toCheck')}
             </Text>
-            {!!d.days && d.delivered.length > 0 && (
-              <Text style={words.lead}>{w('page.client-work.auto', { n: d.days })}</Text>
-            )}
-            {d.decides && !!n && n.delivered > 1 && (
-              <Button
-                title={w('page.client-work.acceptAll', { n: n.delivered })}
-                busy={of.busy === 'all'}
-                disabled={!!of.busy}
-                onPress={() =>
-                  confirm('', w('page.client-work.acceptAllSure', { n: n.delivered }), {
-                    text: w('page.client-work.accept'),
-                    onPress: () => void of.act('all', () => acceptAll(d)),
-                  })
-                }
-              />
-            )}
+            {!!answerDays(d) && <Text style={words.lead}>{answerDays(d)}</Text>}
             {!d.delivered.length && <Text style={words.empty}>{w('page.client-work.nothing')}</Text>}
             {d.delivered.map(x => (
               <Section
@@ -71,9 +64,11 @@ export default function Delivery({ id, title }: { id: string; title: string }) {
                 sub={`${w('work.version', { n: x.version })} · ${dayOf(x.deliveredAt)}`}
               >
                 <Result x={x} files={files} />
+                {!!answerBy(x) && <Text style={words.lead}>{answerBy(x)}</Text>}
                 {d.decides && <Answer d={d} x={x} of={of} />}
               </Section>
             ))}
+            {d.decides && !!n && n.delivered > 1 && <AcceptAll d={d} count={n.delivered} of={of} />}
             <Pager of={d} go={setNumber} />
             {d.accepted.length > 0 && (
               <>
@@ -120,6 +115,27 @@ export default function Delivery({ id, title }: { id: string; title: string }) {
         );
       }}
     </PageScreen>
+  );
+}
+
+/** Everything that waits, accepted at once: below the results, and the question names what is accepted */
+function AcceptAll({ d, count, of }: { d: DeliveryPage; count: number; of: SitePage<DeliveryPage> }) {
+  const more = count - d.delivered.length;
+  const names = d.delivered.map(x => x.code || x.title).join(', ');
+  const rest = more > 0 ? w('page.client-work.acceptAllMore', { n: more }) : '';
+  return (
+    <Button
+      kind="ghost"
+      title={w('page.client-work.acceptAll', { n: count })}
+      busy={of.busy === 'all'}
+      disabled={!!of.busy}
+      onPress={() =>
+        confirm('', [w('page.client-work.acceptAllSure', { n: count }), names, rest].filter(Boolean).join('\n\n'), {
+          text: w('page.client-work.accept'),
+          onPress: () => void of.act('all', () => acceptAll(d)),
+        })
+      }
+    />
   );
 }
 

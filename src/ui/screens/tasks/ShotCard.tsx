@@ -10,6 +10,9 @@ import { ReviewNote } from './ReviewNote';
 import { Deadline, MetaLine, NextStep, SubLine, TitleLine } from './rowParts';
 import type { ShotForm } from './useShotForms';
 
+/** The edge of the card: red is theirs to fix, grey not begun, blue in review, ink done */
+const ACCENT: Partial<Record<RowData['state'], string>> = { fix: c.red, todo: c.lineStrong, review: c.review };
+
 /**
  * How the shot stands: the status, who is responsible, length and pay, the one main deadline, the next step, the reviewer's
  * note with the marked frames and the appeal. Memoized: a transfer draws the screen again at every percent.
@@ -34,7 +37,7 @@ export const ShotCard = memo(function ShotCard({
     </ReviewNote>
   );
   return (
-    <Card accent={r.state === 'fix' ? c.red : r.state === 'todo' ? c.lineStrong : c.ink}>
+    <Card accent={ACCENT[r.state] ?? c.ink}>
       <TitleLine r={r} now={now} />
       <MetaLine r={r} />
       {!!half && <Text style={st.small}>{half}</Text>}

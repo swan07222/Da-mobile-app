@@ -58,7 +58,7 @@ export const resuming = (done: number, total: number) =>
 
 /** Why an upload stopped, and that it can go on. pct: how far it came */
 function uploadFailure(e: unknown, pct: number) {
-  if (!(e instanceof ApiError)) return w('workbench.QuickUpload.theConnectionDroppedTryAgain');
+  if (!(e instanceof ApiError)) return t.network;
   if (e.message && e.message !== e.code) return e.message;
   if (e.status === 401) return w('workbench.QuickUpload.signInAgain');
   if (e.status) return w('workbench.QuickUpload.uploadFailedHttp', { status: e.status });

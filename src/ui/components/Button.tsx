@@ -3,7 +3,8 @@ import { c, ctlH, fs, r, type } from '../theme';
 import { Icon, type IconName } from './Icon';
 
 type BtnKind = 'primary' | 'ghost' | 'danger' | 'ink' | 'link';
-/** .site-btn / .og-dl: is-primary yellow, ghost white with a grey line, danger red words, ink filled black, link plain */
+/** .site-btn / .og-dl: is-primary filled black, ghost white with a grey line, danger red words, ink filled black too (a second main
+ * step, or the answer chosen), link plain */
 export function Button({
   title,
   onPress,

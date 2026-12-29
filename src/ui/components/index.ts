@@ -10,7 +10,7 @@ export { FoldArrow, FoldLine } from './Fold';
 export { isVideo, offerFile } from './fileMenu';
 export { Icon, type IconName } from './Icon';
 export { ImageViewer, type Viewed } from './ImageViewer';
-export { Field, Input, type InputRef } from './Input';
+export { Field, Input, type InputRef, typing } from './Input';
 export { JobLine, jobNote, Said } from './JobLine';
 export { KeyboardScreen } from './KeyboardScreen';
 export { Badge, Pill, Tag, type Tone } from './Labels';

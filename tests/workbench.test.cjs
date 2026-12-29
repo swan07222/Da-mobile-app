@@ -55,7 +55,7 @@ test('only a missing deadline endpoint falls back to the full workbench', async 
   let calls = 0;
   const fallback = async () => {
     calls++;
-    return { props: { mine: { open: 2 } } };
+    return { props: { rows: [], mine: { open: 2 } } };
   };
   for (const status of [403, 500, 404]) {
     const client = workbench(fallback, async () => {
@@ -154,6 +154,22 @@ test('giving a shot up says where it goes and what it costs before it is done', 
   assert.ok(
     giveUpText(row({ claimDue: { halfPayAt: 1, releaseAt: null } })).endsWith(w('workbench.Row.releaseAlreadyHalf')),
   );
+});
+
+test('the review fee is said with the percentage the site uses now', async () => {
+  const { payText } = words();
+  const fees = { count: 1, base: 399, fee: 20, pay: 379 };
+  const at = async shared => {
+    const client = workbench(async () => ({
+      props: { rows: [{ id: 'a', payMinor: 379, fees }, { id: 'b' }] },
+      shared,
+    }));
+    const { rows } = await client.loadWork('g', 'approved');
+    assert.deepEqual(rows[1], { id: 'b' });
+    return payText(rows[0]);
+  };
+  assert.match(await at({ site: { feePct: 5 } }), /¥0\.20.*5%.*¥3\.79/);
+  assert.match(await at(undefined), /3%/, 'an older site does not say it');
 });
 
 test('full pay is over when the site says so, even if the clock of the phone is behind', () => {

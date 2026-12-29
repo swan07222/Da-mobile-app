@@ -113,7 +113,7 @@ export default function Task({
       go({ name: 'Chat', params: chat });
     });
 
-  // Gone also while it was open: an abandoned shot is the repairers' now, and its old buttons would only be refused
+  // Gone also while it was open: an abandoned shot went back or on to repair, and its old buttons would only be refused
   if (gone || !row) {
     if (gone) return <Empty {...goneText(msg)} action={w('common.refresh')} onAction={load} />;
     return error ? <Empty title={error} action={t.retry} onAction={load} /> : <Empty busy />;

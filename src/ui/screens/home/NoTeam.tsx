@@ -1,5 +1,5 @@
 // A new account has no team yet, so no work: says so and leads to Teams, where one is searched and asked to join.
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
 import { type Account, me } from '../../../services/api';
 import { t } from '../../../services/i18n';
@@ -17,14 +17,13 @@ export const needsTeam = (a: Account, p: Places | null) =>
   a.roles.every(role => TASKER.test(role)) &&
   !(p.work.length || p.offline.length || p.projects.length || p.client);
 
-export default function NoTeam() {
-  // The account the app holds is from its start: a leader may have accepted since
-  const [joined, setJoined] = useState(false);
+export default function NoTeam({ onAccount }: { onAccount: (a: Account) => void }) {
+  // The account the app holds is from its start: a leader may have accepted since, which gives a team, a role and a work group
   useEffect(() => {
     let active = true;
     const check = () =>
       me()
-        .then(a => active && setJoined(!!a.teamId))
+        .then(a => active && onAccount(a))
         .catch(() => {});
     void check();
     const sub = AppState.addEventListener('change', s => {
@@ -34,8 +33,7 @@ export default function NoTeam() {
       active = false;
       sub.remove();
     };
-  }, []);
-  if (joined) return null;
+  }, [onAccount]);
   return (
     <View style={st.card}>
       <Text style={st.title}>{t.noTeamTitle}</Text>

@@ -1,8 +1,15 @@
 import { type ComponentRef, type Ref, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 import { t } from '../../services/i18n';
 import { c, fs, r, type } from '../theme';
 import { Icon, type IconName } from './Icon';
+
+/** The caret and the selected words of a field. iOS makes its own pale shade of the one colour it takes, for both */
+export const typing = {
+  cursorColor: c.blue,
+  selectionColor: Platform.OS === 'ios' ? c.blue : c.select,
+  selectionHandleColor: c.blue,
+};
 
 export type InputRef = ComponentRef<typeof TextInput>;
 type InputProps = TextInputProps & { icon?: IconName; ref?: Ref<InputRef> };
@@ -21,9 +28,7 @@ export function Input({ icon, secureTextEntry, onFocus, onBlur, style, ...props 
   const [focused, setFocused] = useState(false);
   const field = (
     <TextInput
-      cursorColor={c.ink}
-      selectionColor={c.act}
-      selectionHandleColor={c.ink}
+      {...typing}
       {...props}
       accessibilityLabel={props.accessibilityLabel || props.placeholder}
       placeholderTextColor={props.placeholderTextColor || c.faint}
@@ -80,7 +85,7 @@ const s = StyleSheet.create({
     borderRadius: r,
     paddingLeft: 14,
   },
-  focus: { borderColor: c.ink, backgroundColor: c.fresh },
+  focus: { borderColor: c.blue, backgroundColor: c.fresh },
   inner: { flex: 1, minWidth: 0, backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 10, minHeight: 48 },
   eye: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   area: { minHeight: 96, paddingTop: 10, paddingBottom: 10, textAlignVertical: 'top' },

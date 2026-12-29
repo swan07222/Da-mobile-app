@@ -15,9 +15,16 @@ const light = {
   faint: '#606165',
   ink: '#0a0a0a',
   onInk: '#ffffff',
-  act: '#f2d64b',
-  actHover: '#e3c42c',
-  actInk: '#0a0a0a',
+  // the main button, badges and where you are: always with actInk on it
+  act: '#0a0a0a',
+  actHover: '#2c2d30',
+  actInk: '#ffffff',
+  // the one colour besides black and grey, for marks and never for large areas: where you are, the field being typed in, how
+  // far something is, and (review, with actInk on it) what is in review, between ink (done) and work (being worked on)
+  blue: '#175ec4',
+  review: '#175ec4',
+  // behind words that are selected
+  select: '#b5d0f5',
   work: '#a9a9a5',
   workSoft: '#ececea',
   workLine: '#b9b9b5',
@@ -34,24 +41,24 @@ const light = {
   okSoft: '#ececea',
   okLine: '#b9b9b5',
   // the test and sample tags (base.css .test-tag)
-  testBg: '#fff4dc',
-  testText: '#8a4b00',
-  testLine: '#f5c26b',
+  testBg: '#f2f2f1',
+  testText: '#0a0a0a',
+  testLine: '#999a9c',
   sampleBg: '#e8f1fc',
   sampleText: '#164f8f',
   sampleLine: '#9cc3f0',
-  // on ink: a reply quote inside my own message
+  // on ink, inside my own message: the words of a reply quote, and onInkAct for what stands out (read, a link, the voice bar)
   onInkMuted: '#c9c9c6',
   inkSoft: '#1e1f22',
-  onInkAct: '#f2d64b',
+  onInkAct: '#8ab4f8',
   onInkBad: '#ff9ba0',
   onInkLine: '#55565a',
-  // a field being typed in, a notice not read yet
-  fresh: '#fffdf1',
+  // a field being typed in, a notice not read yet, today, the row chosen
+  fresh: '#e8f0fb',
 };
 
 // The same roles at night, neutral like the launch screen (app.json splash.dark). Ink turns light and what stands on it dark, as
-// on the website; yellow stays, always with actInk on it.
+// on the website, and act turns light with it.
 const night: typeof light = {
   bg: '#121314',
   surface: '#1c1d1f',
@@ -65,9 +72,12 @@ const night: typeof light = {
   faint: '#a3a39f',
   ink: '#ececea',
   onInk: '#121314',
-  act: '#f2d64b',
-  actHover: '#e3c42c',
+  act: '#ececea',
+  actHover: '#ffffff',
   actInk: '#0a0a0a',
+  blue: '#8ab4f8',
+  review: '#8ab4f8',
+  select: '#2f5a94',
   work: '#606165',
   workSoft: '#2c2d31',
   workLine: '#4a4b4f',
@@ -83,18 +93,18 @@ const night: typeof light = {
   warnLine: '#6b5222',
   okSoft: '#2c2d31',
   okLine: '#4a4b4f',
-  testBg: '#35290f',
-  testText: '#f5c26b',
-  testLine: '#6b5222',
+  testBg: '#232427',
+  testText: '#ececea',
+  testLine: '#77787c',
   sampleBg: '#17283c',
   sampleText: '#9cc3f0',
   sampleLine: '#2f5580',
   onInkMuted: '#55565a',
   inkSoft: '#d4d4d1',
-  onInkAct: '#6b5500',
+  onInkAct: '#175ec4',
   onInkBad: '#a8141f',
   onInkLine: '#a9a9a5',
-  fresh: '#26251c',
+  fresh: '#1f3350',
 };
 
 /** Chosen once, as the app starts: styles are made from it when their file is read (app/useAppearance.ts follows a change) */

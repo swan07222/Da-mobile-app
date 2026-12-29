@@ -1,4 +1,4 @@
-// What one tells dispatch one will finish each day (website /plan): the numbers as they are typed, and what the site says to them.
+// What one says one will finish each day (website /plan): the numbers as they are typed, and what the site says to them.
 import { ApiError, postForm } from './api';
 import { w } from './i18n';
 

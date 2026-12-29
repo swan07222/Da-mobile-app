@@ -11,7 +11,7 @@ import { c, fs, type } from '../../theme';
 const TONES: Record<Item['status'], Tone> = {
   todo: 'info',
   doing: 'taken',
-  submitted: 'act',
+  submitted: 'review',
   returned: 'bad',
   approved: 'pass',
   delivered: 'pass',

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { insertAt, MAX_TEXT } from '../../../services/chat/compose';
 import type { Reply } from '../../../services/chat/messages';
 import { lang, w } from '../../../services/i18n';
-import { Icon, type MenuItem, tell } from '../../components';
+import { Icon, type MenuItem, tell, typing } from '../../components';
 import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 import { c, fs, r, type } from '../../theme';
 import { ChatPicker, type Gif, pickerLabel } from './ChatPicker';
@@ -153,9 +153,7 @@ export function Composer({
               onSelectionChange={e => {
                 caret.current = e.nativeEvent.selection;
               }}
-              cursorColor={c.ink}
-              selectionColor={c.act}
-              selectionHandleColor={c.ink}
+              {...typing}
               accessibilityLabel={w('chat.Composer.writeAMessage')}
               style={st.input}
               value={text}

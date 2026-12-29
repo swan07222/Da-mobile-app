@@ -1,92 +1,80 @@
 // The role switcher (website app/web/views.js): a person with two or more roles picks one, and the tabs and links show that
-// one only. A view decides what is listed, never what is allowed. The site gives the app its whole menu, so it is split here
-// by the same rules; chats, the account and announcements are in every view.
+// one only. A view decides what is listed, never what is allowed. Which views there are, what each one lists and how much
+// waits there, the site says (GET /api/v1/views?view=); chats and the account are in every view.
 import storage from 'expo-sqlite/kv-store';
-import type { Account } from './api';
+import { type Account, ApiError, api } from './api';
+import { lang } from './i18n';
 import type { HomeTab } from './notify';
-import type { Places, SitePage } from './places';
+import { orgsIn, PAGES, type Places, type Project, placesOf } from './places';
 
-/** In the order they are offered; the first one a person has is where they start */
+/** The views the app knows how to show, in the order they are offered */
 const VIEWS = ['admin', 'review', 'leader', 'tasker', 'client'] as const;
 export type View = (typeof VIEWS)[number];
+const isView = (key: unknown): key is View => VIEWS.some(v => v === key);
 
-const ROLE_VIEW: Record<string, View> = {
-  superadmin: 'admin',
-  admin: 'admin',
-  review: 'review',
-  tasker_online: 'tasker',
-  tasker_offline: 'tasker',
-  client: 'client',
-};
+/** Signed in for clients alone. An account with no role yet is a newcomer, not a client */
+export const clientOnly = (a: Pick<Account, 'roles'>) => a.roles.length > 0 && a.roles.every(r => r === 'client');
+
+type Named = { zh: string; en: string };
+type Item = Named & { key: string; href: string; badge?: number };
+type Listed = Named & { id: string; flow: Project['flow']; does: boolean; badge?: number; href: string };
+type Group = Named & { key: string; items: Item[]; projects?: Listed[] };
+type Answer = { view: string; views: (Named & { key: string; n: number })[]; menu: Group[] };
+
+/** One view as the site tells it: its name in both languages, how much waits there, its menu */
+export type RoleMenu = Named & { view: View; waiting: number; menu: Group[] };
+/** One view as the app shows it */
+export type RoleView = { view: View; name: string; waiting: number; places: Places };
+
+/** The views of this person with the menu of each; none with fewer than two, and none on a site from before them */
+export async function loadViews(): Promise<RoleMenu[]> {
+  const ask = (query = '') => api<Answer>(`/api/v1/views${query}`);
+  let first: Answer;
+  try {
+    first = await ask();
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return [];
+    throw e;
+  }
+  const views = first.views.filter(v => isView(v.key));
+  if (views.length < 2) return [];
+  const others = views.filter(v => v.key !== first.view);
+  const answers = [first, ...(await Promise.all(others.map(v => ask(`?view=${v.key}`))))];
+  return views.flatMap(({ key, zh, en }) => {
+    const menu = answers.find(a => a.view === key)?.menu;
+    // an answer counts nothing for the view it shows, so the number comes from the answer about another one
+    const waiting = Math.max(...answers.map(a => a.views.find(v => v.key === key)?.n ?? 0));
+    return menu && isView(key) ? [{ view: key, zh, en, waiting, menu }] : [];
+  });
+}
+
+const nameOf = (x: Named) => (lang === 'zh' ? x.zh : x.en);
 
 /**
- * 'leader' is not a role: the menu offers a team's pages only to who leads one (team reviewers have /team/review alone).
- * Unknown until the menu has been read.
+ * What one view lists of the site's places. whole: those of the whole menu, which names the work groups and what waits in each.
+ * ownGroup: a tasker keeps their own group's workbench, also when its shots belong to no project and no menu lists it.
  */
-const leads = (a: Account, p: Places | null) =>
-  !!p && a.roles.some(r => r !== 'client') && (p.briefs || p.more.some(x => /^\/team(\/offline)?(\?|$)/.test(x.href)));
-
-export function viewsOf(account: Account, places: Places | null): View[] {
-  const has = new Set(account.roles.map(r => ROLE_VIEW[r]));
-  if (leads(account, places)) has.add('leader');
-  return VIEWS.filter(v => has.has(v));
-}
-
-/** Which views a page of the site belongs to; a page not named here is in every one */
-const PAGE_VIEWS: [RegExp, View[]][] = [
-  [/^\/client([/?]|$)/, ['client']],
-  [/^\/(team|briefs)([/?]|$)/, ['leader']],
-  [/^\/tutorials([/?]|$)/, ['admin', 'review', 'leader', 'tasker']],
-  [/^\/(reviewer|work\/review|work\/deliver|deliverer)([/?]|$)/, ['admin', 'review']],
-  [/^\/repairer([/?]|$)/, ['admin', 'tasker']],
-  [/^\/[\w-]+\/work\/guide([/?]|$)/, ['admin', 'leader', 'tasker']],
-  [/^\/(admin|dispatch|projects|work)([/?]|$)/, ['admin']],
-];
-
-function inView(page: SitePage, view: View, views: View[]) {
-  const theirs = PAGE_VIEWS.find(([re]) => re.test(page.href))?.[1];
-  // never hide a page that none of this person's views would list
-  return !theirs || theirs.includes(view) || !theirs.some(v => views.includes(v));
-}
-
-/** What one view lists of the site's places. With fewer than two views: all of them */
-export function placesIn(places: Places, account: Account, view: View | '', views: View[]): Places {
-  if (!view) return places;
-  const superadmin = account.roles.includes('superadmin');
-  const admin = superadmin || account.roles.includes('admin');
-  const tasker = account.roles.some(r => r === 'tasker_online' || r === 'tasker_offline');
-  const working = view === 'tasker' || view === 'leader';
-  // an admin who is also a tasker opens their own group's work as a tasker
-  const groups = (all: Places['work']) => {
-    if (view === 'admin') return superadmin || !tasker ? all : [];
-    if (!working) return [];
-    return superadmin ? all.filter(x => x.org === account.orgId) : all;
-  };
-  const projects = places.projects.filter(x => {
-    if (view === 'admin') return true;
-    if (view === 'review') return x.flow === 'tasks';
-    // (the whole menu does not say what an admin works on themselves)
-    return view === 'tasker' && (x.does || admin);
+export function placesIn(of: Pick<RoleMenu, 'view' | 'menu'>, whole: Places, ownGroup: string): Places {
+  const nav = of.menu.map(g => ({
+    key: g.key,
+    name: nameOf(g),
+    items: g.items.map(it => ({ key: it.key, href: it.href, name: nameOf(it), badge: it.badge })),
+    projects: g.projects?.map(p => ({ id: p.id, name: nameOf(p), href: p.href, badge: p.badge })),
+  }));
+  const orgs = orgsIn(nav);
+  const own = (org: string) => of.view === 'tasker' && org === ownGroup;
+  const keys = new Set(nav.flatMap(g => g.items.map(it => it.key)));
+  const places = placesOf({
+    nav,
+    places: {
+      work: whole.work.filter(x => orgs.work.has(x.org) || own(x.org)),
+      projects: of.menu.flatMap(g =>
+        (g.projects ?? []).map(p => ({ id: p.id, name: nameOf(p), flow: p.flow, does: p.does, badge: p.badge ?? 0 })),
+      ),
+      pages: PAGES.filter(key => keys.has(key)),
+    },
   });
-  return {
-    ...places,
-    work: groups(places.work),
-    offline: groups(places.offline),
-    projects,
-    client: places.client && view === 'client',
-    briefs: places.briefs && (view === 'leader' || !views.includes('leader')),
-    plan: places.plan && view === 'tasker',
-    earnings: places.earnings && (view === 'admin' || view === 'review' || view === 'tasker'),
-    more: places.more.filter(x => inView(x, view, views)),
-  };
-}
-
-/** How much waits in a view (not what every view shows) */
-export function waitingIn(view: View, places: Places, account: Account, views: View[]) {
-  const p = placesIn(places, account, view, views);
-  const pages = p.more.reduce((n, x) => n + (x.badge ?? 0), 0);
-  // the work groups' and projects' numbers are a tasker's own shots and tasks
-  return view === 'tasker' ? [...p.work, ...p.offline, ...p.projects].reduce((n, x) => n + x.badge, pages) : pages;
+  return { ...places, offline: whole.offline.filter(x => orgs.offline.has(x.org) || own(x.org)), me: whole.me };
 }
 
 export type Asked = { tab?: HomeTab; org?: string; project?: string };
@@ -101,16 +89,17 @@ const offers = (p: Places, { tab, org, project }: Asked) => {
 };
 
 /** The view to switch to for a tab a notification or notice asks for; undefined when the one shown has it, or none has */
-export function viewFor(places: Places, account: Account, view: View | '', views: View[], asked: Asked) {
-  if (!view || offers(placesIn(places, account, view, views), asked)) return undefined;
-  return views.find(v => offers(placesIn(places, account, v, views), asked));
+export function viewFor(views: RoleView[], shown: View | '', asked: Asked) {
+  const now = views.find(v => v.view === shown);
+  if (!now || offers(now.places, asked)) return undefined;
+  return views.find(v => offers(v.places, asked))?.view;
 }
 
 const KEY = 'm3d.view.';
 export function keptView(account: string): View | '' {
   try {
     const kept = storage.getItemSync(KEY + account);
-    return VIEWS.find(v => v === kept) ?? '';
+    return isView(kept) ? kept : '';
   } catch {
     return '';
   }

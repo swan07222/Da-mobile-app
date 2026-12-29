@@ -1,5 +1,5 @@
 // One brief (website pages/brief.tsx): its note, attachments (documents, demo videos, example results), my comments with the
-// comment box, and the team's samples with their states and the upload. Briefs are published by dispatch on the website;
+// comment box, and the team's samples with their states and the upload. Briefs are published by admins on the website;
 // leads only comment and send samples.
 import { useCallback } from 'react';
 import { Text, View } from 'react-native';

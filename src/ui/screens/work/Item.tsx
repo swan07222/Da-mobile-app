@@ -1,5 +1,5 @@
 // One task of a general project (website pages/work-item.tsx): what to do and its files, handing it in, its versions with
-// their reviews, and the talk about it. What dispatch changes stays on the site's own page.
+// their reviews, and the talk about it. What admins change stays on the site's own page.
 import { Text, View } from 'react-native';
 import { fmtMinute } from '../../../services/format';
 import { t, w } from '../../../services/i18n';

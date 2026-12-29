@@ -94,11 +94,50 @@ test('mobile text stays legible on primary, secondary, warning and error surface
     ['onInkBad', 'ink'],
     ['work', 'ink'],
     ['testText', 'testBg'],
+    ['actInk', 'review'],
+    ['faint', 'fresh'],
+    ['text', 'select'],
+    ['muted', 'fresh'],
+    ['text', 'workLine'],
+    ['onInkMuted', 'inkSoft'],
     ['sampleText', 'sampleBg'],
   ]) {
     for (const c of [day, night]) {
       const [low, high] = [luminance(c[fg]), luminance(c[bg])].sort((a, b) => a - b);
       assert.ok((high + 0.05) / (low + 0.05) >= 4.5, `${fg} on ${bg}${c === night ? ' at night' : ''}`);
+    }
+  }
+  // marks and bars: 3:1 on what they stand on
+  for (const [mark, on] of [
+    ['act', 'surface'],
+    ['review', 'surface'],
+    ['blue', 'surface'],
+    ['blue', 'hover'],
+    ['blue', 'fresh'],
+    ['actInk', 'act'],
+    ['ink', 'onInkAct'],
+    ['onInkAct', 'inkSoft'],
+    ['ink', 'line'],
+    ['ink', 'lineStrong'],
+  ])
+    for (const c of [day, night]) {
+      const [low, high] = [luminance(c[mark]), luminance(c[on])].sort((a, b) => a - b);
+      assert.ok((high + 0.05) / (low + 0.05) >= 3, `${mark} on ${on}${c === night ? ' at night' : ''}`);
+    }
+  for (const c of [day, night]) {
+    // done, in review and being worked on are told apart; so are read and unread, and an unread notice from its list
+    assert.equal(new Set([c.ink, c.review, c.work, c.surface]).size, 4);
+    assert.notEqual(c.onInkAct, c.onInkMuted);
+    assert.notEqual(c.fresh, c.surface);
+    // black, grey and a little blue: no yellow but the orange of a warning
+    for (const [name, hex] of Object.entries(c)) {
+      const [r, g, b] = hex
+        .slice(1)
+        .match(/../g)
+        .map(x => parseInt(x, 16));
+      const strong = Math.max(r, g, b) - Math.min(r, g, b) > 12;
+      if (strong && !name.startsWith('warn'))
+        assert.ok(!(r >= g && g > b && (g - b) / (r - b) > 0.55), `${name} is yellow`);
     }
   }
 });

@@ -33,7 +33,6 @@ type Shared = {
   } | null;
   nav: NavGroup[];
   places?: Told;
-  chatUnread: number;
 };
 
 /** A work group's workbench (/<org>/work): the group, its name and its to do + to fix count */
@@ -55,7 +54,6 @@ export type Places = {
   client: boolean;
   more: SitePage[];
   me: (Omit<NonNullable<Shared['me']>, 'roles'> & { roles: string }) | null;
-  chatUnread: number;
 };
 
 /**
@@ -69,7 +67,8 @@ export function otherPlace<P extends { key: string; n: number; free?: boolean }>
 
 const WORK_HREF = /^\/([A-Za-z0-9_-]+)\/work(?:\?|$)/;
 const OFFLINE_HREF = /^\/([A-Za-z0-9_-]+)\/offline(?:\?|$)/;
-const PAGES = ['briefs', 'notices', 'client', 'plan', 'earnings'];
+/** The pages of the menu the app has a screen of its own for, by key */
+export const PAGES = ['briefs', 'notices', 'client', 'plan', 'earnings'];
 
 /** The work group whose workbench a menu item opens; '' when it is another page. Keys: o-<group>, <project>:work, work (older) */
 function workbenchOf(it: NavItem) {
@@ -112,24 +111,37 @@ const hasScreen = (it: NavItem) =>
   /^cw:|:w-mine$/.test(it.key) ||
   /^\/documents\?production=/.test(it.href);
 
+/**
+ * The work groups whose workbench or offline work a menu opens. A project in the picker opens its own first page: for whoever
+ * works in a group that is one of these two, and only the project that is open now is listed as items as well
+ */
+export function orgsIn(nav: Pick<NavGroup, 'items' | 'projects'>[]) {
+  const hrefs = nav.flatMap(g => [...(g.items || []), ...(g.projects || [])]).map(x => x.href || '');
+  const orgs = (re: RegExp) => new Set(hrefs.flatMap(href => re.exec(href)?.[1] ?? []));
+  return { work: orgs(WORK_HREF), offline: orgs(OFFLINE_HREF) };
+}
+
 /** The places of the site's menu, as the app shows them */
 export function placesOf(shared: Partial<Shared>): Places {
   const nav = shared.nav || [];
   const { work, projects, pages } = shared.places ?? readMenu(nav);
   const items = nav.flatMap(g => (g.items || []).map(it => ({ g, it })));
-  // (each project of the group lists it too, under the project's name)
-  const offline = new Map<string, WorkPlace>();
-  for (const { g, it } of items) {
-    const org = OFFLINE_HREF.exec(it.href || '')?.[1];
-    if (!org) continue;
-    const known = offline.get(org);
-    const own = work.find(x => x.org === org)?.name;
-    offline.set(org, {
+  // (each project of the group lists it too, under the project's name; the picker says what waits in each project)
+  const offline = [...orgsIn(nav).offline].map(org => {
+    const here = (x: { href: string }) => OFFLINE_HREF.exec(x.href || '')?.[1] === org;
+    const count = (x: { badge?: number | string }) => Number(x.badge) || 0;
+    const listed = items.filter(({ it }) => here(it));
+    const inProjects = nav.flatMap(g => g.projects || []).filter(here);
+    return {
       org,
-      name: known?.name ?? own ?? g.name,
-      badge: Math.max(known?.badge ?? 0, Number(it.badge) || 0),
-    });
-  }
+      name: work.find(x => x.org === org)?.name ?? listed[0]?.g.name ?? '',
+      badge: Math.max(
+        0,
+        ...listed.map(({ it }) => count(it)),
+        inProjects.reduce((n, x) => n + count(x), 0),
+      ),
+    };
+  });
   const more = new Map<string, SitePage>();
   for (const { g, it } of items)
     if (it.href && !hasScreen(it) && !more.has(it.href))
@@ -141,7 +153,7 @@ export function placesOf(shared: Partial<Shared>): Places {
       });
   return {
     work,
-    offline: [...offline.values()],
+    offline,
     projects,
     briefs: pages.includes('briefs'),
     announcements: pages.includes('notices')
@@ -152,7 +164,6 @@ export function placesOf(shared: Partial<Shared>): Places {
     client: pages.includes('client'),
     more: [...more.values()],
     me: shared.me ? { ...shared.me, roles: [shared.me.roles ?? []].flat().join(' · ') } : null,
-    chatUnread: Number(shared.chatUnread) || 0,
   };
 }
 

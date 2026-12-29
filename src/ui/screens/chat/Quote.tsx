@@ -69,7 +69,7 @@ const st = StyleSheet.create({
     backgroundColor: c.subtle,
     borderRadius: 2,
   },
-  quoteMine: { backgroundColor: c.inkSoft },
+  quoteMine: { borderLeftColor: c.onInkAct, backgroundColor: c.inkSoft },
   quoteName: { fontSize: fs.xs, color: c.text, ...type(700) },
   quoteText: { flexShrink: 1, fontSize: fs.sm, color: c.muted, ...type(400) },
   quoteGone: { fontStyle: 'italic' },

@@ -35,7 +35,7 @@ export function Facts({ of }: { of: (readonly [name: string, value: string | fal
   );
 }
 
-/** Text with "# " headings and "- " lists, as dispatch writes it on the site (website ui/MarkedText.tsx) */
+/** Text with "# " headings and "- " lists, as admins write it on the site (website ui/MarkedText.tsx) */
 export function MarkedText({ text }: { text: string }) {
   return (
     <View style={{ gap: 6 }}>

@@ -178,7 +178,7 @@ function Downloads({ p, d }: { p: Project; d: NonNullable<Project['delivery']> }
 const STATES: Record<Shot['state'], [Tone, string]> = {
   'not-started': ['closed', 'delivery.ClientProject.notStarted'],
   progress: ['info', 'common.inProgress'],
-  review: ['taken', 'common.inReview'],
+  review: ['review', 'common.inReview'],
   approved: ['pass', 'common.approved2'],
   abandoned: ['bad', 'delivery.ClientProject.couldNotBeFinished'],
 };

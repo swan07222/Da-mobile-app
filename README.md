@@ -13,7 +13,7 @@ What they show comes from the site as data: every site page answers JSON (`{page
 
 - **Sign in and join in the app**: account name + password (`/api/v1/auth/login`, whose `email` field carries the account
   name), two-step codes; joining (`/api/v1/auth/join`: account name, display name, password, note) signs in at once. A new
-  account has no team: the home screen says so and leads to the website (`src/ui/screens/home/NoTeam.tsx`). An account
+  account has no team: the home screen says so and leads to Teams, where one is searched and asked to join (`src/ui/screens/home/NoTeam.tsx`). An account
   that still waits for an admin gets a waiting screen that asks `/api/v1/auth/me` again (every 30 s and when reopened);
   password setup opens when the server requires it. Tokens in the phone's secure storage; the access token is renewed before
   it runs out.
@@ -52,7 +52,10 @@ What they show comes from the site as data: every site page answers JSON (`{page
   and menu (`src/ui/screens/site/SitePage.tsx`). Links to anywhere else open in the phone's browser.
 - **Briefs** (team leads; the tab shows when the site lets the account open `/briefs`): read briefs and their attachments,
   leave feedback, upload the team's sample (in pieces with a percentage; one request to a site without that route). An unsent
-  comment or note stays as a draft. Publishing briefs stays on the website (dispatch only).
+  comment or note stays as a draft. Publishing briefs stays on the website (admins only).
+- **Teams** (`src/services/features/teams.ts`, `src/ui/screens/teams/`): one's own teams, search and ask to join, invitations; a
+  leader or co-admin answers requests and invites people; an admin sees every team and makes a member a co-admin (the site may ask
+  for the admin's password again). Trials, first steps and the Projects page (posts, answers, attachments) stand under Me.
 - **Android updates** use the public `/api/v1/app/release` endpoint. Checks run on launch, on return to the app, when opening Me and every four hours while active. Android JobScheduler schedules background checks every four hours with a network constraint. Android may delay jobs during sleep, battery restrictions or after a force-stop.
   - Choose **Enable** at first launch or turn on **Me → Preferences → Automatic updates**. On Android 8+, allow installs from Model3D in the system settings. Turning the switch off keeps checks and manual downloads available.
   - When enabled, the app downloads eligible updates on networks without a data charge (Wi-Fi). The verified APK is kept until it is installed or replaced, and the open app offers to install it. Installation in the background waits for the app to be in the background and for active transfers to finish. Android 12+ can allow self-updates without further interaction. If Android asks for confirmation, tap the update notification. If notifications are blocked, install it from the app's own prompt or **Me → Check for updates**.
@@ -66,6 +69,9 @@ What they show comes from the site as data: every site page answers JSON (`{page
 - **Holiday banners** appear on sign-in and Home for 21 observances. Bundled illustrations and dates work offline. Banners refresh at Beijing midnight and when the app resumes. The lunar and solar term calendar covers 2025–2050.
 - Tabs follow what the site says the account may open (`shared.places` with every page, read in `src/services/places.ts`): Chats,
   Notices, Tasks, Briefs, Projects (clients), Me. An older site is read by its menu.
+- **Role switcher** (under Me; whoever has two or more roles): one role's places at a time, or all together. The site says what each role
+  view holds (`GET /api/v1/views?view=`, its menu with each group's `projects[]`); the app derives none of it
+  (`src/services/views.ts`).
 
 Android uses internet access, vibration and legacy storage permissions for older file pickers. User-started transfers use a data sync foreground service and a wake lock. On Android 13 and later the app requests notification permission for progress and recovery alerts when the first large transfer starts.
 Biometrics and the Play install referrer are removed (`blockedPermissions` in app.json); the camera is asked for only when a photo is taken in a chat, the microphone only when a voice message is recorded.
@@ -204,15 +210,17 @@ tests/                   Node tests, one file per topic; shared fakes in helpers
 
 ## Not released yet
 
-The changes since version 1.0.9 (build 16) need the website changes made with them (`shared.places`, the guide in
+The role switcher, the co-admin switch and the black and grey theme are newer than version 1.0.12 (build 19). Deploy the
+website first: a site without `GET /api/v1/views` shows no role switcher.
+
+Everything since version 1.0.9 (build 16) needs the website changes made with them (`shared.places`, the guide in
 `can-download.json`, `path` in bell notices, the web ticket's language, `html.in-phone-app`): deploy the website first. Against an
 older site the app reads its menu instead, a refused download does not open the guide, and pages of the site show their own bar.
-They add native code (`expo-video`, `react-native-webview`, `plugins/TransferService.kt`): prebuild again and raise `version` and
-`androidVersionCode` before a release.
+Raise `version` and `androidVersionCode` before a release.
 
-## Android release 1.0.9
+## Android releases
 
-The current source targets version 1.0.9 (build 16). Version 1.0.8 (build 15), released 2026-12-22 to 100% of installs, shows the unread count on the app icon. Version 1.0.5 (build 12) was published without push and withdrawn within minutes; never reuse that version. Version 1.0.3 (build 10) introduced automatic updates. Earlier releases need manual installation. Version 1.0.1 build 8 was released to a 10% cohort. Older servers omit the build number, so increase the public version for every rollout on those servers. Build 7 is the previous non-push beta. Signed builds 1–4 of 1.0.1 omit the build parameter. The new release endpoint treats these as build 4. Build 5 and later report the native versionCode. Always increase it and give each APK a unique filename.
+`package.json` holds the version of the current source. Version 1.0.8 (build 15), released 2026-12-22 to 100% of installs, shows the unread count on the app icon. Version 1.0.5 (build 12) was published without push and withdrawn within minutes; never reuse that version. Version 1.0.3 (build 10) introduced automatic updates. Earlier releases need manual installation. Version 1.0.1 build 8 was released to a 10% cohort. Older servers omit the build number, so increase the public version for every rollout on those servers. Build 7 is the previous non-push beta. Signed builds 1–4 of 1.0.1 omit the build parameter. The new release endpoint treats these as build 4. Build 5 and later report the native versionCode. Always increase it and give each APK a unique filename.
 
 - Deploy the website backend changes first. Small photo copies, resumable brief samples and the `js` and `native` error kinds need them; against an older site the app shows full photos and sends a sample in one request. Chat advertises `boundedReads` and accepts `readThroughSeq`. The app withholds receipts on older servers. The small `/{org}/work/api/v1/deadlines` endpoint falls back to the workbench on HTTP 404.
 - The server owns accounts, permissions, tasks and chat. Startup verifies the current account online, and shows only kept copies until it could. TanStack Query reuses contacts and quick replies for up to 60 seconds within a session. Other concurrent reads share an in-flight promise that is removed on success or failure. Writes and connection changes invalidate those reads. Chat messages are the only thing sent again automatically, with the id that keeps them from being saved twice. The app never queues business actions for automatic replay.
@@ -263,12 +271,12 @@ The current source targets version 1.0.9 (build 16). Version 1.0.8 (build 15), r
    beside the project, so a short copy such as `E:\m3a` needs `MODEL3D_ANDROID_SIGNING=E:/Developing/Model3D/private/mobile-signing/signing.properties`.
    `npx expo prebuild -p android` (the signing plugin wires the key in), then
    `cd android && ./gradlew assembleRelease` → `android/app/build/outputs/apk/release/app-release.apk`.
-4. Build version 1.0.9 with Android versionCode 16. Both live only in `package.json` (`version`, `androidVersionCode`); bump them there for a release. On Windows use `MODEL3D_CMAKE_DIR=E:/b`. The packaging plugin compresses the native libraries, which Android extracts at installation, and shrinks unused resources.
-5. After verifying the signing certificate, versionCode and checksum, copy the APK to the server. Publish using `node backend/scripts/app-release.js android model3d-1.0.9-build16.apk --version 1.0.9 --build 16 --percent 100 --en "…" --zh "…"` with the notes for this version. Verify that 1.0.8 receives an optional offer and 1.0.9 receives none.
+4. The version and the Android versionCode live only in `package.json` (`version`, `androidVersionCode`); bump them there for a release. On Windows use `MODEL3D_CMAKE_DIR=E:/b`. The packaging plugin compresses the native libraries, which Android extracts at installation, and shrinks unused resources.
+5. After verifying the signing certificate, versionCode and checksum, copy the APK to the server. Publish using `node backend/scripts/app-release.js android model3d-X.Y.Z-buildN.apk --version X.Y.Z --build N --percent 100 --en "…" --zh "…"` with the notes for this version. Verify that the version before receives an optional offer and the new one receives none.
 
 ## Mobile interface checks
 
-The mobile screens use the platform wordmark, yellow for primary actions, and dark ink for titles and selected filters. Keep the bottom labels short in both languages. Preserve the workgroup name on the workbench. Long contact roles and setting values move to a separate line on narrow screens or at larger text sizes.
+The mobile screens use the platform wordmark, black and grey: ink for primary actions, titles, selected filters and finished work, light grey for what is being worked on. A little blue marks what is in review, where you are, the field being typed in and how far something is, never a large area. Orange stays for warnings, red for what was refused or is late, green for who is online. At night ink turns light, with dark text on it (`src/ui/theme.ts`). Keep the bottom labels short in both languages. Preserve the workgroup name on the workbench. Long contact roles and setting values move to a separate line on narrow screens or at larger text sizes.
 
 To inspect the interface with synthetic data, use a separate build directory. Change the test copy's `expo.extra.siteUrl` to `http://127.0.0.1:18574`, generate Android, then change only the application ID to `cn.model3d.mobile.smoke` and use the debug build variant with Metro for the preview. Keep the original namespace and app entry point. Run `node tests/ui-site.cjs`, forward the port with `adb reverse tcp:18574 tcp:18574` and sign in with fictitious values. With that preview installed and the fixture running, `npm run test:e2e` runs the [Maestro](https://maestro.dev) flows in `.maestro/` (sign in, open a chat and long-press a message, switch tabs, sign out); install the Maestro CLI first. The fixture returns a sample account and static lists. It does not test authentication or persist writes. Never distribute the preview.
 
@@ -279,7 +287,7 @@ To inspect the interface with synthetic data, use a separate build directory. Ch
 
 ## Checking a release
 
-- `npm run test:site` runs the mobile service code against the sibling website's temporary test server and PostgreSQL database. Requires the website dependencies and its configured test database. The site creates its own synthetic accounts and drops the test database on exit. `tests/roles.cjs` signs in somebody in every role: every page of each one's website menu must be somewhere in the app and open, and each one's work (guide, shot, upload, question, general task, client's answer) goes through with what the app sends. Run it whenever the website's menu or one of these pages changes.
+- `npm run test:site` runs the mobile service code against the sibling website's temporary test server and PostgreSQL database. Requires the website dependencies and its configured test database. The site creates its own synthetic accounts and drops the test database on exit. `tests/roles.cjs` signs in somebody in every role: every page of each one's website menu must be somewhere in the app and open, in the role views as well, and each one's work (guide, shot, upload, question, general task, client's answer) goes through with what the app sends. Run it whenever the website's menu or one of these pages changes.
 - `npm run test:load` uses the same disposable setup with 50 synthetic accounts. It exercises 50 simultaneous sockets, concurrent reads, duplicate sends, missed messages, delayed read receipts, cross-account access checks, session renewal and logout. Timings measure local response headers overall and by operation. They do not predict production capacity.
 - For latency comparisons, use the same server, database fixture, Node version and machine with emulators and builds stopped. Warm up once, alternate versions for at least three runs each, check request and status totals, then compare the median of each run’s p50, p95 and p99. Keep slow runs in the results.
 - For Android transfer testing, use a separate build copy with `tests/transferSmoke.js` as the root `index.ts`. Change only the Android application ID to `cn.model3d.mobile.smoke`, keep the original namespace and use the debug build variant with Metro for the loopback test. Run `node tests/transfer-server.cjs` on the host and `adb reverse tcp:18572 tcp:18572` on the test emulator. Allow notifications. Tap Download and press Home during the transfer. After it completes, reopen, tap Upload and press Home again. Expect `Download-background` and `Upload-background` in the server log. The server validates all 16 pieces against the original 8 MiB fixture. Never distribute this test build.

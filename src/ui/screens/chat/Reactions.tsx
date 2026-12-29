@@ -31,7 +31,7 @@ export function Reactions({
           accessibilityLabel={w('chat.Messages.reactedBy', { names: x.names.join(', '), emoji: x.emoji })}
           style={({ pressed }) => [st.reaction, x.mine && st.reactionMine, pressed && { opacity: 0.6 }]}
         >
-          <Text style={[st.reactionText, x.mine && { color: c.actInk }]}>
+          <Text style={st.reactionText}>
             {x.emoji}
             {x.count > 1 ? ` ${x.count}` : ''}
           </Text>
@@ -97,7 +97,7 @@ const st = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: c.surface,
   },
-  reactionMine: { borderColor: c.ink, backgroundColor: c.act },
+  reactionMine: { borderColor: c.ink, backgroundColor: c.hover },
   reactionText: { fontSize: fs.sm, color: c.text, ...type(600, true) },
   back: { flex: 1, backgroundColor: 'rgba(10,10,10,0.35)', justifyContent: 'flex-end' },
   reactBar: {

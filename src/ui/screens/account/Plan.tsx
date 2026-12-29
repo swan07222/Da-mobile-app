@@ -1,4 +1,4 @@
-// What one told dispatch one will finish each day (website pages/plan.tsx): to read, and to change from tomorrow on.
+// What one said one will finish each day (website pages/plan.tsx): to read, and to change from tomorrow on.
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { fmtMinute } from '../../../services/format';

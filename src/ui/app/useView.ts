@@ -1,32 +1,43 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Account } from '../../services/api';
+import { lang } from '../../services/i18n';
 import type { Places } from '../../services/places';
-import { type Asked, keepView, keptView, placesIn, type View, viewFor, viewsOf, waitingIn } from '../../services/views';
+import { type Asked, keepView, keptView, placesIn, type RoleMenu, type View, viewFor } from '../../services/views';
 
 /** The role view shown (services/views.ts): what it lists, the other choices, and what waits in each */
-export function useView(account: Account, places: Places | null) {
+export function useView(account: Account, places: Places | null, menus: RoleMenu[]) {
   const [chosen, setChosen] = useState(() => ({ id: account.id, view: keptView(account.id) }));
   const kept = chosen.id === account.id ? chosen.view : keptView(account.id);
-  const views = viewsOf(account, places);
-  const view: View | '' = views.length < 2 ? '' : (views.find(v => v === kept) ?? views[0]);
+  const views = useMemo(
+    () =>
+      places
+        ? menus.map(m => ({
+            view: m.view,
+            name: lang === 'zh' ? m.zh : m.en,
+            waiting: m.waiting,
+            places: placesIn(m, places, account.orgId),
+          }))
+        : [],
+    [menus, places, account.orgId],
+  );
+  const shown = views.find(v => v.view === kept) ?? views[0];
   const choose = (next: View) => {
     keepView(account.id, next);
     setChosen({ id: account.id, view: next });
   };
   return {
-    view,
+    view: shown?.view ?? ('' as const),
     choose,
-    places: places && placesIn(places, account, view, views),
+    places: shown?.places ?? places,
     /** The choices of the switcher; none with fewer than two */
-    choices: view
-      ? views.map(v => ({
-          view: v,
-          on: v === view,
-          waiting: v === view || !places ? 0 : waitingIn(v, places, account, views),
-        }))
-      : [],
+    choices: views.map(v => ({
+      view: v.view,
+      name: v.name,
+      on: v === shown,
+      waiting: v === shown ? 0 : v.waiting,
+    })),
     /** The view that has what a notification asks for, when the one shown does not */
-    other: (asked: Asked) => (places ? viewFor(places, account, view, views, asked) : undefined),
+    other: (asked: Asked) => viewFor(views, shown?.view ?? '', asked),
   };
 }
 export type ViewState = ReturnType<typeof useView>;

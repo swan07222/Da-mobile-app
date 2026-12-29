@@ -1,7 +1,14 @@
 // The client's own projects (website areas/delivery/ClientList.tsx): how far each package is, and which ones wait for an answer.
 // A package is a set of shots (Package.tsx); a general project delivers tasks one by one (Delivery.tsx).
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { type ClientPage, countsText, type Package, stageText } from '../../../services/client';
+import {
+  type ClientPage,
+  countsText,
+  generalAnswerBy,
+  type Package,
+  packageAnswerBy,
+  stageText,
+} from '../../../services/client';
 import { dayOf } from '../../../services/format';
 import { w } from '../../../services/i18n';
 import { go } from '../../../services/notify';
@@ -40,6 +47,7 @@ export function Client() {
               title={g.title}
               waiting={g.waiting > 0 ? w('delivery.ClientList.tasksWaiting', { n: g.waiting }) : ''}
               facts={[w('delivery.ClientList.tasksDone', { done: g.done, total: g.total }), dueText(g.dueOn)]}
+              answerBy={generalAnswerBy(g)}
               pct={g.total ? Math.floor((100 * g.done) / g.total) : 0}
               open={() => go({ name: 'Delivery', params: { id: g.id, title: g.title } })}
             />
@@ -56,6 +64,7 @@ export function Client() {
                   waiting={p.ready ? stageText(p.stage, p.signedPartial) : ''}
                   state={p.ready ? '' : stageText(p.stage, p.signedPartial)}
                   facts={[countsText(p), p.deadline && dueText(dayOf(p.deadline))]}
+                  answerBy={packageAnswerBy(p)}
                   pct={p.pct}
                   open={() => go({ name: 'Package', params: { id: p.id, title: p.title } })}
                 />
@@ -70,12 +79,13 @@ export function Client() {
 
 const dueText = (day: string) => (day ? w('common.due') + day : '');
 
-/** waiting: what waits for the client here; state: how it stands when nothing does */
+/** waiting: what waits for the client here; state: how it stands when nothing does; answerBy: until when it waits */
 function Row({
   title,
   waiting,
   state,
   facts,
+  answerBy,
   pct,
   open,
 }: {
@@ -83,6 +93,7 @@ function Row({
   waiting: string;
   state?: string;
   facts: (string | false)[];
+  answerBy: string;
   pct: number;
   open: () => void;
 }) {
@@ -100,6 +111,7 @@ function Row({
       {!!waiting && <Pill tone="act" text={waiting} />}
       {!!state && <Pill tone="info" text={state} />}
       <Text style={words.meta}>{facts.filter(Boolean).join(' · ')}</Text>
+      {!!answerBy && <Text style={words.meta}>{answerBy}</Text>}
       <View style={st.bar}>
         <View style={{ flex: 1 }}>
           <Progress pct={pct} />

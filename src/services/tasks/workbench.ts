@@ -36,7 +36,8 @@ export type RowData = {
   durationSec: number;
   payMinor: number | null;
   halfPay: boolean;
-  fees?: { count: number; base: number; fee: number; pay: number } | null;
+  /** pct: the review fee, in percent, as the admins set it (loadWork) */
+  fees?: { count: number; base: number; fee: number; pay: number; pct?: number } | null;
   halfReasons?: {
     kind: 'late' | 'returned' | 'notAttempt';
     at: number | null;
@@ -118,7 +119,9 @@ export const TAB_ORDER: WorkTab[] = ['todo', 'fix', 'review', 'approved', 'final
 const tabPath = (org: string, tab: WorkTab) => `/${encodeURIComponent(org)}/work${tab === 'todo' ? '' : `/${tab}`}`;
 /** One tab of the workbench page, as data (extra: ?page= / ?q= / ?find=) */
 export async function loadWork(org: string, tab: WorkTab, extra = ''): Promise<WorkPage> {
-  return (await page<WorkPage>(tabPath(org, tab) + extra)).props;
+  const { props, shared } = await page<WorkPage>(tabPath(org, tab) + extra);
+  const pct = (shared as { site?: { feePct?: number } } | undefined)?.site?.feePct;
+  return { ...props, rows: props.rows.map(r => (r.fees ? { ...r, fees: { ...r.fees, pct } } : r)) };
 }
 
 const keptName = (org: string, tab: WorkTab) => `work-${org}-${tab}`;

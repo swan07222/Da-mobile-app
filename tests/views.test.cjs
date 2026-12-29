@@ -2,97 +2,179 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const service = require('./service.cjs');
 
-const kept = new Map();
-const { viewsOf, placesIn, waitingIn, viewFor, keptView, keepView } = service('views', {
-  'expo-sqlite/kv-store': {
-    getItemSync: key => kept.get(key) ?? null,
-    setItemSync: (key, value) => kept.set(key, value),
-  },
-});
+const { ApiError } = service('api/errors', {});
+/** The services with a site that answers from views: { key: { n, menu } } (or fails), and the addresses asked for */
+function phone(answer, lang = 'en') {
+  const asked = [];
+  const kept = new Map();
+  const api = path => {
+    asked.push(path);
+    return answer(new URL(path, 'http://site').searchParams.get('view'));
+  };
+  const places = service('places', { './api': {} });
+  const views = service('views', {
+    'expo-sqlite/kv-store': {
+      getItemSync: key => kept.get(key) ?? null,
+      setItemSync: (key, value) => kept.set(key, value),
+    },
+    './api': { api: async path => api(path), ApiError },
+    './i18n': { lang },
+    './places': places,
+  });
+  return { ...views, ...places, asked, kept };
+}
 
-const account = (...roles) => ({ id: 'a', roles, orgId: 'g1' });
-const page = (href, badge) => ({ href, name: href, group: 'x', ...(badge ? { badge } : {}) });
-const places = (over = {}) => ({
-  work: [{ org: 'g1', name: 'G', badge: 3 }],
+const named = name => ({ zh: `${name}中`, en: name });
+const item = (key, href, badge) => ({ key, href, ...named(key), ...(badge ? { badge } : {}) });
+const group = (key, items, projects) => ({ key, ...named(key), items, ...(projects ? { projects } : {}) });
+const project = (id, flow, does, href, badge = 0) => ({ id, flow, does, href, badge, ...named(id) });
+
+const MENUS = {
+  admin: [
+    group('admin', [item('accounts', '/admin/accounts', 1)]),
+    group(
+      'pr:film',
+      [item('film:overview', '/dispatch/productions/film')],
+      [
+        project('film', 'shots', false, '/dispatch/productions/film'),
+        project('labels', 'tasks', false, '/work/project?production=labels'),
+      ],
+    ),
+  ],
+  leader: [
+    group('org:g1', [item('o-g1', '/g1/work', 3)]),
+    group('org:g2', [item('o-g2', '/g2/work', 4)]),
+    group('me', [item('briefs', '/briefs'), item('team', '/team', 2), item('notices', '/notices', 1)]),
+  ],
+  // the open project is a general one: the workbench is only where the picker leads
+  tasker: [
+    group(
+      'tp:labels',
+      [item('labels:w-mine', '/work?production=labels', 2)],
+      [
+        project('labels', 'tasks', true, '/work?production=labels', 2),
+        project('film', 'shots', true, '/g1/work?production=film', 3),
+      ],
+    ),
+    group('me', [item('plan', '/plan'), item('earnings', '/earnings'), item('tutorials', '/tutorials')]),
+  ],
+};
+const COUNTS = { admin: 1, leader: 2, tasker: 5 };
+/** As website.js answers it: the view shown counts nothing for itself */
+const site = view => {
+  const shown = view ?? 'admin';
+  return {
+    ok: true,
+    view: shown,
+    views: Object.keys(MENUS).map(key => ({
+      key,
+      ...named(key),
+      on: key === shown,
+      n: key === shown ? 0 : COUNTS[key],
+    })),
+    menu: MENUS[shown],
+  };
+};
+const whole = {
+  work: [
+    { org: 'g1', name: 'Harbour', badge: 3 },
+    { org: 'g2', name: 'Coast', badge: 4 },
+  ],
   offline: [],
-  projects: [
-    { id: 'p', name: 'P', flow: 'tasks', does: true, badge: 2 },
-    { id: 'q', name: 'Q', flow: 'tasks', does: false, badge: 0 },
-  ],
-  briefs: false,
-  announcements: 1,
-  plan: true,
-  earnings: true,
-  client: false,
-  more: [
-    page('/reviewer', 5),
-    page('/admin/accounts', 1),
-    page('/team', 0),
-    page('/team/review', 4),
-    page('/tutorials'),
-  ],
-  ...over,
-});
+  projects: [],
+  more: [],
+  me: { id: 'a' },
+};
 const hrefs = p => p.more.map(x => x.href);
 
-test('views come from the roles, in order; team leader from the team pages of the menu', () => {
-  assert.deepEqual(viewsOf(account('tasker_online', 'review', 'admin'), null), ['admin', 'review', 'tasker']);
-  assert.deepEqual(viewsOf(account('tasker_online', 'tasker_offline'), null), ['tasker']);
-  assert.deepEqual(viewsOf(account('tasker_online'), places()), ['leader', 'tasker']);
-  // a team reviewer is no leader, nor is a client
-  assert.deepEqual(viewsOf(account('tasker_online'), places({ more: [page('/team/review')] })), ['tasker']);
-  assert.deepEqual(viewsOf(account('client'), places()), ['client']);
-  // roles that no longer exist give no view
-  assert.deepEqual(viewsOf(account('dispatch', 'repair', 'deliverer'), null), []);
-});
-
-test('each view lists its own places; with one view all are listed', () => {
-  const a = account('review', 'tasker_online', 'client');
-  const all = places({ client: true });
-  const views = viewsOf(a, all);
-  assert.equal(placesIn(all, a, '', ['tasker']), all);
-
-  const tasker = placesIn(all, a, 'tasker', views);
-  assert.equal(tasker.work.length, 1);
+test('the site says which views there are, what each lists and what waits there', async () => {
+  const app = phone(site);
+  const menus = await app.loadViews();
+  assert.deepEqual(app.asked, ['/api/v1/views', '/api/v1/views?view=leader', '/api/v1/views?view=tasker']);
   assert.deepEqual(
-    tasker.projects.map(x => x.id),
-    ['p'],
+    menus.map(m => [m.view, m.en, m.zh, m.waiting]),
+    [
+      ['admin', 'admin', 'admin中', 1],
+      ['leader', 'leader', 'leader中', 2],
+      ['tasker', 'tasker', 'tasker中', 5],
+    ],
   );
-  assert.deepEqual([tasker.plan, tasker.client], [true, false]);
-  assert.deepEqual(hrefs(tasker), ['/admin/accounts', '/tutorials'], 'a page no view of theirs owns stays');
-
-  const review = placesIn(all, a, 'review', views);
-  assert.deepEqual([review.work, review.plan, review.projects.length], [[], false, 2]);
-  assert.ok(hrefs(review).includes('/reviewer') && !hrefs(review).includes('/team'));
-
-  const leader = placesIn(all, a, 'leader', views);
-  assert.deepEqual([leader.work.length, leader.projects, leader.earnings], [1, [], false]);
-  assert.ok(hrefs(leader).includes('/team/review'));
-
-  const client = placesIn(all, a, 'client', views);
-  assert.deepEqual([client.client, client.work, client.projects, client.announcements], [true, [], [], 1]);
+  const [admin, leader, tasker] = menus.map(m => app.placesIn(m, whole, 'g1'));
+  assert.deepEqual(
+    [admin.work, admin.plan, hrefs(admin)],
+    [[], false, ['/admin/accounts', '/dispatch/productions/film']],
+  );
+  // an admin works in no project, a tasker in both: the site says so, whatever roles the account has besides
+  assert.deepEqual(
+    [admin, tasker].map(p => p.projects.map(x => [x.id, x.flow, x.does, x.badge])),
+    [
+      [
+        ['film', 'shots', false, 0],
+        ['labels', 'tasks', false, 0],
+      ],
+      [
+        ['labels', 'tasks', true, 2],
+        ['film', 'shots', true, 3],
+      ],
+    ],
+  );
+  assert.deepEqual(
+    leader.work.map(x => x.name),
+    ['Harbour', 'Coast'],
+  );
+  assert.deepEqual([leader.briefs, leader.announcements, leader.earnings, hrefs(leader)], [true, 1, false, ['/team']]);
+  assert.deepEqual(tasker.work, [whole.work[0]], 'found from the picker');
+  assert.deepEqual([tasker.plan, tasker.earnings, tasker.briefs, hrefs(tasker)], [true, true, false, ['/tutorials']]);
+  assert.equal(tasker.me, whole.me);
 });
 
-test('other views say what waits there', () => {
-  const a = account('admin', 'tasker_online');
-  const all = places();
-  const views = viewsOf(a, all);
-  assert.equal(waitingIn('tasker', all, a, views), 5);
-  assert.equal(waitingIn('leader', all, a, views), 4);
-  assert.equal(waitingIn('admin', all, a, views), 6);
+test('a tasker keeps their own workbench when no menu lists it, and only their own', () => {
+  const app = phone(site);
+  const menu = [group('me', [item('plan', '/plan')])];
+  assert.deepEqual(app.placesIn({ view: 'tasker', menu }, whole, 'g1').work, [whole.work[0]]);
+  assert.deepEqual(app.placesIn({ view: 'review', menu }, whole, 'g1').work, []);
+  const offline = { ...whole, work: [], offline: [{ org: 'g1', name: '', badge: 2 }] };
+  assert.deepEqual(app.placesIn({ view: 'tasker', menu }, offline, 'g1').offline, offline.offline);
 });
 
-test('a tab of another view switches to it; the choice is kept per account', () => {
-  const a = account('review', 'client', 'tasker_online');
-  const all = places({ client: true, more: [] });
-  const views = viewsOf(a, all);
-  assert.equal(viewFor(all, a, 'review', views, { tab: 'client' }), 'client');
-  assert.equal(viewFor(all, a, 'client', views, { tab: 'tasks', org: 'g1' }), 'tasker');
-  assert.equal(viewFor(all, a, 'client', views, { tab: 'chats' }), undefined);
-  assert.equal(viewFor(all, a, 'tasker', views, { tab: 'tasks', org: 'none' }), undefined);
-  keepView('a', 'review');
-  assert.equal(keptView('a'), 'review');
-  assert.equal(keptView('b'), '');
-  kept.set('m3d.view.b', 'dispatch');
-  assert.equal(keptView('b'), '');
+test('an account with no role yet is a newcomer, not a client', () => {
+  const { clientOnly } = phone(site);
+  assert.deepEqual(
+    [[], ['client'], ['client', 'review']].map(roles => clientOnly({ roles })),
+    [false, true, false],
+  );
+});
+
+test('names follow the language', () => {
+  const app = phone(site, 'zh');
+  assert.equal(app.placesIn({ view: 'tasker', menu: MENUS.tasker }, whole, 'g1').projects[0].name, 'labels中');
+});
+
+test('no switcher with fewer than two views or on a site from before them; a lost connection is no answer', async () => {
+  const one = phone(() => ({ ok: true, view: '', views: [], menu: [] }));
+  assert.deepEqual(await one.loadViews(), []);
+  assert.equal(one.asked.length, 1);
+  const failing = status =>
+    phone(() => {
+      throw new ApiError(status, 'x', 'x');
+    });
+  assert.deepEqual(await failing(404).loadViews(), []);
+  await assert.rejects(failing(0).loadViews());
+});
+
+test('a tab of another view switches to it; the choice is kept per account', async () => {
+  const app = phone(site);
+  const views = (await app.loadViews()).map(m => ({ view: m.view, places: app.placesIn(m, whole, 'g1') }));
+  assert.equal(app.viewFor(views, 'admin', { tab: 'briefs' }), 'leader');
+  assert.equal(app.viewFor(views, 'admin', { tab: 'tasks', org: 'g2' }), 'leader');
+  assert.equal(app.viewFor(views, 'leader', { tab: 'tasks', project: 'labels' }), 'admin');
+  assert.equal(app.viewFor(views, 'leader', { tab: 'chats' }), undefined);
+  assert.equal(app.viewFor(views, 'tasker', { tab: 'tasks', org: 'none' }), undefined);
+  assert.equal(app.viewFor([], '', { tab: 'client' }), undefined);
+  app.keepView('a', 'review');
+  assert.equal(app.keptView('a'), 'review');
+  assert.equal(app.keptView('b'), '');
+  // a role that no longer exists
+  app.kept.set('m3d.view.b', 'dispatch');
+  assert.equal(app.keptView('b'), '');
 });

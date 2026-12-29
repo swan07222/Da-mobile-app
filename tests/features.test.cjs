@@ -3,10 +3,12 @@ const assert = require('node:assert/strict');
 const service = require('./service.cjs');
 const { english, wordsIn } = require('./helpers/words.cjs');
 
+const { ApiError } = service('api/errors', {});
 const asked = [];
 let answer = () => ({});
 const features = service('features', {
   './api': {
+    ApiError,
     api: async (path, init) => {
       asked.push([path, init?.method || 'GET', init?.body]);
       return answer(path);
@@ -16,6 +18,7 @@ const features = service('features', {
       return answer(path);
     },
   },
+  './format': service('format', { './i18n': { lang: 'en', w: k => k, t: {} } }),
   './files': { appendFile: (form, field, file) => form.append(field, file.name) },
   './notify': { routeOf: path => ({ name: 'Site', params: { path, title: '' } }) },
 });
@@ -29,6 +32,24 @@ test('team steps go to the site, which says what happened', async () => {
   assert.equal(last()[0], '/api/v1/teams?q=a%26b');
   assert.equal(features.teamWaiting({ pending: 2, invites: [{}] }), 3);
   assert.equal(features.teamWaiting(null), 0);
+});
+
+test('an admin sets a co-admin; the site may ask for the password first', async () => {
+  answer = () => {
+    throw new ApiError(403, 'password-required', 'Enter your password');
+  };
+  await assert.rejects(features.setCo('A', 'u 1', true), features.needsProof);
+  assert.deepEqual(last(), ['/api/v1/teams/A/members/u%201/co', 'POST', { on: '1' }]);
+  answer = () => ({ ok: true, result: 'team', message: 'Team saved', co: false });
+  assert.equal(await features.setCo('A', 'u 1', false, { password: 'p', otp: '123456' }), 'Team saved');
+  assert.deepEqual(last()[2], { on: '', password: 'p', otp: '123456' });
+  assert.ok(!features.needsProof(new ApiError(403, 'denied', 'no')));
+});
+
+test('an admin invites only to a team they manage, a super admin to all', () => {
+  const may = (...roles) => features.mayInvite({ roles }, [{ id: 'A' }], 'B');
+  assert.deepEqual([may('tasker_online'), may('admin'), may('superadmin')], [true, false, true]);
+  assert.ok(features.mayInvite({ roles: ['admin'] }, [{ id: 'B' }], 'B'));
 });
 
 test('a team card offers only what the reader may do, at the right address', () => {
@@ -87,7 +108,9 @@ test('a post is checked before it is sent', () => {
     assert.equal(problem({ replyBy }), 'replyby', replyBy);
   assert.equal(problem({ replyBy: '2026-12-31' }, 0, '2026-12-31'), '', 'an old deadline stays');
   assert.equal(problem({}, 11), 'filecount');
-  assert.equal(features.dayFrom(14, new Date(2026, 11, 29)), '2027-01-12');
+  assert.equal(features.dayFrom(14, Date.UTC(2026, 11, 29, 3)), '2027-01-12');
+  // 23:30 in London is the next day for the site
+  assert.equal(features.dayFrom(0, Date.UTC(2026, 11, 29, 23, 30)), '2026-12-30');
 });
 
 test('posting and editing send the form to the right address', async () => {

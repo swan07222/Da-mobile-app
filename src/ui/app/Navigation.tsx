@@ -6,6 +6,7 @@ import { navigation as navRef, type Stack, screensReady } from '../../services/n
 import { keepScreens, keptScreens } from '../../services/place';
 import type { Places } from '../../services/places';
 import type { Check } from '../../services/update';
+import type { RoleMenu } from '../../services/views';
 import { useMotion } from '../components/Motion';
 import { MorePages } from '../screens/account/Links';
 import { Pay } from '../screens/account/Pay';
@@ -58,18 +59,22 @@ const titled = ({ route }: { route: { params: { title: string } } }) => ({ title
 export function Navigation({
   account,
   places,
+  views,
   briefs,
+  onAccount,
   signOut,
   onRequired,
 }: {
   account: Account;
   places: Places | null;
+  views: RoleMenu[];
   briefs: boolean;
+  onAccount: (a: Account) => void;
   signOut: () => void;
   onRequired: (check: Check) => void;
 }) {
   const motion = useMotion();
-  const role = useView(account, places);
+  const role = useView(account, places, views);
   return (
     <NavigationContainer
       ref={navRef}
@@ -98,6 +103,7 @@ export function Navigation({
               places={places}
               role={role}
               briefs={briefs}
+              onAccount={onAccount}
               signOut={signOut}
             />
           )}
@@ -150,7 +156,7 @@ export function Navigation({
           {() => <Teams />}
         </S.Screen>
         <S.Screen name="Team" options={titled}>
-          {p => <Team key={p.route.params.id} id={p.route.params.id} />}
+          {p => <Team key={p.route.params.id} id={p.route.params.id} account={account} />}
         </S.Screen>
         <S.Screen name="Trials" options={{ title: t.trials.title }}>
           {() => <Trials />}

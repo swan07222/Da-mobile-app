@@ -28,8 +28,11 @@ function Body({ d, of, onDeleted }: { d: PostDetail; of: SitePage<PostDetail>; o
       text: step === 'close' ? t.hall.close : t.hall.delete,
       destructive: true,
       onPress: () =>
-        void act(step, () => hallStep(d.id, step)).then(done => {
-          if (done && step === 'delete') onDeleted();
+        void act(step, async () => {
+          const text = await hallStep(d.id, step);
+          // before the post is read again: it is gone, which would show as an error
+          if (step === 'delete') onDeleted();
+          return text;
         }),
     });
   const message = (person: string, name: string) =>

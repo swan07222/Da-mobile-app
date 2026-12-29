@@ -1,21 +1,41 @@
 // One team its leader (or an admin) manages: join requests, inviting by account name, and the members
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
-import { ApiError } from '../../../services/api';
-import { loadClaims, loadTeam, type Member, type TeamDetail, teamPath, teamStep } from '../../../services/features';
+import { type Account, ApiError } from '../../../services/api';
+import {
+  isAdmin,
+  loadClaims,
+  loadMyTeams,
+  loadTeam,
+  type Member,
+  mayInvite,
+  needsProof,
+  type Proof,
+  setCo,
+  type TeamDetail,
+  teamPath,
+  teamStep,
+} from '../../../services/features';
 import { fill, t } from '../../../services/i18n';
 import { Button, confirm, Input, PageScreen, Section, words } from '../../components';
 import type { Act, SitePage } from '../../hooks/usePageData';
 import { useRemote } from '../../hooks/useRemote';
+import { ProofForm } from './Proof';
 import { RequestRows } from './Requests';
 
-export default function Team({ id }: { id: string }) {
-  const load = useCallback(() => loadTeam(id), [id]);
+type Data = TeamDetail & { invite: boolean };
+
+export default function Team({ id, account }: { id: string; account: Account }) {
+  const load = useCallback(async (): Promise<Data> => {
+    // an admin opens every team, and invites only to those they manage
+    const [d, mine] = await Promise.all([loadTeam(id), isAdmin(account) ? loadMyTeams() : null]);
+    return { ...d, invite: mayInvite(account, mine?.manages ?? [], id) };
+  }, [id, account]);
   const of = useRemote(load);
-  return <PageScreen of={of}>{d => <Body id={id} d={d} of={of} />}</PageScreen>;
+  return <PageScreen of={of}>{d => <Body id={id} d={d} of={of} admin={isAdmin(account)} />}</PageScreen>;
 }
 
-function Body({ id, d, of }: { id: string; d: TeamDetail; of: SitePage<TeamDetail> }) {
+function Body({ id, d, of, admin }: { id: string; d: Data; of: SitePage<Data>; admin: boolean }) {
   const { act, busy } = of;
   const [account, setAccount] = useState('');
   const invite = () => {
@@ -30,18 +50,20 @@ function Body({ id, d, of }: { id: string; d: TeamDetail; of: SitePage<TeamDetai
           <RequestRows list={d.requests} act={act} busy={busy} />
         </Section>
       )}
-      <Section title={t.teams.invite}>
-        <Input
-          placeholder={t.teams.accountName}
-          value={account}
-          onChangeText={setAccount}
-          onSubmitEditing={invite}
-          autoCapitalize="none"
-          autoCorrect={false}
-          maxLength={254}
-        />
-        <Button title={t.teams.send} busy={busy === 'invite'} disabled={!account.trim()} onPress={invite} />
-      </Section>
+      {d.invite && (
+        <Section title={t.teams.invite}>
+          <Input
+            placeholder={t.teams.accountName}
+            value={account}
+            onChangeText={setAccount}
+            onSubmitEditing={invite}
+            autoCapitalize="none"
+            autoCorrect={false}
+            maxLength={254}
+          />
+          <Button title={t.teams.send} busy={busy === 'invite'} disabled={!account.trim()} onPress={invite} />
+        </Section>
+      )}
       {!!d.invites.length && (
         <Section title={t.teams.pendingInvites}>
           {d.invites.map(x => (
@@ -60,7 +82,7 @@ function Body({ id, d, of }: { id: string; d: TeamDetail; of: SitePage<TeamDetai
       )}
       <Section title={`${t.teams.memberList} (${d.members.length})`}>
         {d.members.map(m => (
-          <Row key={m.id} team={id} m={m} act={act} busy={busy} say={of.say} />
+          <Row key={m.id} team={id} m={m} act={act} busy={busy} say={of.say} admin={admin} />
         ))}
       </Section>
       {!!d.subTeams.length && (
@@ -85,13 +107,29 @@ function Row({
   act,
   busy,
   say,
+  admin,
 }: {
   team: string;
   m: Member;
   act: Act;
   busy: string;
   say: SitePage<unknown>['say'];
+  admin: boolean;
 }) {
+  /** The site asks for the admin's password first; the text: why the one typed was refused */
+  const [proof, askProof] = useState<string | null>(null);
+  const co = (typed?: Proof) =>
+    void act(`co${m.id}`, async () => {
+      try {
+        const text = await setCo(team, m.id, !m.co, typed);
+        askProof(null);
+        return text;
+      } catch (e) {
+        if (!needsProof(e)) throw e;
+        askProof(typed ? (e as Error).message : '');
+        return '';
+      }
+    });
   const path = (step: string) => teamPath(team, 'members', m.id, step);
   const release = async () => {
     try {
@@ -129,6 +167,26 @@ function Row({
     <View style={words.item}>
       <Text style={words.who}>{m.name}</Text>
       {!!tags.length && <Text style={words.meta}>{tags.join(' · ')}</Text>}
+      {/* (a leader has a co-admin's powers already) */}
+      {admin && !m.lead && proof === null && (
+        <Button
+          small
+          kind="ghost"
+          title={m.co ? t.teams.unmakeCo : t.teams.makeCo}
+          busy={busy === `co${m.id}`}
+          onPress={() => co()}
+          style={{ alignSelf: 'flex-start' }}
+        />
+      )}
+      {proof !== null && (
+        <ProofForm
+          what={fill(m.co ? t.teams.unmakeCoAsk : t.teams.makeCoAsk, { name: m.name })}
+          wrong={proof}
+          busy={busy === `co${m.id}`}
+          send={co}
+          cancel={() => askProof(null)}
+        />
+      )}
       {m.canManage && (
         <View style={words.pills}>
           <Button

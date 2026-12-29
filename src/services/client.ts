@@ -22,9 +22,19 @@ export type Package = Counts & {
   signedPartial?: Part;
   deadline: string;
   ready: boolean;
+  /** When it counts as signed off with no answer: '' when it does not; an older site does not say it */
+  autoSignoffAt?: string;
 };
-/** A general project; waiting: delivered and not answered */
-type General = { id: string; title: string; dueOn: string; total: number; done: number; waiting: number };
+/** A general project; waiting: delivered and not answered; acceptAt: when the first of those counts as accepted with no answer */
+type General = {
+  id: string;
+  title: string;
+  dueOn: string;
+  total: number;
+  done: number;
+  waiting: number;
+  acceptAt?: string;
+};
 export type ClientPage = { list?: Package[]; general?: General[] };
 
 export type Shot = {
@@ -109,6 +119,12 @@ export const stageText = (stage: Stage, partial?: Part) =>
           changes: 'ui.delivery.changesRequested',
         }[stage],
       );
+/** Until when a package on the list waits for an answer (Beijing time); '' when nothing happens by itself */
+export const packageAnswerBy = (p: Pick<Package, 'ready' | 'autoSignoffAt'>) =>
+  p.ready && p.autoSignoffAt ? w('common.acceptedWithNoAnswer', { date: fmtMinute(p.autoSignoffAt) }) : '';
+/** The same for the first waiting task of a general project */
+export const generalAnswerBy = (g: Pick<General, 'waiting' | 'acceptAt'>) =>
+  g.waiting > 0 && g.acceptAt ? w('common.firstAcceptedWithNoAnswer', { date: fmtMinute(g.acceptAt) }) : '';
 /** "4 of 6 approved · 1 in review" (website areas/delivery/status.ts) */
 export const countsText = (n: Counts) =>
   [
@@ -260,6 +276,8 @@ export type Delivered = {
   /** How often changes were asked for */
   asked: number;
   deliveredAt: string;
+  /** When it counts as accepted with no answer: '' when it does not; an older site does not say it */
+  acceptAt?: string;
 };
 export type DeliveryPage = {
   production: { id: string; title: string; status: string };
@@ -278,6 +296,12 @@ export type DeliveryPage = {
   now: string;
   deliveries: { id: string; n: number; at: string; tasks: number }[];
 };
+/** Until when a delivered task waits for an answer (Beijing time) */
+export const answerBy = (x: Delivered) =>
+  x.acceptAt ? w('common.acceptedWithNoAnswer', { date: fmtMinute(x.acceptAt) }) : '';
+/** After how many days no answer counts as accepted: said when a task that waits comes without its date */
+export const answerDays = (d: Pick<DeliveryPage, 'days' | 'delivered'>) =>
+  d.days && d.delivered.some(x => !x.acceptAt) ? w('page.client-work.auto', { n: d.days }) : '';
 export const deliveryPath = (production: string, number = 1) =>
   `/client/work?production=${encodeURIComponent(production)}${number > 1 ? `&page=${number}` : ''}`;
 

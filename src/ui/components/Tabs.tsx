@@ -120,7 +120,7 @@ const s = StyleSheet.create({
     borderBottomColor: 'transparent',
     marginBottom: -1,
   },
-  tabOn: { borderBottomColor: c.act },
+  tabOn: { borderBottomColor: c.blue },
   tabText: { fontSize: fs.base, color: c.muted, ...type(600) },
   count: {
     minWidth: 20,

@@ -114,12 +114,12 @@ export function Recorder({
         onResponderTerminate={hold.cancel}
         style={[
           st.mic,
-          state && { backgroundColor: c.act, borderColor: c.act },
+          state && { backgroundColor: c.surface },
           cancelling && { backgroundColor: c.bad, borderColor: c.bad },
         ]}
       >
         <View pointerEvents="none">
-          <Icon name={cancelling ? 'x' : 'mic'} size={22} color={state && !cancelling ? c.actInk : c.onInk} />
+          <Icon name={cancelling ? 'x' : 'mic'} size={22} color={state && !cancelling ? c.ink : c.onInk} />
         </View>
       </View>
     </>

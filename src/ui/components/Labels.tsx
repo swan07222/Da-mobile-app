@@ -3,12 +3,12 @@ import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { c, fs, type } from '../theme';
 
 /**
- * A count. act: yellow with ink (.acct-badge, .ch-unread: unread messages, notices); grey (.sb-badge: menu counts);
+ * A count. act: black with white (.acct-badge, .ch-unread: unread messages, notices); grey (.sb-badge: menu counts);
  * hot: red with white (.sb-badge.is-hot: waiting for this person)
  */
-export function Badge({ n, kind = 'act' }: { n: number | string; kind?: 'act' | 'grey' | 'hot' | 'ink' }) {
+export function Badge({ n, kind = 'act' }: { n: number | string; kind?: 'act' | 'grey' | 'hot' }) {
   if (!n) return null;
-  const bg = kind === 'act' ? c.act : kind === 'hot' ? c.red : kind === 'ink' ? c.ink : c.hover;
+  const bg = kind === 'act' ? c.act : kind === 'hot' ? c.red : c.hover;
   const fg = kind === 'act' ? c.actInk : kind === 'grey' ? c.text : c.onInk;
   return (
     <View style={[s.badge, { backgroundColor: bg }]}>
@@ -26,7 +26,7 @@ export function Badge({ n, kind = 'act' }: { n: number | string; kind?: 'act' | 
 }
 
 export type Tone =
-  'idle' | 'taken' | 'info' | 'warn' | 'ok' | 'bad' | 'pass' | 'act' | 'mine' | 'other' | 'none' | 'closed';
+  'idle' | 'taken' | 'info' | 'warn' | 'ok' | 'bad' | 'pass' | 'act' | 'review' | 'mine' | 'other' | 'none' | 'closed';
 const TONE: Record<Tone, { bg: string; line: string; fg: string; bold?: boolean }> = {
   idle: { bg: 'transparent', line: 'transparent', fg: c.muted },
   taken: { bg: c.workSoft, line: c.workLine, fg: c.text2 },
@@ -36,6 +36,8 @@ const TONE: Record<Tone, { bg: string; line: string; fg: string; bold?: boolean 
   bad: { bg: c.badSoft, line: c.badLine, fg: c.bad },
   pass: { bg: c.ink, line: c.ink, fg: c.onInk, bold: true },
   act: { bg: c.act, line: c.act, fg: c.actInk },
+  // in review, or waiting for somebody else: blue
+  review: { bg: c.review, line: c.review, fg: c.actInk },
   mine: { bg: c.okSoft, line: c.okLine, fg: c.ink },
   other: { bg: c.brandSoft, line: c.brandLine, fg: c.ink },
   none: { bg: c.surface, line: c.lineStrong, fg: c.muted },

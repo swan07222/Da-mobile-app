@@ -66,7 +66,7 @@ export function payText(r: RowData) {
   const half = r.halfPay ? ` · ${w('workbench.Row.halfPay')}` : '';
   const f = r.fees;
   if (!f) return `${w('workbench.Row.pay')} ${fmtCnyMinor(r.payMinor)}${half}`;
-  return `${w('workbench.Row.pay')} ${fmtCnyMinor(f.base)}${half} − ${w('workbench.Row.reviewFeeRate', { count: f.count, fee: fmtCnyMinor(f.fee) })} → ${fmtCnyMinor(f.pay)}`;
+  return `${w('workbench.Row.pay')} ${fmtCnyMinor(f.base)}${half} − ${w('workbench.Row.reviewFeeRate', { count: f.count, fee: fmtCnyMinor(f.fee), pct: f.pct ?? 3 })} → ${fmtCnyMinor(f.pay)}`;
 }
 /**
  * What giving a shot up does, said before it happens: where it goes, what it costs (this round's review fees), and that taking

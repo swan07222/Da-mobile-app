@@ -39,7 +39,7 @@ export default function App() {
   const waiting = Boolean(account?.status && account.status !== 'active');
   const active = state === 'in' && !!account && !required && !waiting && !account.mustSetPassword;
   useAppearance(active);
-  const { places, briefs } = usePlaces(active ? account : null, !!account);
+  const { places, views, briefs } = usePlaces(active ? account : null, !!account);
 
   useEffect(() => {
     if (!agreed) return;
@@ -64,7 +64,17 @@ export default function App() {
   else if (waiting) body = <Waiting account={account} onChange={signedIn} signOut={signOut} />;
   else if (account.mustSetPassword) body = <Password account={account} done={signedIn} signOut={signOut} />;
   else
-    body = <Navigation account={account} places={places} briefs={briefs} signOut={signOut} onRequired={setRequired} />;
+    body = (
+      <Navigation
+        account={account}
+        places={places}
+        views={views}
+        briefs={briefs}
+        onAccount={signedIn}
+        signOut={signOut}
+        onRequired={setRequired}
+      />
+    );
   return (
     <SafeAreaProvider style={{ backgroundColor: c.bg }}>
       <StatusBar style={dark ? 'light' : 'dark'} />

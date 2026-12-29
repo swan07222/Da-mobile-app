@@ -69,6 +69,7 @@ export function useSignIn(onSignedIn: (a: Account) => void, notice: string) {
       // the step's token ran out or the account changed: start again
       if (e instanceof ApiError && (e.code === 'changed' || e.code === 'signin-expired')) {
         setPending('');
+        setCode('');
       }
     }
     lock.current = false;

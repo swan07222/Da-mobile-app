@@ -7,7 +7,7 @@ export function Toggle({ label, value, onChange }: { label: string; value: boole
   return (
     <Switch
       trackColor={{ false: c.line, true: c.act }}
-      thumbColor={c.ink}
+      thumbColor={value ? c.actInk : c.ink}
       value={value}
       accessibilityLabel={label}
       onValueChange={onChange}

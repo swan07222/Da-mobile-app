@@ -16,7 +16,7 @@ export default function Teams() {
   const [asked, setAsked] = useState('');
   const load = useCallback(async (): Promise<Data> => {
     const mine = await loadMyTeams();
-    return { mine, found: mine.canJoin ? await findTeams(asked) : [] };
+    return { mine, found: mine.canJoin || mine.admin ? await findTeams(asked) : [] };
   }, [asked]);
   const of = useRemote(load);
   return <PageScreen of={of}>{d => <Body d={d} act={of.act} busy={of.busy} search={setAsked} />}</PageScreen>;
@@ -83,6 +83,31 @@ function Body({ d, act, busy, search }: { d: Data; act: Act; busy: string; searc
           </View>
         </View>
       )}
+      {mine.admin && (
+        <Section title={t.teams.all}>
+          <Input
+            icon="search"
+            placeholder={t.teams.search}
+            value={q}
+            onChangeText={setQ}
+            onSubmitEditing={() => search(q)}
+            returnKeyType="search"
+            maxLength={60}
+          />
+          {!found.length && <Text style={words.empty}>{t.teams.none}</Text>}
+          <View style={st.group}>
+            {found.map((x, i) => (
+              <LinkRow
+                key={x.id}
+                label={x.name}
+                note={`${x.leader} · ${fill(t.teams.members, { n: x.members })}`}
+                last={i === found.length - 1}
+                onPress={() => go({ name: 'Team', params: { id: x.id, title: x.name } })}
+              />
+            ))}
+          </View>
+        </Section>
+      )}
       {!!mine.requests.length && (
         <Section title={t.teams.myRequests}>
           {mine.requests.map(x => (
@@ -100,7 +125,7 @@ function Body({ d, act, busy, search }: { d: Data; act: Act; busy: string; searc
           ))}
         </Section>
       )}
-      {mine.canJoin && (
+      {mine.canJoin && !mine.admin && (
         <Section title={t.teams.join}>
           <Input
             icon="search"

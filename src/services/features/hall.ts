@@ -1,6 +1,7 @@
 // The Projects page: posts, answers and attachments
 import { api } from '../api';
 import { appendFile } from '../files';
+import { dayKey } from '../format';
 import { teamStep } from './teams';
 
 export const KINDS = ['3d', 'miniprogram', 'other'] as const;
@@ -45,11 +46,8 @@ export const hallStep = (id: string, step: 'close' | 'delete' | 'answer', data?:
 
 export type PostFields = { title: string; kind: Kind; requirements: string; replyBy: string; budget: string };
 export type PickedFile = { uri: string; name: string; type: string; size: number };
-/** A date as the site takes it, days from now */
-export function dayFrom(days: number, now = new Date()) {
-  const d = new Date(now.getTime() + days * 86400e3);
-  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
-}
+/** A date as the site takes it, days from now: the day in Beijing, whatever the phone's own is */
+export const dayFrom = (days: number, now = Date.now()) => dayKey(now + days * 86400e3);
 /** What is wrong with the form, as the site's own codes; '' when it may be sent. was: the deadline of an old post */
 export function postProblem(f: PostFields, files: number, was = '', today = dayFrom(0)) {
   if (!f.title.trim()) return 'title';

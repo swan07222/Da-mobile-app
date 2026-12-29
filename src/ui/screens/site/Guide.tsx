@@ -1,4 +1,4 @@
-// What to know about a project before working on it (website pages/documents.tsx): the guide dispatch wrote, how its tasks go,
+// What to know about a project before working on it (website pages/documents.tsx): the guide the admins wrote, how its tasks go,
 // its documents, and the confirmation that one has read them, which the first task waits for. Writing them stays on the site.
 import { Text, View } from 'react-native';
 import { postForm } from '../../../services/api';
@@ -19,7 +19,7 @@ type Doc = {
   mustRead: boolean;
   readAt: string;
   versions: { version: number; name: string; size: number; note: string; at: string }[];
-  /** For dispatch, who follows it and is not asked themselves */
+  /** For admins, who follow it and are not asked themselves */
   follow: object | null;
 };
 type GuidePage = {

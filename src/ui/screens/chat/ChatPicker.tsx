@@ -37,7 +37,9 @@ function Tab({
       onPress={onPress}
       style={({ pressed }) => [st.tab, (pressed || active) && st.hover, active && primary && st.selected]}
     >
-      <Text style={[st.label, !primary && st.small, !active && st.muted]}>{label}</Text>
+      <Text style={[st.label, !primary && st.small, !active && st.muted, active && primary && st.selectedText]}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -164,6 +166,7 @@ const st = StyleSheet.create({
   muted: { color: c.muted },
   hover: { backgroundColor: c.hover },
   selected: { backgroundColor: c.act },
+  selectedText: { color: c.actInk },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   tile: { width: '25%', padding: 4, borderRadius: r },
   picture: { width: '100%', aspectRatio: 1, borderRadius: r },
