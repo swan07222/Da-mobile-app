@@ -55,7 +55,8 @@ export function forwardTargets(
   const known = new Set([me, ...list.map(cv => peerOf(cv, me))]);
   const match = (name: string) => !words || name.toLowerCase().includes(words);
   return {
-    chats: list.filter(cv => cv.id !== from && match(cv.title)),
+    // nobody writes in the Projects channel
+    chats: list.filter(cv => cv.id !== from && cv.type !== 'board' && match(cv.title)),
     others: people
       .filter(p => !known.has(p.id) && match(p.name))
       .map(p => ({ id: personKey(p.id), title: p.name, initials: p.initials, photo: p.photo })),
@@ -110,7 +111,7 @@ export function conversationSections(
     if ((unread && !cv.unread) || (query && !cv.title.toLowerCase().includes(query))) continue;
     let key: Section;
     if (rank.has(cv.id)) key = 'pinned';
-    else if (cv.type === 'group') key = 'groups';
+    else if (cv.type === 'group' || cv.type === 'board') key = 'groups';
     else if (!directory) key = 'direct';
     else {
       const groups = byId.get(peerOf(cv, me))?.groups || [];

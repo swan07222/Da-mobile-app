@@ -12,6 +12,7 @@ import { checkSession, installedVersion, post, sessionId } from './api';
 import { setAppBadge } from './badges';
 import { preference, savePreference } from './database';
 import { lang } from './i18n';
+import { createListeners } from './listeners';
 import { openNotification } from './notify';
 import { allowNotifications } from './platform/notifications';
 
@@ -61,19 +62,12 @@ export function pushUndecided() {
   }
 }
 
-const pushHandlers = new Set<() => void>();
+const pushChanges = createListeners();
 /** The saved setting changed, perhaps on another screen */
-export function onPushChange(f: () => void) {
-  pushHandlers.add(f);
-  return () => {
-    pushHandlers.delete(f);
-  };
-}
+export const onPushChange = pushChanges.watch;
 function savePush(value: '0' | '1') {
   savePreference('push', value);
-  pushHandlers.forEach(f => {
-    f();
-  });
+  pushChanges.tell();
 }
 
 let installing: Promise<string> | undefined;

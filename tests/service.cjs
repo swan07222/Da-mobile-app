@@ -6,7 +6,7 @@ const ts = require('typescript');
 const compiled = new Map();
 
 // Helpers with no imports and no state are always real; everything else a test must supply.
-const PURE = new Set(['form', 'tasks/retry']);
+const PURE = new Set(['form', 'listeners', 'tasks/retry']);
 
 // Names are relative to a layer folder: logic lives in src/services, the theme in src/ui.
 const fileOf = id => ['src/services/', 'src/ui/'].map(dir => dir + id + '.ts').find(f => fs.existsSync(f));

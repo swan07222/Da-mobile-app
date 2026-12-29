@@ -35,7 +35,8 @@ import {
   words,
 } from '../../components';
 import { useFiles } from '../../hooks/useFiles';
-import { type SitePage, useSitePage } from '../../hooks/useSitePage';
+import type { SitePage } from '../../hooks/usePageData';
+import { useSitePage } from '../../hooks/useSitePage';
 import { c, fs, title as titleType, type } from '../../theme';
 import { Changes } from './Changes';
 import { useRemarks } from './useRemarks';

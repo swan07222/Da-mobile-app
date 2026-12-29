@@ -31,7 +31,14 @@ function pagesOf(id: string) {
 }
 
 /** What the phone keeps of a chat: its newest messages, shown until the site has answered */
-type Kept = { msgs: Msg[]; title: string; group: GroupConv | null; peerRead: number; readBy: ReadMark[] | null };
+type Kept = {
+  board?: boolean;
+  msgs: Msg[];
+  title: string;
+  group: GroupConv | null;
+  peerRead: number;
+  readBy: ReadMark[] | null;
+};
 const KEPT_MESSAGES = 60;
 const KEEP_MS = 500;
 
@@ -57,6 +64,8 @@ export function useConversation(id: string, seq = 0) {
   const [title, setTitle] = useState('');
   const [group, setGroup] = useState<GroupConv | null>(null);
   const readersOf = useReaders(readBy, group);
+  // the Projects channel: read only
+  const [board, setBoard] = useState(false);
   const focused = useIsFocused();
   const visible = useRef(false);
   const last = useRef(0);
@@ -76,6 +85,7 @@ export function useConversation(id: string, seq = 0) {
       setGroup(kept.group);
       setPeerRead(kept.peerRead);
       setReadBy(kept.readBy);
+      setBoard(!!kept.board);
       setState('ready');
     });
     return () => {
@@ -86,11 +96,11 @@ export function useConversation(id: string, seq = 0) {
     if (!last.current || fromPhone.current || state !== 'ready') return;
     const timer = setTimeout(() => {
       const newest = msgs.filter(m => !m.deleted).slice(-KEPT_MESSAGES);
-      const kept: Kept = { msgs: newest, title, group, peerRead, readBy };
+      const kept: Kept = { msgs: newest, title, group, peerRead, readBy, board };
       void keepAnswer(`chat-${id}`, kept);
     }, KEEP_MS);
     return () => clearTimeout(timer);
-  }, [id, state, msgs, title, group, peerRead, readBy]);
+  }, [id, state, msgs, title, group, peerRead, readBy, board]);
 
   const merge = useCallback((list: Msg[]) => {
     if (list.length) setLoaded(old => mergeMessages(old, list));
@@ -171,6 +181,7 @@ export function useConversation(id: string, seq = 0) {
           setReadBy(conv.type === 'group' && Array.isArray(conv.readBy) ? conv.readBy : null);
           setTitle(conv.title || '');
           setGroup(conv.type === 'group' ? conv : null);
+          setBoard(conv.type === 'board');
           s.bounded = conv.boundedReads === true;
           setState('ready');
         };
@@ -299,6 +310,7 @@ export function useConversation(id: string, seq = 0) {
     readersOf,
     title,
     group,
+    board,
     focused,
     visible,
     merge,

@@ -20,6 +20,7 @@ export function useMessageActions(
   me: string,
   change: ReturnType<typeof useConversation>['change'],
   box: { reply: (m: Msg) => void; edit: (m: Msg) => void },
+  readOnly = false,
 ) {
   const pathOf = (m: Msg) => `/chat/api/c/${id}/messages/${m.seq}`;
   const [translations, setTranslations] = useState<Record<number, string>>({});
@@ -95,7 +96,10 @@ export function useMessageActions(
     });
   }
   function actions(m: Msg) {
-    const items = m.system ? [] : contentActions(m);
+    // in a read-only channel the words may still be copied and translated
+    const items = m.system
+      ? []
+      : contentActions(m).filter(x => !readOnly || x.text === t.copy || x.text === t.translate);
     if (m.mayDelete) items.push({ text: w('common.delete'), destructive: true, onPress: () => remove(m) });
     menu(w('chat.Messages.messageActions'), lineOf(m), items, t.cancel);
   }

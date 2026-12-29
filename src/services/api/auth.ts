@@ -19,7 +19,7 @@ export async function probe(site = currentSite()): Promise<boolean> {
 
 export type SignInResult = { account: Account } | { pendingToken: string };
 
-async function authenticate(step: 'login' | 'code/verify', data: unknown): Promise<SignInResult> {
+async function authenticate(step: 'login' | 'join', data: unknown): Promise<SignInResult> {
   const id = sessionId();
   const r = await authRequest(step, data);
   const body = await readJson(r);
@@ -32,27 +32,16 @@ async function authenticate(step: 'login' | 'code/verify', data: unknown): Promi
 }
 
 export const signIn = (email: string, password: string) => authenticate('login', { email, password });
-export const codeVerify = (verifyToken: string, code: string) => authenticate('code/verify', { verifyToken, code });
+// A new account signs in at once, as a login does. The login's field is still called email: it carries the account name
+export const join = (account: string, name: string, password: string, note: string) =>
+  authenticate('join', { account, name, password, note: note || undefined });
 
 export async function twoFactor(pendingToken: string, code: string): Promise<Account> {
   const id = sessionId();
   return keep(await json<Tokens>(await authRequest('two-factor', { pendingToken, code })), id, true);
 }
 
-// Sign-in by a code sent to the email address, and joining (a new account waits for an admin). Each step answers with the
-// verifyToken the next one sends back; the code itself is checked by /code/verify, which signs in as /login does.
-type CodeStep = { verifyToken: string; sentTo: string };
-async function codeStep(step: string, data: unknown) {
-  const result = await json<CodeStep>(await authRequest(step, data));
-  if (typeof result?.verifyToken !== 'string' || !result.verifyToken) throw new ApiError(502, 'invalid-response');
-  return result;
-}
-export const codeStart = (email: string, verifyToken?: string) => codeStep('code', { email, verifyToken });
-export const joinStart = (name: string, email: string, note: string, verifyToken?: string) =>
-  codeStep('join', { name, email, note, verifyToken });
-export const codeResend = (verifyToken: string) => codeStep('code/resend', { verifyToken });
-
-/** Who is signed in now (an account waiting for approval asks this until an admin decides) */
+/** Who is signed in now (a waiting account asks this until an admin decides) */
 export async function me(): Promise<Account> {
   const id = sessionId();
   const { account } = await api<{ account: Account }>('/api/v1/auth/me');

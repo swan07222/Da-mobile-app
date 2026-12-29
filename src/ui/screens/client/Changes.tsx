@@ -11,7 +11,7 @@ import {
 import { fmtClock } from '../../../services/format';
 import { t, w } from '../../../services/i18n';
 import { Button, FilePick, Icon, Input, type InputRef, menu, Section, words } from '../../components';
-import type { SitePage } from '../../hooks/useSitePage';
+import type { SitePage } from '../../hooks/usePageData';
 import { c } from '../../theme';
 import type { Remarks } from './useRemarks';
 

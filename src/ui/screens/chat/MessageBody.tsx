@@ -6,6 +6,7 @@ import { w } from '../../../services/i18n';
 import { Icon, openLink, Progress, SiteImage } from '../../components';
 import { useJob } from '../../hooks/useJobs';
 import { c, fs, r, type } from '../../theme';
+import { ChatCard } from './ChatCard';
 import { ShotCards } from './ShotCards';
 import { Voice } from './Voice';
 
@@ -70,6 +71,7 @@ export function MessageBody({
         <FileCard file={file} mine={mine} job={chatFile(conv, m?.seq ?? 0)} />
       )}
       {!!shots?.length && <ShotCards ids={shots} onLongPress={onLongPress} />}
+      {!!m?.card && <ChatCard card={m.card} />}
       {!!text && (
         <Text style={[st.text, fg]}>
           {linkParts(text).map((part, i) =>

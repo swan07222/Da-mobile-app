@@ -16,13 +16,21 @@ import Chat from '../screens/chat/Chat';
 import Delivery from '../screens/client/Delivery';
 import Package from '../screens/client/Package';
 import Home from '../screens/home/Home';
+import Project from '../screens/projects/Project';
+import ProjectEdit from '../screens/projects/ProjectEdit';
+import Projects from '../screens/projects/Projects';
 import Guide from '../screens/site/Guide';
 import SitePage from '../screens/site/SitePage';
 import Video from '../screens/site/Video';
+import Checklist from '../screens/start/Checklist';
 import { FindTask } from '../screens/tasks/FindTask';
 import Task from '../screens/tasks/Task';
+import Team from '../screens/teams/Team';
+import Teams from '../screens/teams/Teams';
+import Trials from '../screens/trials/Trials';
 import Item from '../screens/work/Item';
 import { c, dark, type } from '../theme';
+import { useView } from './useView';
 
 const S = createNativeStackNavigator<Stack>();
 const THEME = {
@@ -43,6 +51,9 @@ const THEME = {
   },
 } as const;
 
+/** The title comes with the step that opens the screen */
+const titled = ({ route }: { route: { params: { title: string } } }) => ({ title: route.params.title });
+
 /** The signed-in app: the tabs, and the screens that open over them */
 export function Navigation({
   account,
@@ -58,6 +69,7 @@ export function Navigation({
   onRequired: (check: Check) => void;
 }) {
   const motion = useMotion();
+  const role = useView(account, places);
   return (
     <NavigationContainer
       ref={navRef}
@@ -79,16 +91,24 @@ export function Navigation({
       >
         <S.Screen name="Home" options={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
           {p => (
-            <Home {...p} onRequired={onRequired} account={account} places={places} briefs={briefs} signOut={signOut} />
+            <Home
+              {...p}
+              onRequired={onRequired}
+              account={account}
+              places={places}
+              role={role}
+              briefs={briefs}
+              signOut={signOut}
+            />
           )}
         </S.Screen>
-        <S.Screen name="Chat" options={({ route }) => ({ title: route.params.title })}>
+        <S.Screen name="Chat" options={titled}>
           {p => {
             const { id, seq, shot } = p.route.params;
             return <Chat key={id} id={id} seq={seq} shot={shot} me={account.id} navigation={p.navigation} />;
           }}
         </S.Screen>
-        <S.Screen name="Task" options={({ route }) => ({ title: route.params.title })}>
+        <S.Screen name="Task" options={titled}>
           {p => {
             const { org, id, tab } = p.route.params;
             const key = `${org}/${id}`;
@@ -102,16 +122,16 @@ export function Navigation({
         <S.Screen name="Brief" options={{ title: t.briefsTab }}>
           {p => <Brief key={p.route.params.id} id={p.route.params.id} />}
         </S.Screen>
-        <S.Screen name="Item" options={({ route }) => ({ title: route.params.title })}>
+        <S.Screen name="Item" options={titled}>
           {p => <Item key={p.route.params.id} {...p.route.params} />}
         </S.Screen>
-        <S.Screen name="Guide" options={({ route }) => ({ title: route.params.title })}>
+        <S.Screen name="Guide" options={titled}>
           {p => <Guide key={p.route.params.id} id={p.route.params.id} />}
         </S.Screen>
-        <S.Screen name="Package" options={({ route }) => ({ title: route.params.title })}>
+        <S.Screen name="Package" options={titled}>
           {p => <Package key={p.route.params.id} {...p.route.params} />}
         </S.Screen>
-        <S.Screen name="Delivery" options={({ route }) => ({ title: route.params.title })}>
+        <S.Screen name="Delivery" options={titled}>
           {p => <Delivery key={p.route.params.id} {...p.route.params} />}
         </S.Screen>
         <S.Screen name="Pay" options={{ title: w('page.earnings.myEarnings') }}>
@@ -121,10 +141,39 @@ export function Navigation({
           {() => <Plan />}
         </S.Screen>
         <S.Screen name="More" options={{ title: t.morePages }}>
-          {() => <MorePages places={places} />}
+          {() => <MorePages places={role.places} />}
         </S.Screen>
         <S.Screen name="Privacy" options={{ title: t.privacy }}>
           {() => <Privacy />}
+        </S.Screen>
+        <S.Screen name="Teams" options={{ title: t.teams.title }}>
+          {() => <Teams />}
+        </S.Screen>
+        <S.Screen name="Team" options={titled}>
+          {p => <Team key={p.route.params.id} id={p.route.params.id} />}
+        </S.Screen>
+        <S.Screen name="Trials" options={{ title: t.trials.title }}>
+          {() => <Trials />}
+        </S.Screen>
+        <S.Screen name="Checklist" options={{ title: '' }}>
+          {() => <Checklist />}
+        </S.Screen>
+        <S.Screen name="Projects" options={{ title: t.hall.title }}>
+          {() => <Projects />}
+        </S.Screen>
+        <S.Screen name="Project" options={({ route }) => ({ title: route.params.title || t.hall.title })}>
+          {p => <Project key={p.route.params.id} id={p.route.params.id} onDeleted={p.navigation.goBack} />}
+        </S.Screen>
+        <S.Screen name="ProjectEdit" options={({ route }) => ({ title: route.params.id ? t.hall.edit : t.hall.post })}>
+          {p => (
+            <ProjectEdit
+              key={p.route.params.id}
+              id={p.route.params.id}
+              saved={(id, title) =>
+                p.route.params.id ? p.navigation.goBack() : p.navigation.replace('Project', { id, title })
+              }
+            />
+          )}
         </S.Screen>
         <S.Screen name="Site" options={({ route }) => ({ title: route.params.title || t.appName })}>
           {p => <SitePage key={p.route.params.path} {...p.route.params} navigation={p.navigation} />}

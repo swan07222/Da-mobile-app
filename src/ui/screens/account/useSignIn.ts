@@ -1,23 +1,12 @@
 import type React from 'react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { BackHandler, Keyboard, type ScrollView } from 'react-native';
-import {
-  type Account,
-  ApiError,
-  codeResend,
-  codeStart,
-  codeVerify,
-  joinStart,
-  probe,
-  type SignInResult,
-  signIn,
-  twoFactor,
-} from '../../../services/api';
+import { type Account, ApiError, join, probe, type SignInResult, signIn, twoFactor } from '../../../services/api';
 import { cleanSite, currentSite, saveSite } from '../../../services/config';
 import { t } from '../../../services/i18n';
 import { openOnSite } from '../../components';
 
-type Mode = 'password' | 'code' | 'join';
+type Mode = 'password' | 'join';
 
 const explain = (e: unknown) => {
   if (e instanceof ApiError) {
@@ -33,13 +22,10 @@ const explain = (e: unknown) => {
 export function useSignIn(onSignedIn: (a: Account) => void, notice: string) {
   const [mode, setMode] = useState<Mode>('password');
   const [site, setSite] = useState(currentSite());
-  const [email, setEmail] = useState('');
+  const [account, setAccount] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
-  // the code step (email code sign-in and join): the token the next step sends back, and where the code went
-  const [verify, setVerify] = useState<{ token: string; sentTo: string } | null>(null);
-  const [mailCode, setMailCode] = useState('');
   const [pending, setPending] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -82,7 +68,6 @@ export function useSignIn(onSignedIn: (a: Account) => void, notice: string) {
       setError(explain(e));
       // the step's token ran out or the account changed: start again
       if (e instanceof ApiError && (e.code === 'changed' || e.code === 'signin-expired')) {
-        setVerify(null);
         setPending('');
       }
     }
@@ -97,32 +82,21 @@ export function useSignIn(onSignedIn: (a: Account) => void, notice: string) {
 
   const go = () =>
     run(async () => {
-      if (!email.trim() || (mode === 'password' && !password) || (mode === 'join' && !name.trim())) {
+      if (!account.trim() || !password || (mode === 'join' && !name.trim())) {
         setError(t.requiredFields);
         return;
       }
       if (!(await siteReady())) return;
-      if (mode === 'password') return done(await signIn(email.trim(), password));
-      const out =
-        mode === 'join' ? await joinStart(name.trim(), email.trim(), note.trim()) : await codeStart(email.trim());
-      setVerify({ token: out.verifyToken, sentTo: out.sentTo });
-      setMailCode('');
+      done(
+        mode === 'join'
+          ? await join(account.trim(), name.trim(), password, note.trim())
+          : await signIn(account.trim(), password),
+      );
     });
-  /** The site mails a link to choose a new one, from its own page in the browser: nobody is signed in here yet */
+  /** For an account named by an email address the site mails a link to choose a new one, from its own page in the browser: nobody is signed in here yet */
   const forgot = () =>
     run(async () => {
       if (await siteReady()) await openOnSite('/login/forgot');
-    });
-  const checkMailCode = () =>
-    run(async () => {
-      if (verify) done(await codeVerify(verify.token, mailCode.trim()));
-    });
-  const resend = () =>
-    run(async () => {
-      if (!verify) return;
-      const out = await codeResend(verify.token);
-      setVerify({ token: out.verifyToken, sentTo: out.sentTo });
-      setInfo(t.resent);
     });
   const checkTwoFactor = () =>
     run(async () => {
@@ -136,22 +110,19 @@ export function useSignIn(onSignedIn: (a: Account) => void, notice: string) {
     setPassword('');
     setError('');
     setInfo('');
-    setVerify(null);
   };
   const back = () => {
     if (lock.current) return;
     resetScroll();
     setPending('');
     setCode('');
-    setVerify(null);
-    setMailCode('');
     setError('');
     setInfo('');
   };
 
   // Android's Back goes to the step before, as the links on the screen do; on the first one it leaves the app.
   const onBack = useEffectEvent(() => {
-    if (pending || verify) back();
+    if (pending) back();
     else if (mode === 'join') switchTo('password');
     else return false;
     return true;
@@ -164,29 +135,24 @@ export function useSignIn(onSignedIn: (a: Account) => void, notice: string) {
   return {
     scroll,
     mode,
-    verify,
     pending,
     error,
     info,
     busy,
     site,
     setSite,
-    email,
-    setEmail,
+    account,
+    setAccount,
     password,
     setPassword,
     name,
     setName,
     note,
     setNote,
-    mailCode,
-    setMailCode,
     code,
     setCode,
     go,
     forgot,
-    checkMailCode,
-    resend,
     checkTwoFactor,
     switchTo,
     back,

@@ -2,25 +2,13 @@ import { useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { w } from '../../../services/i18n';
 import { memberOf } from '../../../services/tasks/words';
-import type { RowData } from '../../../services/tasks/workbench';
 import { FoldLine } from '../../components';
 import { c, fs, type } from '../../theme';
 import { Card } from './Card';
-import { UploadPanel, UploadState } from './UploadPanel';
-import type { TaskUpload } from './useTaskUpload';
+import { UploadPanel, type UploadProps, UploadState } from './UploadPanel';
 
 /** Whether this person may send a ZIP for the shot now, and the panel to do it (UploadPanel.tsx) */
-export function UploadSection({
-  r,
-  zipName,
-  upload,
-  off,
-}: {
-  r: RowData;
-  zipName: string;
-  upload: TaskUpload;
-  off: boolean;
-}) {
+export function UploadSection({ r, zipName, upload, off }: UploadProps) {
   // Under review the panel is folded away behind "found a mistake"; an upload begun earlier opens it
   const [chosen, setChosen] = useState<boolean | null>(null);
   const replacing = chosen ?? !!upload.saved;

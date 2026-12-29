@@ -5,7 +5,7 @@ import { inARow, w } from '../../../services/i18n';
 import { type ItemPage, itemStep } from '../../../services/tasks/general';
 import { Button, confirm, Input, Section, words } from '../../components';
 import { useDraftText } from '../../hooks/useDraftText';
-import type { Act } from '../../hooks/useSitePage';
+import type { Act } from '../../hooks/usePageData';
 
 /** What happened to the task and was said about it; a question, more time, or giving it back (website TalkBox) */
 export function Talk({ d, of, running }: { d: ItemPage; of: { busy: string; act: Act }; running: boolean }) {

@@ -1,3 +1,4 @@
+import type { Card } from '../features';
 // Messages as the chat screen shows them: what the server sends, what is still being sent, and how both become rows.
 import { dayKey, dayLabel } from '../format';
 import { w } from '../i18n';
@@ -33,6 +34,8 @@ export type Msg = {
   /** This person may delete it for everyone */
   mayDelete?: boolean;
   system?: { kind: string; note?: string; url?: string };
+  /** A team invitation or join request, or a post of the Projects page */
+  card?: Card;
   changeUntil?: string;
   reply?: Reply;
   forwarded?: { from: string; fromName: string };
@@ -65,7 +68,7 @@ export const canChange = (m: Msg, me: string) =>
 export const chatFile = (conv: string, seq: number) => `chat:${conv}:${seq}`;
 
 /** The messages nobody quotes, answers or edits any more, by number */
-export type Gone = ReadonlySet<number>;
+type Gone = ReadonlySet<number>;
 /** deleted: heard of as deleted, also some that are not loaded */
 export function goneIn(msgs: Msg[], deleted: ReadonlySet<number>): Gone {
   const gone = new Set(deleted);

@@ -196,3 +196,11 @@ test('invalid server ports and failed persistence do not change the saved site',
   await assert.rejects(config.saveSite('other.test'), /storage/);
   assert.equal(config.currentSite(), 'https://server.test');
 });
+
+test('the Projects page of the site opens as the app screen', () => {
+  const r = routes();
+  assert.deepEqual(r.screenFor('/hall'), { name: 'Projects' });
+  assert.deepEqual(r.screenFor('/hall/new'), { name: 'ProjectEdit', params: { id: '' } });
+  assert.deepEqual(r.screenFor('/hall/h_0a1b?ok=posted'), { name: 'Project', params: { id: 'h_0a1b', title: '' } });
+  assert.equal(r.screenFor('/hall/other'), null);
+});

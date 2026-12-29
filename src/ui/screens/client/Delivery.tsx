@@ -6,24 +6,14 @@ import { acceptAll, answerFor, type Delivered, type DeliveryPage, deliveryPath }
 import { dayOf } from '../../../services/format';
 import { t, w } from '../../../services/i18n';
 import { go } from '../../../services/notify';
-import {
-  Button,
-  confirm,
-  Facts,
-  FileRow,
-  Flash,
-  Input,
-  openLink,
-  Pager,
-  PageScreen,
-  Section,
-  words,
-} from '../../components';
+import { Button, confirm, Facts, FileRow, Flash, Input, Pager, PageScreen, Section, words } from '../../components';
 import { useDraftText } from '../../hooks/useDraftText';
 import { useFiles } from '../../hooks/useFiles';
-import { type SitePage, useSitePage } from '../../hooks/useSitePage';
+import type { SitePage } from '../../hooks/usePageData';
+import { useSitePage } from '../../hooks/useSitePage';
 import { title as titleType } from '../../theme';
 import { ItemFiles } from '../work/ItemFiles';
+import { BodyAndLink } from '../work/parts';
 
 export default function Delivery({ id, title }: { id: string; title: string }) {
   const [number, setNumber] = useState(1);
@@ -139,16 +129,7 @@ function Result({ x, files }: { x: Delivered; files: ReturnType<typeof useFiles>
     return <Text style={words.lead}>{w('work.filesRemoved', { date: dayOf(x.filesRemovedAt) })}</Text>;
   return (
     <>
-      {!!x.body && (
-        <Text selectable style={words.note}>
-          {x.body}
-        </Text>
-      )}
-      {!!x.link && (
-        <Text style={[words.note, { textDecorationLine: 'underline' }]} onPress={() => openLink(x.link)}>
-          {x.link}
-        </Text>
-      )}
+      <BodyAndLink body={x.body} link={x.link} />
       <ItemFiles list={x.files} base={`/client/work/${encodeURIComponent(x.id)}/file`} files={files} />
     </>
   );

@@ -101,7 +101,7 @@ test('one that failed keeps its files for the next try, and lets go of those tha
 
 test('signing out ends every job, tells nobody how it ended, and the next account starts with none', async () => {
   const p = phone();
-  const { runJob, jobs, stopJobs, isRunning } = p.jobs;
+  const { runJob, jobs, stopJobs } = p.jobs;
   let end;
   const done = runJob(about('a'), {
     awake: false,
@@ -115,7 +115,7 @@ test('signing out ends every job, tells nobody how it ended, and the next accoun
   await settle();
   assert.deepEqual(p.leases, [], 'a small file needs no notice');
   stopJobs();
-  assert.equal(isRunning('a'), false);
+  assert.deepEqual(jobs(), []);
   end({ message: { kind: 'ok', text: 'late' } });
   await done;
   assert.deepEqual(jobs(), []);

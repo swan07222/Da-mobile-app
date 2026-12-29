@@ -14,13 +14,13 @@ import {
   type Version,
   whyBack,
 } from '../../../services/tasks/general';
-import { Button, confirm, Facts, FileRow, Flash, openLink, PageScreen, Pill, Section, words } from '../../components';
+import { Button, confirm, Facts, FileRow, Flash, PageScreen, Pill, Section, words } from '../../components';
 import { useFiles } from '../../hooks/useFiles';
 import { useSitePage } from '../../hooks/useSitePage';
 import { title as titleType } from '../../theme';
 import { HandIn } from './HandIn';
 import { ItemFiles } from './ItemFiles';
-import { Agree, goNext, ProjectNotes, payText, Status, takeText } from './parts';
+import { Agree, BodyAndLink, goNext, ProjectNotes, payText, Status, takeText } from './parts';
 import { Talk } from './Talk';
 
 /** said: what the step that led here did */
@@ -207,16 +207,7 @@ function VersionBox({
           {v.note}
         </Text>
       )}
-      {!!v.body && (
-        <Text selectable style={words.note}>
-          {v.body}
-        </Text>
-      )}
-      {!!v.link && (
-        <Text style={[words.note, { textDecorationLine: 'underline' }]} onPress={() => openLink(v.link)}>
-          {v.link}
-        </Text>
-      )}
+      <BodyAndLink body={v.body} link={v.link} />
       {v.warnings.map(x => (
         <Text key={x} style={words.lead}>
           • {x}

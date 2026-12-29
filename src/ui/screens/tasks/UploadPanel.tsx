@@ -17,19 +17,16 @@ export function UploadState({ upload }: { upload: TaskUpload }) {
   );
 }
 
-/** Choosing the finished ZIP, sending it and what the site says about it (website QuickUpload.tsx) */
-export function UploadPanel({
-  r,
-  zipName,
-  upload,
-  off,
-}: {
+export type UploadProps = {
   r: RowData;
   zipName: string;
   upload: TaskUpload;
   /** The shot's own ZIP is being fetched: not both at once */
   off: boolean;
-}) {
+};
+
+/** Choosing the finished ZIP, sending it and what the site says about it (website QuickUpload.tsx) */
+export function UploadPanel({ r, zipName, upload, off }: UploadProps) {
   const { up, pick, saved } = upload;
   return (
     <View style={{ gap: 8 }}>

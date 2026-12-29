@@ -8,7 +8,8 @@ import { go } from '../../../services/notify';
 import { type Terms, termLines } from '../../../services/tasks/general';
 import { Button, FileRow, Flash, MarkedText, openPath, PageScreen, Pill, Section, words } from '../../components';
 import { useFiles } from '../../hooks/useFiles';
-import { type SitePage, useSitePage } from '../../hooks/useSitePage';
+import type { SitePage } from '../../hooks/usePageData';
+import { useSitePage } from '../../hooks/useSitePage';
 import { title as titleType } from '../../theme';
 
 type Doc = {

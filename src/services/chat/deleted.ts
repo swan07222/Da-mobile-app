@@ -5,6 +5,7 @@ import { post } from '../api';
 import { keepAnswer, keptAnswer } from '../cache';
 import { forgetDownloads } from '../files';
 import { forgetJob, stopJob } from '../jobs';
+import { createListeners } from '../listeners';
 import * as live from '../live';
 import { type Conv, withoutDeleted } from './directory';
 import { chatFile, goneIn, type Msg, withoutGone } from './messages';
@@ -17,13 +18,8 @@ export const deletedMessages = () => known;
 /** One chat's: the same set until there is news of it */
 export const deletedIn = (id: string) => known.get(id) ?? NONE;
 
-const watchers = new Set<() => void>();
-export function watchDeleted(f: () => void) {
-  watchers.add(f);
-  return () => {
-    watchers.delete(f);
-  };
-}
+const changes = createListeners();
+export const watchDeleted = changes.watch;
 
 /** What the phone keeps of a chat for a time without a connection (useConversation.ts) */
 async function cleanChat(id: string) {
@@ -55,7 +51,7 @@ export function forgetMessages(id: string, seqs: unknown) {
   forgetDownloads(['chat', id], news.map(String));
   forgetQuotes(id, deletedIn(id));
   void cleanChat(id);
-  for (const f of watchers) f();
+  changes.tell();
 }
 function heard(id: string, seq: number) {
   forgetMessages(id, [seq]);

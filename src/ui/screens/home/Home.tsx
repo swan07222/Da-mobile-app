@@ -12,6 +12,7 @@ import { connected, observeConnection } from '../../../services/online';
 import { keepTab, keptTab } from '../../../services/place';
 import type { Places, WorkPlace } from '../../../services/places';
 import type { Check } from '../../../services/update';
+import type { ViewState } from '../../app/useView';
 import { Badge, Icon, type IconName, openPath } from '../../components';
 import { CompanyLogo } from '../../components/CompanyLogo';
 import { FestivalBanner } from '../../components/FestivalBanner';
@@ -25,10 +26,13 @@ import { Notices } from '../notices/Notices';
 import Tasks from '../tasks/Tasks';
 import DeadlineReminder from './DeadlineReminder';
 import { JobsBar } from './JobsBar';
+import NoTeam, { needsTeam } from './NoTeam';
+import { StartCard } from './StartCard';
+import { useStart } from './useStart';
 
-/** While loading the site's menu: the workbench for online taskers (and repairers, admins) of a work group */
+/** While loading the site's menu: the workbench for online taskers (and admins) of a work group */
 const worksInGroup = (a: Account) =>
-  Boolean(a.orgId) && a.roles.some(r => r === 'tasker_online' || r === 'repair' || r === 'admin');
+  Boolean(a.orgId) && a.roles.some(r => r === 'tasker_online' || r === 'admin' || r === 'superadmin');
 
 const tabIcons: Record<HomeTab, IconName> = {
   chats: 'chat',
@@ -66,18 +70,25 @@ function TopBar({ heading }: { heading: string }) {
 type HomeProps = NativeStackScreenProps<Stack, 'Home'> & {
   account: Account;
   places: Places | null;
+  role: ViewState;
   briefs: boolean;
   signOut: () => void;
   onRequired: (check: Check) => void;
 };
 
-export default function Home({ navigation, route, account, places, briefs, signOut, onRequired }: HomeProps) {
-  const p = places;
+export default function Home({ navigation, route, account, places, role, briefs, signOut, onRequired }: HomeProps) {
+  // what the role view shown lists (all of it for who has one role)
+  const p = role.places;
   const client = account.roles.every(r => r === 'client');
-  const work: WorkPlace[] = p ? p.work : worksInGroup(account) ? [{ org: account.orgId, name: t.tasks, badge: 0 }] : [];
+  const noWork = role.view === 'client' || role.view === 'review';
+  const work: WorkPlace[] = p
+    ? p.work
+    : !noWork && worksInGroup(account)
+      ? [{ org: account.orgId, name: t.tasks, badge: 0 }]
+      : [];
   const offline: WorkPlace[] = p
     ? p.offline
-    : account.orgId && account.roles.includes('tasker_offline')
+    : !noWork && account.orgId && account.roles.includes('tasker_offline')
       ? [{ org: account.orgId, name: '', badge: 0 }]
       : [];
   const projects = (p?.projects ?? []).filter(x => x.flow === 'tasks');
@@ -105,7 +116,11 @@ export default function Home({ navigation, route, account, places, briefs, signO
     });
   if (p?.client) tabs.push({ key: 'client', label: t.clientTab });
   if (p ? p.briefs : briefs) tabs.push({ key: 'briefs', label: t.briefsTab });
-  tabs.push({ key: 'me', label: t.me });
+  // on Me, where the switcher is: what waits in the other views
+  // and the join requests and invitations waiting for an answer
+  const start = useStart(!client);
+  const others = role.choices.reduce((n, x) => n + x.waiting, start.waiting);
+  tabs.push({ key: 'me', label: t.me, badge: others, badgeKind: 'grey' });
   const [tab, setTab] = useState<HomeTab>(() => route.params?.tab || keptTab() || 'chats');
   useEffect(() => keepTab(tab), [tab]);
   const forget = () =>
@@ -118,12 +133,16 @@ export default function Home({ navigation, route, account, places, briefs, signO
     (!asked?.org || [...work, ...offline].some(x => x.org === asked.org)) &&
     (!asked?.project || projects.some(x => x.id === asked.project));
   const elsewhere = !!p && !!asked?.tab && !!asked.path && !has;
+  // one of another role view's: switch to that view
+  const otherView = elsewhere ? role.other(asked) : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: role is a new object each time; what counts is otherView
   useEffect(() => {
     if (!asked?.tab) return;
+    if (otherView) return role.choose(otherView);
     if (!elsewhere) return setTab(asked.tab);
     navigation.setParams({ tab: undefined, work: undefined, org: undefined, project: undefined, path: undefined });
     go({ name: 'Site', params: { path: asked.path || '', title: '' } });
-  }, [asked, elsewhere, navigation]);
+  }, [asked, elsewhere, otherView, navigation]);
   /** A tab chosen by hand forgets what a notification asked for, or the tab would open there again each time */
   const choose = (next: HomeTab) => {
     forget();
@@ -157,6 +176,8 @@ export default function Home({ navigation, route, account, places, briefs, signO
           }}
         />
       )}
+      {shown !== 'me' && needsTeam(account, places) && <NoTeam />}
+      {shown !== 'me' && role.view !== 'client' && <StartCard list={start.list} />}
       <Enter key={shown}>
         {shown === 'chats' && (
           <Conversations
@@ -186,7 +207,16 @@ export default function Home({ navigation, route, account, places, briefs, signO
         )}
         {shown === 'client' && <Client />}
         {shown === 'briefs' && <Briefs open={(id, title) => navigation.navigate('Brief', { id, title })} />}
-        {shown === 'me' && <Me onRequired={onRequired} account={account} places={p} signOut={signOut} />}
+        {shown === 'me' && (
+          <Me
+            onRequired={onRequired}
+            account={account}
+            places={places}
+            role={role}
+            waiting={start.waiting}
+            signOut={signOut}
+          />
+        )}
       </Enter>
       <JobsBar />
       <View style={[st.tabs, { paddingBottom: insets.bottom }]} accessibilityRole="tablist">

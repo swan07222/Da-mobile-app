@@ -41,7 +41,7 @@ export type WorkPlace = { org: string; name: string; badge: number };
 /** A project they are on. flow tasks: a general one, whose tasks are at /work?production=; does: they work in it themselves */
 export type Project = Told['projects'][number];
 /** A page of the site the app has no screen for */
-export type SitePage = { href: string; name: string; group: string };
+export type SitePage = { href: string; name: string; group: string; badge?: number };
 export type Places = {
   work: WorkPlace[];
   /** The work groups they work offline for (/<org>/offline). The badge is only there for who has no workbench in the group */
@@ -105,6 +105,8 @@ function readMenu(nav: NavGroup[]): Told {
 /** Whether the app has its own screen for a menu item */
 const hasScreen = (it: NavItem) =>
   PAGES.includes(it.key) ||
+  // the Projects page, listed under Me
+  /^\/hall([/?]|$)/.test(it.href) ||
   Boolean(workbenchOf(it)) ||
   OFFLINE_HREF.test(it.href) ||
   /^cw:|:w-mine$/.test(it.key) ||
@@ -131,7 +133,12 @@ export function placesOf(shared: Partial<Shared>): Places {
   const more = new Map<string, SitePage>();
   for (const { g, it } of items)
     if (it.href && !hasScreen(it) && !more.has(it.href))
-      more.set(it.href, { href: it.href, name: it.name, group: g.name });
+      more.set(it.href, {
+        href: it.href,
+        name: it.name,
+        group: g.name,
+        ...(Number(it.badge) > 0 ? { badge: Number(it.badge) } : {}),
+      });
   return {
     work,
     offline: [...offline.values()],

@@ -6,10 +6,19 @@ import { w } from '../../../services/i18n';
 import { safePath } from '../../../services/notify';
 import { openPath } from '../../components';
 import { c, fs, r, type } from '../../theme';
+import { ChatCard } from './ChatCard';
 
 /** A delivery, a sign-off or a call, in the middle of the chat, with the way to its project */
 export function SystemCard({ m, onLongPress }: { m: Msg; onLongPress?: () => void }) {
   const s = m.system;
+  // a new post of the Projects page: the card says it all
+  if (m.card)
+    return (
+      <Pressable onLongPress={onLongPress} accessible={false} style={st.system}>
+        <ChatCard card={m.card} />
+        <Text style={st.meta}>{clock(m.at)}</Text>
+      </Pressable>
+    );
   const path = safePath(s?.url);
   return (
     // One element to a screen reader, unless the link in it must be reached

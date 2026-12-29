@@ -48,6 +48,8 @@ type Props = {
   viewed: (info: { viewableItems: { item: Row }[] }) => void;
   replies: string[];
   addReply: (text: string) => void;
+  /** Nobody writes here */
+  readOnly?: boolean;
 };
 
 export const MessageList = memo(function MessageList({
@@ -65,6 +67,7 @@ export const MessageList = memo(function MessageList({
   viewed,
   replies,
   addReply,
+  readOnly,
 }: Props) {
   const alive = useAlive();
   const renderItem = useCallback(
@@ -129,7 +132,7 @@ export const MessageList = memo(function MessageList({
         ListEmptyComponent={
           // more: the newest ones were deleted, those before them are on their way.
           // A plain View: the list turns this element itself the right way up, through its style
-          more ? undefined : (
+          more || readOnly ? undefined : (
             <View style={st.hello}>
               <Text style={st.helloTitle}>{w('chat.Messages.sayHello', { name: title })}</Text>
               <Text style={st.helloText}>{w('chat.Messages.helloHint')}</Text>

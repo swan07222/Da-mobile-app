@@ -5,27 +5,27 @@ import type { Account } from '../../../services/api';
 import { lang, t, w } from '../../../services/i18n';
 import type { Places } from '../../../services/places';
 import type { Check } from '../../../services/update';
+import type { ViewState } from '../../app/useView';
 import { Avatar, Button } from '../../components';
 import { c, fs, type } from '../../theme';
 import { AppUpdate } from './AppUpdate';
 import { askSignOut } from './askSignOut';
 import { CubeDrawing } from './CubeDrawing';
+import { Features } from './Features';
 import { Links } from './Links';
 import { PendingTransfers } from './PendingTransfers';
 import { Preferences } from './Preferences';
 import { st as shared } from './parts';
 import { Reporting } from './Reporting';
+import { RoleSwitcher } from './RoleSwitcher';
 import { ZipSpace } from './ZipSpace';
 
 const ROLE_NAMES: Record<string, [string, string]> = {
   superadmin: ['超级管理员', 'Super admin'],
   admin: ['管理员', 'Admin'],
-  dispatch: ['分配台', 'Dispatch'],
   review: ['检视', 'Review'],
-  repair: ['修正者', 'Repairer'],
   tasker_online: ['作业员', 'Tasker'],
   tasker_offline: ['作业员（离线）', 'Tasker · offline'],
-  deliverer: ['交付', 'Deliverer'],
   client: ['客户', 'Client'],
 };
 const roleName = (r: string) => (ROLE_NAMES[r] ? ROLE_NAMES[r][lang === 'zh' ? 0 : 1] : r);
@@ -33,11 +33,16 @@ const roleName = (r: string) => (ROLE_NAMES[r] ? ROLE_NAMES[r][lang === 'zh' ? 0
 export default function Me({
   account,
   places,
+  role,
+  waiting,
   signOut,
   onRequired,
 }: {
   account: Account;
   places: Places | null;
+  role: ViewState;
+  /** Join requests and invitations */
+  waiting: number;
   signOut: () => void;
   onRequired: (u: Check) => void;
 }) {
@@ -64,7 +69,7 @@ export default function Me({
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={st.name}>{me?.name || account.name}</Text>
           <Text style={st.mail}>{me?.email || account.email}</Text>
-          {!!roles && <Text style={st.roles}>{roles}</Text>}
+          {!role.choices.length && !!roles && <Text style={st.roles}>{roles}</Text>}
         </View>
         {!stacked && (
           <View pointerEvents="none" accessible={false} style={{ width: 78, height: 62 }}>
@@ -73,9 +78,13 @@ export default function Me({
         )}
       </View>
 
+      <RoleSwitcher choices={role.choices} choose={role.choose} />
+
+      <Features account={account} view={role.view} waiting={waiting} />
+
       <PendingTransfers groups={places?.work ?? []} />
       <ZipSpace />
-      <Links places={places} />
+      <Links places={role.places} />
       <AppUpdate stacked={stacked} onRequired={onRequired} />
       <Text style={st.caption}>{t.preferences}</Text>
       <Preferences stacked={stacked} />

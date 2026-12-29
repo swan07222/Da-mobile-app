@@ -1,4 +1,4 @@
-// Sign-in, email verification and tasker applications share a single responsive form.
+// Sign-in and registration share a single responsive form.
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { type Account, appVersion } from '../../../services/api';
@@ -9,7 +9,7 @@ import { FestivalBanner } from '../../components/FestivalBanner';
 import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 import { c, type } from '../../theme';
 import { Showcase } from './Showcase';
-import { firstStep, joinStep, mailCodeStep, twoFactorStep } from './signInSteps';
+import { firstStep, joinStep, twoFactorStep } from './signInSteps';
 import { useSignIn } from './useSignIn';
 
 /** notice: why the person is here again, when the platform ended the sign-in */
@@ -19,14 +19,8 @@ export default function SignIn({ onSignedIn, notice }: { onSignedIn: (a: Account
   // Keep the primary action above the fold on short displays and at larger type sizes.
   const compact = height < 680 * Math.max(fontScale, 1);
   const flow = useSignIn(onSignedIn, notice);
-  const { scroll, mode, verify, pending } = flow;
-  const body = pending
-    ? twoFactorStep(flow)
-    : verify
-      ? mailCodeStep(flow, verify.sentTo)
-      : mode === 'join'
-        ? joinStep(flow)
-        : firstStep(flow);
+  const { scroll, mode, pending } = flow;
+  const body = pending ? twoFactorStep(flow) : mode === 'join' ? joinStep(flow) : firstStep(flow);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.surface }}>
@@ -45,7 +39,7 @@ export default function SignIn({ onSignedIn, notice }: { onSignedIn: (a: Account
                 <Text style={st.version}>v{appVersion}</Text>
               </View>
             </View>
-            {!pending && !verify && mode !== 'join' && (
+            {!pending && mode !== 'join' && (
               <View style={{ marginBottom: compact ? 0 : 14, display: keyboard ? 'none' : 'flex' }}>
                 <FestivalBanner>{!compact && <Showcase />}</FestivalBanner>
               </View>

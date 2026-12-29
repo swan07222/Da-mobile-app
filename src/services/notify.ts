@@ -34,6 +34,16 @@ export type Stack = {
   /** The site's pages the app has no screen for, when they are too many for the profile */
   More: undefined;
   Privacy: undefined;
+  Teams: undefined;
+  /** A team the person manages */
+  Team: { id: string; title: string };
+  Trials: undefined;
+  Checklist: undefined;
+  Projects: undefined;
+  /** A post of the Projects page */
+  Project: { id: string; title: string };
+  /** id '': a new post */
+  ProjectEdit: { id: string };
   /** A page of the site the app has no screen for, in the app and signed in; title '' : its own */
   Site: { path: string; title: string };
   /** A video on the site, or a file on the phone (uri). remark: a client may say what should change at a moment of it */
@@ -66,7 +76,9 @@ export type Route =
   | { name: 'Task'; params: Stack['Task'] }
   | { name: 'Item'; params: Stack['Item'] }
   | { name: 'Brief' | 'Guide' | 'Package' | 'Delivery'; params: { id: string; title: string } }
-  | { name: 'Pay' | 'Plan' | 'More' | 'Privacy'; params?: undefined }
+  | { name: 'Pay' | 'Plan' | 'More' | 'Privacy' | 'Teams' | 'Trials' | 'Checklist' | 'Projects'; params?: undefined }
+  | { name: 'Team' | 'Project'; params: { id: string; title: string } }
+  | { name: 'ProjectEdit'; params: Stack['ProjectEdit'] }
   | { name: 'Site'; params: Stack['Site'] }
   | { name: 'Video'; params: Stack['Video'] };
 
@@ -116,6 +128,10 @@ export function screenFor(rawPath: string): Route | null {
   if (path === '/client') return home({ tab: 'client' });
   if (path === '/earnings') return { name: 'Pay' };
   if (path === '/plan') return { name: 'Plan' };
+  if (path === '/hall') return { name: 'Projects' };
+  if (path === '/hall/new') return { name: 'ProjectEdit', params: { id: '' } };
+  const hallPost = /^\/hall\/(h_[0-9a-f]+)$/.exec(path)?.[1];
+  if (hallPost) return { name: 'Project', params: { id: hallPost, title: '' } };
   if (production) {
     if (path === '/work') return home({ tab: 'tasks', project: production });
     if (path === '/client/work') return { name: 'Delivery', params: { id: production, title: t.clientTab } };

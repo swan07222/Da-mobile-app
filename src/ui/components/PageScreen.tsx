@@ -3,7 +3,7 @@ import { type ComponentRef, type ReactNode, useEffect, useRef } from 'react';
 import { RefreshControl, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../../services/i18n';
-import type { SitePage } from '../hooks/useSitePage';
+import type { SitePage } from '../hooks/usePageData';
 import { c } from '../theme';
 import { Empty, Stale } from './Feedback';
 import { Said } from './JobLine';

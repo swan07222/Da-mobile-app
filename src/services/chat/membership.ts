@@ -4,19 +4,14 @@
 import { post } from '../api';
 import { dropAnswer } from '../cache';
 import { forgetDownloads } from '../files';
+import { createListeners } from '../listeners';
 import * as live from '../live';
 import { changed } from '../online';
 import { forgetChat } from './outbox';
 
 /** own: the person left the group on this phone, so there is nothing to tell them */
-type Handler = (id: string, own: boolean) => void;
-const watchers = new Set<Handler>();
-export function watchGone(f: Handler) {
-  watchers.add(f);
-  return () => {
-    watchers.delete(f);
-  };
-}
+const goings = createListeners<[id: string, own: boolean]>();
+export const watchGone = goings.watch;
 
 function drop(id: string, own: boolean) {
   // A list asked for before this still holds the group: the next read must not share its answer
@@ -24,7 +19,7 @@ function drop(id: string, own: boolean) {
   forgetChat(id);
   forgetDownloads(['chat', id]);
   dropAnswer(`chat-${id}`);
-  for (const f of watchers) f(id, own);
+  goings.tell(id, own);
 }
 
 const leaving = new Set<string>();

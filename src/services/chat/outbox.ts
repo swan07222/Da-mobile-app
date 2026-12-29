@@ -6,6 +6,7 @@ import { File } from 'expo-file-system';
 import { z } from 'zod';
 import { api, checkSession, sessionId } from '../api';
 import { appendFile, discardUpload, localFile } from '../files';
+import { createListeners } from '../listeners';
 import type { Msg, Pending, Reply } from './messages';
 
 const reply = z.looseObject({
@@ -70,16 +71,9 @@ function update(id: string, change: (saved: Saved) => Saved) {
 
 /** item: a message being sent or not sent, as it is now; message: the server's answer that replaces it; neither: a draft changed */
 type OutboxEvent = { id: string; cid?: string; item?: Pending; message?: Msg };
-const watchers = new Set<(e: OutboxEvent) => void>();
-export function watchOutbox(f: (e: OutboxEvent) => void) {
-  watchers.add(f);
-  return () => {
-    watchers.delete(f);
-  };
-}
-const emit = (e: OutboxEvent) => {
-  for (const f of watchers) f(e);
-};
+const events = createListeners<[OutboxEvent]>();
+export const watchOutbox = events.watch;
+const emit = events.tell;
 const sending = new Set<string>();
 // Sent since the app started: "Try again" tapped in a menu that was open while it went by itself (resend.ts) does nothing
 const sent = new Set<string>();

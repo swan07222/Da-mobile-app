@@ -1,9 +1,6 @@
 // The platform's API for the app: what the rest of the app may use. The other modules here are internal.
 export {
-  codeResend,
-  codeStart,
-  codeVerify,
-  joinStart,
+  join,
   me,
   probe,
   resume,

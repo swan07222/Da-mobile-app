@@ -2,7 +2,7 @@
 
 ## Scope and priorities
 
-Reviewed the tracked Expo project, native configuration plugins, Android transfer service, test fixtures, scripts, assets and CI. Started from a clean working tree. Prioritized account isolation and regression tests, followed by list processing, lifecycle cleanup, developer tooling and release checks. The [README](README.md#architecture-and-conventions) contains the updated directory tree and setup instructions.
+Reviewed the tracked Expo project, native configuration plugins, Android transfer service, test fixtures, scripts, assets and CI. Started from a clean working tree. Prioritized account isolation and regression tests, followed by list processing, lifecycle cleanup, developer tooling and release checks. The [README](../README.md#architecture-and-conventions) contains the updated directory tree and setup instructions.
 
 ## Implementation
 

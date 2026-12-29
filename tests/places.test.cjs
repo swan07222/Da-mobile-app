@@ -89,3 +89,8 @@ test('an empty work group shows the way to where there is work, also to a projec
   assert.equal(otherPlace([group, away], group.key), undefined);
   assert.equal(otherPlace([cars], cars.key), undefined);
 });
+
+test('the Projects page is not listed again among the other pages', () => {
+  const nav = [{ key: 'me', name: 'Me', items: [{ key: 'hall', href: '/hall', name: 'Projects' }] }];
+  assert.deepEqual(placesOf({ me, nav }).more, []);
+});

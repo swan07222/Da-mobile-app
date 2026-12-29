@@ -1,4 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
+import { createListeners } from './listeners';
 
 // Share simultaneous reads within a session. Never queue a mutation to run on reconnect.
 const queries = new QueryClient({
@@ -33,19 +34,12 @@ export function clearQueries() {
 }
 
 let reachable = true;
-const listeners = new Set<(v: boolean) => void>();
+const connection = createListeners<[boolean]>();
 export const connected = () => reachable;
 export function setConnected(value: boolean) {
   if (value === reachable) return;
   reachable = value;
   changed();
-  listeners.forEach(fn => {
-    fn(value);
-  });
+  connection.tell(value);
 }
-export function observeConnection(fn: (v: boolean) => void) {
-  listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
-  };
-}
+export const observeConnection = connection.watch;

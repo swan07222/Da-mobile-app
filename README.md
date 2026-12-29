@@ -11,10 +11,12 @@ What they show comes from the site as data: every site page answers JSON (`{page
   `NOTICE` when people must agree again. It was not written by a lawyer: have one check it, and the company named for JPush,
   before a release.
 
-- **Sign in and join in the app**: email + password, or a code sent to the email address (`/api/v1/auth/code`,
-  `/code/verify`), two-step codes; joining (`/api/v1/auth/join`) checks the address with a code and signs in to an account
-  that waits for an admin: the app shows a waiting screen that asks `/api/v1/auth/me` again (every 30 s and when reopened)
-  and opens password setup when the server requires it. Tokens in the phone's secure storage; the access token is renewed before it runs out.
+- **Sign in and join in the app**: account name + password (`/api/v1/auth/login`, whose `email` field carries the account
+  name), two-step codes; joining (`/api/v1/auth/join`: account name, display name, password, note) signs in at once. A new
+  account has no team: the home screen says so and leads to the website (`src/ui/screens/home/NoTeam.tsx`). An account
+  that still waits for an admin gets a waiting screen that asks `/api/v1/auth/me` again (every 30 s and when reopened);
+  password setup opens when the server requires it. Tokens in the phone's secure storage; the access token is renewed before
+  it runs out.
 - **Chat**: conversations and project channels, text, photos (taken with the camera or up to nine picked at once, shown before
   they are sent) and files (opened or saved through the share sheet), links, shots shared from the website, a full-screen photo
   viewer with zoom, unread counts, live updates while open. A message the connection lost is sent again by itself within a day;
@@ -167,12 +169,15 @@ src/
     cache.ts, drafts.ts, unsaved.ts
                          Encrypted copies for offline use, typed words, and what a sign-out would lose
     diagnostics.ts       Fixed categories of errors and crashes sent to the platform
-    i18n.ts, site-words.ts, format.ts
-                         Translations and date, size and money formatting
+    features/            Teams, trials, projects, first steps and people as data; import it as services/features (index.ts)
+    i18n/                Translations (zh.ts, en.ts) and the language in use; import it as services/i18n (index.ts)
+    site-words.ts, format.ts
+                         The website's words used here; date, size and money formatting
+    listeners.ts         The one list of listeners the services above use to say that something changed
   ui/                    Screens and components: import services, never the other way round
     app/                 Session, places and update hooks used by App.tsx, and the navigator
     components/          Shared controls, one per file; import them from components/index.ts
-    hooks/               Focus refresh, clock, keyboard and mounted state
+    hooks/               Page data (usePageData.ts, under useRemote.ts and useSitePage.ts), focus refresh, clock, keyboard and mounted state
     screens/             One folder per feature: account, briefs, chat, client, home, notices, tasks (shots), work (general
                          tasks), site (guide, video and pages of the site)
                          A screen puts its parts together; its state is in the use*.ts hooks beside it
@@ -188,7 +193,7 @@ tests/                   Node tests, one file per topic; shared fakes in helpers
 
 - Keep domain operations in TypeScript services. Pass typed results to screens. Use `api` for authenticated JSON, `page` for site pages and `postForm` for website forms. Check session identity across asynchronous work that touches local files or preferences.
 - Keep two-space indentation, single quotes and explicit types at API boundaries. Biome lints hand-written JS and TS. The formatter check covers the newly separated modules, screens and their tests. Run `npx biome format --write <file>` when editing those files.
-- Edit mobile translations in `src/services/i18n.ts`. Regenerate `src/services/site-words.ts` with `node scripts/site-words.mjs` when the sibling website's dictionaries change or a screen starts to use another of its words; `tests/words.test.cjs` fails when one is missing or no longer used. A name built at run time counts for every word it can become (`w(\`work.terms.rounds${n}\`)`). Change generated native code through `plugins/` and prebuild in a fresh directory.
+- Edit mobile translations in `src/services/i18n/zh.ts` and `en.ts`. Regenerate `src/services/site-words.ts` with `node scripts/site-words.mjs` when the sibling website's dictionaries change or a screen starts to use another of its words; `tests/words.test.cjs` fails when one is missing or no longer used. A name built at run time counts for every word it can become (`w(\`work.terms.rounds${n}\`)`). Change generated native code through `plugins/` and prebuild in a fresh directory.
 - Run `npm run benchmark` to time grouping and suggestions for 5,000 synthetic contacts and 1,000 pins. It also measures client overhead for 1,100 uncached reads across 50 simulated sessions without network traffic. It reports Node medians after warm-up. See **Checking a release** for the separate database and device tests.
 
 ## Mobile appearance

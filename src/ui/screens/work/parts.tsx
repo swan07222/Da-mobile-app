@@ -4,8 +4,8 @@ import { fmtCnyMinor, fmtMinute } from '../../../services/format';
 import { inARow, t, w } from '../../../services/i18n';
 import { go, type Route } from '../../../services/notify';
 import { type AgreePage, agree, type Item } from '../../../services/tasks/general';
-import { Button, confirm, Flash, openPath, Pill, Tick, type Tone, words } from '../../components';
-import type { Act } from '../../hooks/useSitePage';
+import { Button, confirm, Flash, openLink, openPath, Pill, Tick, type Tone, words } from '../../components';
+import type { Act } from '../../hooks/usePageData';
 import { c, fs, type } from '../../theme';
 
 const TONES: Record<Item['status'], Tone> = {
@@ -107,7 +107,26 @@ export function Agree({ d, of }: { d: AgreePage; of: { busy: string; act: Act } 
   );
 }
 
+/** The text and the link of what was handed in or delivered */
+export function BodyAndLink({ body, link }: { body?: string; link?: string }) {
+  return (
+    <>
+      {!!body && (
+        <Text selectable style={words.note}>
+          {body}
+        </Text>
+      )}
+      {!!link && (
+        <Text style={[words.note, st.link]} onPress={() => openLink(link)}>
+          {link}
+        </Text>
+      )}
+    </>
+  );
+}
+
 const st = StyleSheet.create({
+  link: { textDecorationLine: 'underline' },
   read: {
     gap: 10,
     padding: 14,

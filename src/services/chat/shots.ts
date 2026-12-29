@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { api, post, sessionId } from '../api';
 import { keepAnswer, keptAnswer } from '../cache';
+import { createListeners } from '../listeners';
 
 const shot = z.object({
   id: z.string(),
@@ -28,14 +29,8 @@ const known = new Map<string, { shot: Shot | null; at: number }>();
 const queue = new Set<string>();
 let running = false;
 let recalled: Promise<void> = Promise.resolve();
-const watchers = new Set<() => void>();
-
-export function watchShots(f: () => void) {
-  watchers.add(f);
-  return () => {
-    watchers.delete(f);
-  };
-}
+const changes = createListeners();
+export const watchShots = changes.watch;
 
 /** undefined: not known (yet); null: this person may not open it, or it is gone */
 export const shotOf = (id: string) => (owner === sessionId() ? known.get(id)?.shot : undefined);
@@ -62,7 +57,7 @@ async function recall(session: number) {
   const kept = await keptAnswer<Shot[]>(KEPT);
   if (!kept || session !== owner) return;
   for (const x of kept) if (!known.has(x.id)) known.set(x.id, { shot: x, at: 0 });
-  for (const f of watchers) f();
+  changes.tell();
 }
 
 async function ask() {
@@ -91,7 +86,7 @@ async function ask() {
       } catch {
         // Not known: a tap on the card, or drawing it again, asks once more
       }
-      for (const f of watchers) f();
+      changes.tell();
     }
   } finally {
     running = false;

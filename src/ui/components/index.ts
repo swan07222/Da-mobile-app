@@ -20,5 +20,4 @@ export { Pager } from './Pager';
 export { PageScreen } from './PageScreen';
 export { Facts, MarkedText, Section, words } from './Section';
 export { SiteImage } from './SiteImage';
-export { JoinSteps } from './Steps';
 export { Chips, Tabs } from './Tabs';

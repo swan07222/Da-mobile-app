@@ -5,10 +5,10 @@
 // the box below them is Composer.tsx with useMessageBox.ts behind it, and a long press goes to useMessageActions.ts.
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { FlatList } from 'react-native';
+import { type FlatList, Text } from 'react-native';
 import { type Msg, type Row, rowsOf } from '../../../services/chat/messages';
 import { t } from '../../../services/i18n';
-import { Empty, ImageViewer, KeyboardScreen } from '../../components';
+import { Empty, ImageViewer, KeyboardScreen, words } from '../../components';
 import { c } from '../../theme';
 import { Composer } from './Composer';
 import { ForwardPicker } from './ForwardPicker';
@@ -39,7 +39,7 @@ export default function Chat({
   navigation?: Nav;
 }) {
   const conversation = useConversation(id, seq);
-  const { msgs, goneMessages, state, finding, gone, title, group, focused } = conversation;
+  const { msgs, goneMessages, state, finding, gone, title, group, board, focused } = conversation;
   const list = useRef<FlatList<Row>>(null);
   const box = useMessageBox(id, conversation, () => list.current?.scrollToOffset({ offset: 0, animated: false }), shot);
   const replies = useQuickReplies(focused);
@@ -50,7 +50,13 @@ export default function Chat({
   const fetchFile = useOpenFile(id, group?.title || title);
   const [photo, setPhoto] = useState<Msg | null>(null);
   const openFile = (m: Msg) => (m.file?.image ? setPhoto(m) : fetchFile(m));
-  const { actions, react, translations, reactBar, forwardPicker } = useMessageActions(id, me, conversation.change, box);
+  const { actions, react, translations, reactBar, forwardPicker } = useMessageActions(
+    id,
+    me,
+    conversation.change,
+    box,
+    board,
+  );
   const headerHeight = useHeaderHeight();
 
   const rows = useMemo(() => rowsOf(msgs, box.pending, me, goneMessages), [msgs, box.pending, me, goneMessages]);
@@ -92,8 +98,13 @@ export default function Chat({
         viewed={conversation.viewed}
         replies={replies}
         addReply={box.addReply}
+        readOnly={board}
       />
-      <Composer {...box.composer} replies={replies} focused={focused} />
+      {board ? (
+        <Text style={[words.meta, { textAlign: 'center', padding: 14 }]}>{t.readOnlyChannel}</Text>
+      ) : (
+        <Composer {...box.composer} replies={replies} focused={focused} />
+      )}
 
       <ReactBar {...reactBar} />
       {group && (

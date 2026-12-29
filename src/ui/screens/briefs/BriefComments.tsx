@@ -5,7 +5,7 @@ import { fmtMinute } from '../../../services/format';
 import { w } from '../../../services/i18n';
 import { Button, Input, Section, words as shared } from '../../components';
 import { useDraftText } from '../../hooks/useDraftText';
-import type { Act } from '../../hooks/useSitePage';
+import type { Act } from '../../hooks/usePageData';
 
 /** My comments on a brief, and the box to leave one while it is open */
 export function BriefComments({ d, base, busy, act }: { d: BriefPage; base: string; busy: string; act: Act }) {

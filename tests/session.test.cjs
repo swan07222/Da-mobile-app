@@ -244,9 +244,7 @@ test('password login, two-factor, sign-out, join, approval and online-only resto
       case 'logout':
         return response({});
       case 'join':
-        return response({ verifyToken: 'join', sentTo: 'test@example.test' });
-      case 'code/verify':
-        return data.verifyToken === 'join'
+        return data.account === 'test.name'
           ? response({ ...tokens('second'), account: { id: 'second', status } })
           : response({}, 400);
       case 'me':
@@ -262,8 +260,7 @@ test('password login, two-factor, sign-out, join, approval and online-only resto
   await api.signOut();
   await api.serverLogout();
   assert.equal(store.size, 0);
-  const join = await api.joinStart('Test', 'test@example.test', '');
-  const joined = await api.codeVerify(join.verifyToken, '123456');
+  const joined = await api.join('test.name', 'Test', 'sample-password', '');
   assert.equal(joined.account.status, 'pending');
   status = 'active';
   assert.equal((await api.me()).status, 'active');
@@ -271,7 +268,7 @@ test('password login, two-factor, sign-out, join, approval and online-only resto
   await assert.rejects(api.resume(), e => e.status === 0);
   await assert.rejects(api.post('/chat/test'), e => e.status === 0);
   assert.equal(api.accountId(), 'second');
-  assert.deepEqual(routes, ['login', 'two-factor', 'logout', 'join', 'code/verify', 'me']);
+  assert.deepEqual(routes, ['login', 'two-factor', 'logout', 'join', 'me']);
 });
 
 test('a mismatched profile cannot open another account on startup', async () => {
@@ -319,14 +316,14 @@ test('unsigned authentication requests omit bearer headers and a probe does not 
   const calls = [];
   const { api } = client(async (url, init) => {
     calls.push([url, init.headers.Authorization]);
-    return response(url.endsWith('/login') ? tokens('a') : { ok: true, verifyToken: 'sample' });
+    return response(url.includes('/auth/') ? tokens('a') : { ok: true });
   });
   await api.signIn('a', 'sample');
   assert.equal(await api.probe('https://other.test'), true);
-  await api.codeStart('a@example.test');
+  await api.join('a.name', 'A', 'sample-password', '');
   assert.deepEqual(calls.slice(1), [
     ['https://other.test/api/v1/app/release?platform=android', undefined],
-    ['https://example.test/api/v1/auth/code', undefined],
+    ['https://example.test/api/v1/auth/join', undefined],
   ]);
 });
 

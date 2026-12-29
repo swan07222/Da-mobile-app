@@ -57,7 +57,6 @@ export function onJobs(heard: () => void) {
     listeners.delete(heard);
   };
 }
-export const isRunning = (id: string) => running.has(id);
 const SMALL = 20 * 1024 * 1024;
 /** A small file arrives before Android would end an app in the background: no notice for it. size: undefined, not known */
 export const needsNotice = (size?: number) => size === undefined || size > SMALL;

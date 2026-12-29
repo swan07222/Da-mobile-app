@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { errorText, post } from '../../../services/api';
+import { ApiError, errorText, post } from '../../../services/api';
 import { type Directory, type Person, peopleGroups } from '../../../services/chat/directory';
-import { t, w } from '../../../services/i18n';
+import { findAccount } from '../../../services/features';
+import { fill, t, w } from '../../../services/i18n';
 import { Avatar, Button, Checkbox, Empty, Flash, Input, KeyboardScreen, ModalHead } from '../../components';
 import { useMotion } from '../../components/Motion';
 import { c, fs, type } from '../../theme';
@@ -79,6 +80,20 @@ export function People({
       }
     });
   }
+  // exactly this account name, which the list does not show (it may be an email address)
+  function findByName() {
+    const account = q.trim();
+    void act('find', async () => {
+      const id = await findAccount(account).catch(e => {
+        throw e?.status === 429 ? new ApiError(429, 'busy', t.find.busy) : e;
+      });
+      if (!id) return setError(fill(t.find.none, { name: account }));
+      const found = data?.people.find(p => p.id === id);
+      if (!grouping) return open(await direct(id), found?.name ?? account);
+      if (!have?.includes(id)) setPicked(x => (x.includes(id) ? x : [...x, id]));
+      setQ('');
+    });
+  }
   const pick = (p: Person) => {
     if (grouping) setPicked(x => toggled(x, p.id));
     else if (!busy) void act(p.id, async () => open(await direct(p.id), p.name));
@@ -114,6 +129,17 @@ export function People({
               onChangeText={setQ}
               autoFocus={!grouping}
             />
+            {!!q.trim() && data && (
+              <Button
+                kind="ghost"
+                small
+                icon="search"
+                title={fill(t.find.byName, { name: q.trim() })}
+                busy={busy === 'find'}
+                onPress={findByName}
+                style={{ alignSelf: 'flex-start', marginTop: 8 }}
+              />
+            )}
             {!grouping && data && data.people.length >= 2 && (
               <Button
                 kind="ghost"

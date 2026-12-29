@@ -1,4 +1,4 @@
-// A joined account waits for an admin (account.status 'pending'): this screen asks the platform again now and then
+// An account may wait for an admin (account.status 'pending'): this screen asks the platform again now and then
 // (/api/v1/auth/me) and goes on by itself once the account is active
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { type Account, errorText, me } from '../../../services/api';
 import { fmtTime } from '../../../services/format';
 import { fill, t, w } from '../../../services/i18n';
-import { Avatar, Button, Flash, JoinSteps } from '../../components';
+import { Avatar, Button, Flash } from '../../components';
 import { CompanyLogo } from '../../components/CompanyLogo';
 import { useAlive } from '../../hooks/useAlive';
 import { c, fs, r as radius, title as titleType, type } from '../../theme';
@@ -77,7 +77,6 @@ export default function Waiting({
             </View>
           </View>
           <Text style={[st.h1, titleType]}>{pending ? w('page.auth.waitForAnAdministratorTo') : t.appName}</Text>
-          {pending && <JoinSteps current={1} />}
           {pending ? <Text style={st.text}>{text}</Text> : <Flash kind="bad" text={text} />}
           {!!error && <Flash kind="bad" text={error} />}
           {!!answer && !error && <Flash text={answer} />}
