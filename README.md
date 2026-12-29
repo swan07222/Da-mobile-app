@@ -208,10 +208,10 @@ tests/                   Node tests, one file per topic; shared fakes in helpers
 - The sign-in comparison uses the website’s two `soundstage-*.webp` files from `frontend/public/img/home3d`. Both frames have the same crop. The display face is the site's Archivo at width 70 and weight 800. These assets are bundled so launch and sign-in work without a connection to an asset host.
 - For visual checks, use a separate debug application ID and the synthetic server in `tests/ui-site.cjs`. Check Chinese and English, short screens, keyboard focus, and the system's reduced-motion setting. The comparison should still respond to touch with animations disabled.
 
-## Not released yet
+## What a version needs from the website
 
-The role switcher, the co-admin switch and the black and grey theme are newer than version 1.0.12 (build 19). Deploy the
-website first: a site without `GET /api/v1/views` shows no role switcher.
+Version 1.0.13 (build 20) brings the role switcher, the co-admin switch and the black and grey theme. Deploy the website
+first: a site without `GET /api/v1/views` shows no role switcher.
 
 Everything since version 1.0.9 (build 16) needs the website changes made with them (`shared.places`, the guide in
 `can-download.json`, `path` in bell notices, the web ticket's language, `html.in-phone-app`): deploy the website first. Against an
