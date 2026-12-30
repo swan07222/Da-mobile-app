@@ -1,4 +1,4 @@
-// Model3D mobile app: the app's own screens for chat (with translation and files), notices, tasks (take, download, upload
+// Model3D mobile app: the app's own screens for chat (with translation and files), tasks (take, download, upload
 // results), briefs (feedback and samples) and the person's account. It talks to the platform's API and reads the platform's
 // pages as data (X-M3D-Page: 1). A page it has no screen for opens in it as the site shows it, signed in (screens/site/
 // SitePage.tsx). Signs in or joins as an app (tokens in secure storage), keeps a live connection while open, registers for phone
@@ -39,7 +39,7 @@ export default function App() {
   const waiting = Boolean(account?.status && account.status !== 'active');
   const active = state === 'in' && !!account && !required && !waiting && !account.mustSetPassword;
   useAppearance(active);
-  const { places, views, briefs } = usePlaces(active ? account : null, !!account);
+  const { places, views } = usePlaces(active ? account : null, !!account);
 
   useEffect(() => {
     if (!agreed) return;
@@ -69,7 +69,6 @@ export default function App() {
         account={account}
         places={places}
         views={views}
-        briefs={briefs}
         onAccount={signedIn}
         signOut={signOut}
         onRequired={setRequired}
