@@ -172,7 +172,8 @@ src/
     online.ts, form.ts   Connectivity, bounded read reuse and form encoding
     live.ts, badges.ts   WebSocket lifecycle and foreground unread counts
     places.ts, views.ts, reader.ts, briefs.ts, client.ts
-                         What the account may open, whole and by role, the briefs and a client's packages, read as data
+                         What the account may open, whole and by role, the tabs of the home screen, the briefs and a client's
+                         packages, read as data
     notify.ts            Which screen an address of the site opens (alerts, links in chats)
     privacy.ts, device.ts
                          What was agreed to on this phone, and phone notifications
@@ -183,6 +184,8 @@ src/
                          Private files and the Android transfer service
     cache.ts, drafts.ts, unsaved.ts
                          Encrypted copies for offline use, typed words, and what a sign-out would lose
+    failure.ts, fileErrors.ts
+                         What went wrong with a request or a file, in words
     diagnostics.ts       Fixed categories of errors and crashes sent to the platform
     features/            Teams, trials, projects, first steps and people as data; import it as services/features (index.ts)
     i18n/                Translations (zh.ts, en.ts) and the language in use; import it as services/i18n (index.ts)
@@ -193,8 +196,8 @@ src/
     app/                 Session, places and update hooks used by App.tsx, and the navigator
     components/          Shared controls, one per file; import them from components/index.ts
     hooks/               Page data (usePageData.ts, under useRemote.ts and useSitePage.ts), focus refresh, clock, keyboard and mounted state
-    screens/             One folder per feature: account, briefs, chat, client, home, tasks (shots), work (general
-                         tasks), site (guide, video and pages of the site)
+    screens/             One folder per feature: account, briefs, chat, client, home, projects, start (first steps), tasks (shots),
+                         teams, trials, work (general tasks), site (guide, video and pages of the site)
                          A screen puts its parts together; its state is in the use*.ts hooks beside it
     theme.ts             Colours, sizes and fonts
     festivals.ts, festivalDates.json
@@ -207,7 +210,7 @@ tests/                   Node tests, one file per topic; shared fakes in helpers
 ```
 
 - Keep domain operations in TypeScript services. Pass typed results to screens. Use `api` for authenticated JSON, `page` for site pages and `postForm` for website forms. Check session identity across asynchronous work that touches local files or preferences.
-- Keep two-space indentation, single quotes and explicit types at API boundaries. Biome lints hand-written JS and TS. The formatter check covers the newly separated modules, screens and their tests. Run `npx biome format --write <file>` when editing those files.
+- Keep two-space indentation, single quotes and explicit types at API boundaries. Biome lints the hand-written JS and TS and checks its format; `biome.json` lists the files. Run `npx biome format --write <file>` after editing one.
 - Edit mobile translations in `src/services/i18n/zh.ts` and `en.ts`. Regenerate `src/services/site-words.ts` with `node scripts/site-words.mjs` when the sibling website's dictionaries change or a screen starts to use another of its words; `tests/words.test.cjs` fails when one is missing or no longer used. A name built at run time counts for every word it can become (`w(\`work.terms.rounds${n}\`)`). Change generated native code through `plugins/` and prebuild in a fresh directory.
 - Run `npm run benchmark` to time grouping and suggestions for 5,000 synthetic contacts and 1,000 pins. It also measures client overhead for 1,100 uncached reads across 50 simulated sessions without network traffic. It reports Node medians after warm-up. See **Checking a release** for the separate database and device tests.
 
