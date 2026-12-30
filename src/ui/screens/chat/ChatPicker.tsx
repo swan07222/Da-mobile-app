@@ -1,175 +1,190 @@
-import { useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import categories from '../../../../assets/emoji.json';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  BackHandler,
+  FlatList,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import own from '../../../../assets/emoji.json';
+import { type Gif, gifUri, keepIcon, loadArt, recentIcons } from '../../../services/chat/art';
+import { codeOf } from '../../../services/chat/icons';
 import { lang, w } from '../../../services/i18n';
-import { Icon } from '../../components';
 import { useMotion } from '../../components/Motion';
 import { c, fs, r, type } from '../../theme';
+import { useArt } from './useArt';
 
-export type Gif = { id: string; en: string; zh: string; gif: string; png: string };
+const HEIGHT = 300;
+const ICON = 46;
+const GIF = 88;
+const PAD = 8;
 
-export function pickerLabel(allowGif: boolean) {
-  if (lang === 'zh') return allowGif ? '表情与动图' : '表情';
-  return allowGif ? 'Emoji & GIFs' : 'Emoji';
-}
-
-export function GifPreview({ item }: { item: Gif }) {
-  const motion = useMotion();
-  const uri = motion ? 'data:image/gif;base64,' + item.gif : 'data:image/png;base64,' + item.png;
-  return <Image accessible={false} source={{ uri }} style={st.picture} />;
-}
-
-function Tab({
-  label,
-  active,
-  onPress,
-  primary,
-}: {
-  label: string;
-  active: boolean;
-  onPress: () => void;
-  primary?: boolean;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      style={({ pressed }) => [st.tab, (pressed || active) && st.hover, active && primary && st.selected]}
-    >
-      <Text style={[st.label, !primary && st.small, !active && st.muted, active && primary && st.selectedText]}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
+/**
+ * Icons and GIFs below the message box, in the keyboard's place. An icon goes into the text and the picker stays; a GIF is sent
+ * at once. sendGif: none while a message is edited. Until the site's list is there the icons are the app's own few.
+ */
 export function ChatPicker({
   close,
   insert,
-  attach,
+  sendGif,
 }: {
   close: () => void;
   insert: (icon: string) => void;
-  attach?: (gif: Gif) => void;
+  sendGif?: (gif: Gif, v: string) => void;
 }) {
+  const { pack, failed } = useArt();
   const motion = useMotion();
-  const [category, choose] = useState(0);
-  const [animated, showGifs] = useState(false);
-  const gifs: Gif[] = animated && attach ? require('../../../../assets/gifs.json') : [];
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  // As it was when the picker opened: the icons do not move while they are pressed
+  const [recent] = useState(recentIcons);
+  const [tab, setTab] = useState<number | 'gif' | 'recent'>(recent.length ? 'recent' : 0);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      close();
+      return true;
+    });
+    return () => sub.remove();
+  }, [close]);
+  /** Each icon's name, and the icon each picture shows */
+  const { names, shows } = useMemo(() => {
+    const all = pack?.groups.flatMap(g => g.icons) ?? [];
+    return {
+      names: new Map(all.map(([icon, zh, en]) => [icon, lang === 'zh' ? zh : en])),
+      shows: new Map(all.map(([icon]) => [codeOf(icon), icon])),
+    };
+  }, [pack]);
+  const groups = pack
+    ? pack.groups.map(g => ({ name: g[lang], icons: g.icons.map(([icon]) => icon) }))
+    : own.map(g => ({ name: g[lang], icons: g.icons }));
+  const at = tab === 'gif' && !sendGif ? 0 : tab;
+  const icons = at === 'gif' ? [] : at === 'recent' ? recent : (groups[at] ?? groups[0]).icons;
+  const room = width - 2 * PAD;
+  const columns = Math.max(1, Math.floor(room / (at === 'gif' ? GIF : ICON)));
+  const wide = { width: room / columns };
+  const pill = (key: typeof tab, name: string) => (
+    <Pressable
+      key={key}
+      accessibilityRole="button"
+      accessibilityState={{ selected: at === key }}
+      onPress={() => setTab(key)}
+      style={({ pressed }) => [st.tab, (pressed || at === key) && { backgroundColor: c.hover }]}
+    >
+      <Text style={[st.name, at === key && st.on]}>{name}</Text>
+    </Pressable>
+  );
+  const note = failed ? (
+    <View style={st.note}>
+      <Text style={st.noteText}>{w('chat.ChatPicker.failed')}</Text>
+      <Pressable accessibilityRole="button" onPress={() => void loadArt(true)} style={st.again}>
+        <Text style={st.againText}>{w('chat.ChatPicker.retry')}</Text>
+      </Pressable>
+    </View>
+  ) : pack ? null : (
+    <View style={st.note}>
+      <Text style={st.noteText}>{w('chat.ChatPicker.loading')}</Text>
+    </View>
+  );
   return (
-    <Modal transparent visible onRequestClose={close} animationType={motion ? 'fade' : 'none'}>
-      <View style={st.backdrop}>
-        <Pressable accessible={false} onPress={close} style={StyleSheet.absoluteFill} />
-        <View style={st.panel} accessibilityViewIsModal>
-          <View style={st.header}>
-            <Text accessibilityRole="header" style={st.title}>
-              {pickerLabel(!!attach)}
-            </Text>
+    <View style={[st.panel, { height: HEIGHT + insets.bottom, paddingBottom: insets.bottom }]}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={st.tabs}
+        contentContainerStyle={st.tabsIn}
+        accessibilityLabel={w('chat.ChatPicker.title')}
+      >
+        {sendGif && pill('gif', 'GIF')}
+        {recent.length > 0 && pill('recent', w('chat.ChatPicker.recent'))}
+        {groups.map((g, i) => pill(i, g.name))}
+      </ScrollView>
+      {note}
+      {at === 'gif' && sendGif ? (
+        <FlatList
+          key={`gif${columns}`}
+          data={pack?.gifs}
+          numColumns={columns}
+          keyExtractor={g => g.id}
+          contentContainerStyle={st.list}
+          initialNumToRender={4}
+          windowSize={3}
+          renderItem={({ item }) => {
+            const still = motion ? undefined : shows.get(item.id);
+            return (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={item[lang]}
+                onPress={() => pack && sendGif(item, pack.v)}
+                style={({ pressed }) => [st.gif, wide, pressed && { backgroundColor: c.hover }]}
+              >
+                {still ? (
+                  <Text style={st.still}>{still}</Text>
+                ) : (
+                  <Image source={{ uri: gifUri(item.id, pack?.v ?? '') }} style={st.picture} />
+                )}
+              </Pressable>
+            );
+          }}
+        />
+      ) : (
+        <FlatList
+          key={`${at}${columns}`}
+          data={icons}
+          numColumns={columns}
+          keyExtractor={icon => icon}
+          contentContainerStyle={st.list}
+          initialNumToRender={7}
+          windowSize={5}
+          getItemLayout={(_, index) => ({ length: ICON, offset: ICON * index, index })}
+          renderItem={({ item }) => (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={w('common.close')}
-              style={st.close}
-              onPress={close}
+              accessibilityLabel={names.get(item) || item}
+              onPress={() => {
+                keepIcon(item);
+                insert(item);
+              }}
+              style={({ pressed }) => [st.icon, wide, pressed && { backgroundColor: c.hover }]}
             >
-              <Icon name="x" size={19} color={c.text} />
+              <Text style={st.glyph} allowFontScaling={false}>
+                {item}
+              </Text>
             </Pressable>
-          </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={st.body}>
-            {attach && (
-              <View style={st.tabs}>
-                <Tab primary label={pickerLabel(false)} active={!animated} onPress={() => showGifs(false)} />
-                <Tab primary label={lang === 'zh' ? '动图' : 'GIFs'} active={animated} onPress={() => showGifs(true)} />
-              </View>
-            )}
-            {animated && attach ? (
-              <View style={st.grid}>
-                {gifs.map(item => (
-                  <Pressable
-                    key={item.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={item[lang]}
-                    onPress={() => {
-                      attach(item);
-                      close();
-                    }}
-                    style={({ pressed }) => [st.tile, pressed && st.hover]}
-                  >
-                    <GifPreview item={item} />
-                  </Pressable>
-                ))}
-              </View>
-            ) : (
-              <>
-                <View style={st.groups}>
-                  {categories.map((group, i) => (
-                    <Tab key={group.en} label={group[lang]} active={category === i} onPress={() => choose(i)} />
-                  ))}
-                </View>
-                <View style={st.grid}>
-                  {categories[category].icons.map(icon => (
-                    <Pressable
-                      key={icon}
-                      accessibilityRole="button"
-                      accessibilityLabel={icon}
-                      onPress={() => {
-                        insert(icon);
-                        close();
-                      }}
-                      style={({ pressed }) => [st.emoji, pressed && st.hover]}
-                    >
-                      <Text style={st.glyph}>{icon}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </>
-            )}
-          </ScrollView>
-        </View>
-      </View>
-    </Modal>
+          )}
+        />
+      )}
+    </View>
   );
 }
+
 const st = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    padding: 12,
-    backgroundColor: 'rgba(0,0,0,0.42)',
+  panel: { backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line },
+  tabs: { flexGrow: 0 },
+  tabsIn: { gap: 4, paddingHorizontal: PAD, paddingVertical: 4 },
+  tab: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', borderRadius: r },
+  name: { fontSize: fs.sm, color: c.text2, ...type(400) },
+  on: { color: c.ink, ...type(700) },
+  note: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 16,
   },
-  panel: {
-    width: '100%',
-    maxWidth: 400,
-    maxHeight: '94%',
-    backgroundColor: c.surface,
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingLeft: 16,
-    paddingRight: 6,
-    paddingVertical: 4,
-    borderBottomWidth: 1,
-    borderColor: c.line,
-  },
-  title: { flex: 1, fontSize: fs.lg, color: c.text, ...type(700) },
-  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  body: { padding: 12, gap: 8 },
-  tabs: { flexDirection: 'row', backgroundColor: c.subtle, padding: 4, borderRadius: 12 },
-  groups: { flexDirection: 'row' },
-  tab: { minHeight: 44, flex: 1, borderRadius: r, alignItems: 'center', justifyContent: 'center' },
-  label: { fontSize: fs.sm, color: c.text, ...type(600) },
-  small: { fontSize: fs.xs },
-  muted: { color: c.muted },
-  hover: { backgroundColor: c.hover },
-  selected: { backgroundColor: c.act },
-  selectedText: { color: c.actInk },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  tile: { width: '25%', padding: 4, borderRadius: r },
-  picture: { width: '100%', aspectRatio: 1, borderRadius: r },
-  emoji: { width: '16.6666%', minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: r },
-  glyph: { fontSize: 26 },
+  noteText: { fontSize: fs.sm, color: c.muted, ...type(400) },
+  again: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
+  againText: { fontSize: fs.sm, color: c.ink, textDecorationLine: 'underline', ...type(600) },
+  list: { paddingHorizontal: PAD, paddingBottom: PAD },
+  icon: { height: ICON, alignItems: 'center', justifyContent: 'center', borderRadius: r },
+  glyph: { fontSize: 28 },
+  gif: { height: GIF, alignItems: 'center', justifyContent: 'center', borderRadius: r },
+  picture: { width: 76, height: 76, borderRadius: r },
+  still: { fontSize: 52 },
 });

@@ -65,6 +65,10 @@ test('mobile text stays legible on primary, secondary, warning and error surface
   const day = palette('light');
   const night = palette('dark');
   assert.notEqual(day.bg, night.bg);
+  // one's own message and the badges have the website's colours, day and night (its base.css and chat.css)
+  const own = ({ ink, onInk, onInkMeta, onInkAct, red }) => [ink, onInk, onInkMeta, onInkAct, red];
+  assert.deepEqual(own(day), ['#111827', '#ffffff', '#a9a9a5', '#8ab4f8', '#c8202b']);
+  assert.deepEqual(own(night), ['#edf1f6', '#111827', '#a9a9a5', '#175ec4', '#ff6b73']);
   assert.deepEqual(palette(null), day);
   const luminance = hex =>
     hex
@@ -92,7 +96,7 @@ test('mobile text stays legible on primary, secondary, warning and error surface
     ['text', 'fresh'],
     ['onInkAct', 'ink'],
     ['onInkBad', 'ink'],
-    ['work', 'ink'],
+    ['onInk', 'act'],
     ['testText', 'testBg'],
     ['actInk', 'review'],
     ['faint', 'fresh'],

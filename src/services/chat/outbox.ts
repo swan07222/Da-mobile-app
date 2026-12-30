@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { api, checkSession, sessionId } from '../api';
 import { appendFile, discardUpload, localFile } from '../files';
 import { createListeners } from '../listeners';
+import { fileWord } from './icons';
 import type { Msg, Pending, Reply } from './messages';
 
 const reply = z.looseObject({
@@ -144,7 +145,10 @@ export function unsentChats(): Map<string, { draft: string; failed?: string }> {
     return new Map(
       Object.entries(readAll()).map(([id, x]) => {
         const last = x.items.filter(i => !sending.has(i.cid)).at(-1);
-        return [id, { draft: x.draft, failed: last && (last.text || (last.voice ? '' : last.upload?.name || '')) }];
+        return [
+          id,
+          { draft: x.draft, failed: last && (last.text || (last.voice ? '' : fileWord(last.upload?.name || ''))) },
+        ];
       }),
     );
   } catch {

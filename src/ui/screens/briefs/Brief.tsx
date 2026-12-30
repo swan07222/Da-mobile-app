@@ -17,7 +17,7 @@ import { noClient } from './parts';
 
 export default function Brief({ id }: { id: string }) {
   const base = `/briefs/${encodeURIComponent(id)}`;
-  const of = useSitePage<BriefPage>(base, `brief-${id}`);
+  const of = useSitePage<BriefPage>(base, `brief-${id}`, '', 'brief');
   const title = of.d?.brief.title ?? t.briefsTab;
   const files = useFiles(`brief:${id}:`, title, { name: 'Brief', params: { id, title } });
   const { reload: read } = of;

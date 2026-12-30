@@ -80,7 +80,7 @@ export default function Me({
 
       <RoleSwitcher choices={role.choices} choose={role.choose} />
 
-      <Features account={account} view={role.view} waiting={waiting} />
+      <Features account={account} view={role.view} places={role.places} waiting={waiting} />
 
       <PendingTransfers groups={places?.work ?? []} />
       <ZipSpace />

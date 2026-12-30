@@ -3,7 +3,7 @@
 // waits there, the site says (GET /api/v1/views?view=); chats and the account are in every view.
 import storage from 'expo-sqlite/kv-store';
 import { type Account, ApiError, api } from './api';
-import { lang } from './i18n';
+import { lang, t } from './i18n';
 import type { HomeTab } from './notify';
 import { orgsIn, PAGES, type Places, type Project, placesOf } from './places';
 
@@ -11,6 +11,19 @@ import { orgsIn, PAGES, type Places, type Project, placesOf } from './places';
 const VIEWS = ['admin', 'review', 'leader', 'tasker', 'client'] as const;
 export type View = (typeof VIEWS)[number];
 const isView = (key: unknown): key is View => VIEWS.some(v => v === key);
+
+/** Which view each role belongs to (website app/web/views.js). A team leader's comes from the teams, not from a role */
+const ROLE_VIEW: Record<string, View> = {
+  superadmin: 'admin',
+  admin: 'admin',
+  review: 'review',
+  tasker_online: 'tasker',
+  tasker_offline: 'tasker',
+  client: 'client',
+};
+/** The views that do shots: the others have no workbench among their tabs. '': an account shown whole */
+const WORKS: (View | '')[] = ['', 'leader', 'tasker'];
+export const worksIn = (view: View | '') => WORKS.includes(view);
 
 /** Signed in for clients alone. An account with no role yet is a newcomer, not a client */
 export const clientOnly = (a: Pick<Account, 'roles'>) => a.roles.length > 0 && a.roles.every(r => r === 'client');
@@ -26,9 +39,22 @@ export type RoleMenu = Named & { view: View; waiting: number; menu: Group[] };
 /** One view as the app shows it */
 export type RoleView = { view: View; name: string; waiting: number; places: Places };
 
-/** The views of this person with the menu of each; none with fewer than two, and none on a site from before them */
-export async function loadViews(): Promise<RoleMenu[]> {
-  const ask = (query = '') => api<Answer>(`/api/v1/views${query}`);
+/** The view of an account whose roles all belong to one; '' for several (or for a newcomer without any) */
+export function onlyView({ roles }: Pick<Account, 'roles'>): View | '' {
+  const has = new Set(roles.flatMap(r => ROLE_VIEW[r] ?? []));
+  return has.size === 1 ? [...has][0] : '';
+}
+
+/**
+ * The views of this person with the menu of each; none with fewer than two, and none on a site from before them. One that could
+ * not be read stays as it was (before). A menu is never empty: one that is could not be made (places.ts loadPlaces)
+ */
+export async function loadViews(before: RoleMenu[] = []): Promise<RoleMenu[]> {
+  const ask = async (query = '') => {
+    const answer = await api<Answer>(`/api/v1/views${query}`);
+    if (!answer.menu.length) throw new Error('No menu');
+    return answer;
+  };
   let first: Answer;
   try {
     first = await ask();
@@ -39,9 +65,12 @@ export async function loadViews(): Promise<RoleMenu[]> {
   const views = first.views.filter(v => isView(v.key));
   if (views.length < 2) return [];
   const others = views.filter(v => v.key !== first.view);
-  const answers = [first, ...(await Promise.all(others.map(v => ask(`?view=${v.key}`))))];
+  const asked = await Promise.allSettled(others.map(v => ask(`?view=${v.key}`)));
+  const failed = asked.find((x, i) => x.status === 'rejected' && !before.some(m => m.view === others[i].key));
+  if (failed?.status === 'rejected') throw failed.reason;
+  const answers = [first, ...asked.flatMap(x => (x.status === 'fulfilled' ? [x.value] : []))];
   return views.flatMap(({ key, zh, en }) => {
-    const menu = answers.find(a => a.view === key)?.menu;
+    const menu = answers.find(a => a.view === key)?.menu ?? before.find(m => m.view === key)?.menu;
     // an answer counts nothing for the view it shows, so the number comes from the answer about another one
     const waiting = Math.max(...answers.map(a => a.views.find(v => v.key === key)?.n ?? 0));
     return menu && isView(key) ? [{ view: key, zh, en, waiting, menu }] : [];
@@ -74,7 +103,39 @@ export function placesIn(of: Pick<RoleMenu, 'view' | 'menu'>, whole: Places, own
       pages: PAGES.filter(key => keys.has(key)),
     },
   });
-  return { ...places, offline: whole.offline.filter(x => orgs.offline.has(x.org) || own(x.org)), me: whole.me };
+  const offline = whole.offline.filter(x => orgs.offline.has(x.org) || own(x.org));
+  return shownIn(of.view, { ...places, offline, me: whole.me });
+}
+
+/**
+ * The places a role has on the phone. Admins open every brief, though their menu lists only the page they publish them on; and who
+ * looks after work groups without working in them finds the workbenches among the other pages
+ */
+export function shownIn(view: View | '', p: Places): Places {
+  if (worksIn(view)) return p;
+  const benches = (list: Places['work'], page: string) =>
+    list.map(x => ({
+      href: `/${x.org}/${page}`,
+      name: x.name,
+      group: t.tasks,
+      ...(x.badge ? { badge: x.badge } : {}),
+    }));
+  return {
+    ...p,
+    briefs: p.briefs || view === 'admin',
+    work: [],
+    offline: [],
+    more: [...p.more, ...benches(p.work, 'work'), ...benches(p.offline, 'offline')],
+  };
+}
+
+/**
+ * What waits behind the Me tab: in the other roles, and in what is listed there for the one shown (its pages, announcements to
+ * confirm, team: join requests and invitations)
+ */
+export function waitingInMe(others: { waiting: number }[], p: Places | null, team: number) {
+  const pages = p ? [...p.pages, ...p.more].reduce((n, x) => n + (x.badge ?? 0), p.announcements ?? 0) : 0;
+  return others.reduce((n, x) => n + x.waiting, pages + team);
 }
 
 export type Asked = { tab?: HomeTab; org?: string; project?: string };

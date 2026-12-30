@@ -135,14 +135,9 @@ test('the shot a message is about waits with the draft and goes with the message
 
 test('a captioned GIF keeps its bytes, reply and id when retried after a restart', async () => {
   const { disk, state, boot } = phone();
-  const gif = require('../assets/gifs.json')[0];
-  const upload = {
-    uri: 'cache/hello.gif',
-    name: 'hello.gif',
-    type: 'image/gif',
-    size: Buffer.from(gif.gif, 'base64').length,
-  };
-  disk.set(upload.uri, gif.gif);
+  const bytes = 'GIF89a…';
+  const upload = { uri: 'cache/hello.gif', name: 'hello.gif', type: 'image/gif', size: bytes.length };
+  disk.set(upload.uri, bytes);
   state.answer = offline;
   const reply = { seq: 9, from: 'sam', fromName: 'Sam', text: 'Hi', file: '' };
   await assert.rejects(
@@ -159,7 +154,7 @@ test('a captioned GIF keeps its bytes, reply and id when retried after a restart
     assert.equal(form.get('cid'), 'message-2');
     assert.equal(form.get('text'), 'Hello 👋');
     assert.equal(form.get('replyTo'), '9');
-    assert.equal(disk.get(form.get('file')), gif.gif);
+    assert.equal(disk.get(form.get('file')), bytes);
     return { message: { seq: 10 } };
   };
   await box.send(item);

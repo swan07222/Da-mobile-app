@@ -20,17 +20,24 @@ What they show comes from the site as data: every site page answers JSON (`{page
 - **Chat**: conversations and project channels, text, photos (taken with the camera or up to nine picked at once, shown before
   they are sent) and files (opened or saved through the share sheet), links, shots shared from the website, a full-screen photo
   viewer with zoom, unread counts, live updates while open. A message the connection lost is sent again by itself within a day;
-  one the site refused waits for a tap (`src/services/chat/resend.ts`). Lists show small copies of photos (`?thumb=1`). Long-press a message: reply (a quote of the
+  one the site refused waits for a tap (`src/services/chat/resend.ts`). Lists show small copies of photos (`?thumb=1`), never of a GIF, which would
+  stand still. The icons and GIFs of the picker come from the site while the app runs (`/static/chat-art/pack.json`,
+  `src/services/chat/art.ts`); `assets/emoji.json` holds the few shown until that list is there. One icon or a GIF sent alone is shown
+  large, without a bubble. Android shows the site's moving icons (animated WebP; `plugins/android-packaging.js` sets
+  `expo.webp.animated=true`), an iPhone those the site also has as a GIF. Credit: Noto Emoji Animation, © Google LLC, CC BY 4.0
+  (https://googlefonts.github.io/noto-emoji-animation), made smaller. Long-press a message: reply (a quote of the
   message answered; a tap on it shows that message), react (8 emoji, the same chips as on the website and the desktop app),
   copy, forward (to up to 10 chats, or people one has no chat with yet), edit, recall (it leaves a line) and delete (it leaves nothing, for everyone, at any time: in a
   chat of two any message, in a group one's own and for its owner everybody's; `src/services/chat/deleted.ts`). With the message field empty, hold the microphone to record and release to send.
   Slide up and release to cancel. Recordings shorter than 0.8 seconds are discarded. The limit is five minutes.
   Leaving the chat or switching apps cancels recording. Groups: make one from
-  New chat, then the group button in the chat's title: rename, add people, the owner takes people out, leave.
+  **New group** above the chats; the group button in the chat's title: rename, add people, the owner takes people out, leave.
+  The field above the chats finds chats, teams and people (`GET /chat/api/people`, and an exact account name), also those one has no
+  chat with yet. In a chat of two the menu in the title invites the other one to a team one manages.
   Messages are kept encrypted on the server (AES-256-GCM, `MODEL3D_CHAT_KEY`) and travel over HTTPS.
 - **Translation**: long-press a message → Translate (`/chat/api/c/:id/messages/:seq/translate`).
-- **Notices**: a tap opens the page the notice names, in the app's own screen or as a page of the site. Announcements have
-  their own list beside them: read, confirm, open their files.
+- **Announcements** (under Me): search, read, confirm, open their files. What a phone notification is about opens in the app's own
+  screen or as a page of the site; one that names no page opens the chats.
 - **Tasks** (whoever has a work group's workbench or works in a project of general tasks): the workbench tabs (To do, Needs fix, In
   review, Approved…) from `/<org>/work…`; a shot shows its clocks, review reasons, notes and marked frames; take it (alone, or
   with its download), download its task ZIP to the phone (then open or share it), upload the finished result ZIP (resumable, in
@@ -50,7 +57,7 @@ What they show comes from the site as data: every site page answers JSON (`{page
 - **Pages of the site** (assigning, review, accounts, tutorials…): Me lists what the account's website menu has beyond the app's own
   screens. They open in a web view, signed in through a one-time address (`POST /api/v1/auth/web-ticket`), without the site's bar
   and menu (`src/ui/screens/site/SitePage.tsx`). Links to anywhere else open in the phone's browser.
-- **Briefs** (team leads; the tab shows when the site lets the account open `/briefs`): read briefs and their attachments,
+- **Briefs** (team leads and admins): read briefs and their attachments,
   leave feedback, upload the team's sample (in pieces with a percentage; one request to a site without that route). An unsent
   comment or note stays as a draft. Publishing briefs stays on the website (admins only).
 - **Teams** (`src/services/features/teams.ts`, `src/ui/screens/teams/`): one's own teams, search and ask to join, invitations; a
@@ -68,8 +75,10 @@ What they show comes from the site as data: every site page answers JSON (`{page
   own question or the switch under Me keeps them off for that account.
 - **Holiday banners** appear on sign-in and Home for 21 observances. Bundled illustrations and dates work offline. Banners refresh at Beijing midnight and when the app resumes. The lunar and solar term calendar covers 2025–2050.
 - Tabs follow what the site says the account may open (`shared.places` with every page, read in `src/services/places.ts`): Chats,
-  Notices, Tasks, Briefs, Projects (clients), Me. An older site is read by its menu.
-- **Role switcher** (under Me; whoever has two or more roles): one role's places at a time, or all together. The site says what each role
+  Tasks, Briefs, Projects (clients), Me. An older site is read by its menu. What could not be read stays as it was
+  (`src/services/reader.ts` asks again), so a failed request takes no tab away.
+- **Roles** (under Me; whoever has two or more): one button shows the role in use and opens the list of all, with what waits in
+  each. The tabs and the pages under Me are that role's, at once, until another is chosen. The site says what each role
   view holds (`GET /api/v1/views?view=`, its menu with each group's `projects[]`); the app derives none of it
   (`src/services/views.ts`).
 
@@ -162,9 +171,9 @@ src/
     api/                 Session, HTTP requests, sign-in steps; import it as services/api (index.ts)
     online.ts, form.ts   Connectivity, bounded read reuse and form encoding
     live.ts, badges.ts   WebSocket lifecycle and foreground unread counts
-    places.ts, briefs.ts, client.ts
-                         What the account may open, the briefs and a client's packages, read as data
-    notify.ts            Which screen an address of the site opens (alerts, notices, links in chats)
+    places.ts, views.ts, reader.ts, briefs.ts, client.ts
+                         What the account may open, whole and by role, the briefs and a client's packages, read as data
+    notify.ts            Which screen an address of the site opens (alerts, links in chats)
     privacy.ts, device.ts
                          What was agreed to on this phone, and phone notifications
     jobs.ts, fetchFile.ts
@@ -184,7 +193,7 @@ src/
     app/                 Session, places and update hooks used by App.tsx, and the navigator
     components/          Shared controls, one per file; import them from components/index.ts
     hooks/               Page data (usePageData.ts, under useRemote.ts and useSitePage.ts), focus refresh, clock, keyboard and mounted state
-    screens/             One folder per feature: account, briefs, chat, client, home, notices, tasks (shots), work (general
+    screens/             One folder per feature: account, briefs, chat, client, home, tasks (shots), work (general
                          tasks), site (guide, video and pages of the site)
                          A screen puts its parts together; its state is in the use*.ts hooks beside it
     theme.ts             Colours, sizes and fonts
@@ -210,6 +219,9 @@ tests/                   Node tests, one file per topic; shared fakes in helpers
 
 ## What a version needs from the website
 
+Version 1.0.14 (build 21) brings the icons and GIFs, one search for everybody and the lists of each role. It reads the icons from the
+site's `/static/chat-art`: without them the picker has only a small list of its own.
+
 Version 1.0.13 (build 20) brings the role switcher, the co-admin switch and the black and grey theme. Deploy the website
 first: a site without `GET /api/v1/views` shows no role switcher.
 
@@ -224,7 +236,7 @@ Raise `version` and `androidVersionCode` before a release.
 
 - Deploy the website backend changes first. Small photo copies, resumable brief samples and the `js` and `native` error kinds need them; against an older site the app shows full photos and sends a sample in one request. Chat advertises `boundedReads` and accepts `readThroughSeq`. The app withholds receipts on older servers. The small `/{org}/work/api/v1/deadlines` endpoint falls back to the workbench on HTTP 404.
 - The server owns accounts, permissions, tasks and chat. Startup verifies the current account online, and shows only kept copies until it could. TanStack Query reuses contacts and quick replies for up to 60 seconds within a session. Other concurrent reads share an in-flight promise that is removed on success or failure. Writes and connection changes invalidate those reads. Chat messages are the only thing sent again automatically, with the id that keeps them from being saved twice. The app never queues business actions for automatic replay.
-- Visible conversations and notices supply their own badge totals. Typing signals do not refresh lists or badges. Covered lists pause live refreshes and recheck when the user returns.
+- The visible chat list supplies its own badge total. Typing signals do not refresh lists or badges. Covered lists pause live refreshes and recheck when the user returns.
 - SQLite stores pinned conversation IDs, the diagnostic preference and transfer metadata per site and account. The first use imports legacy pins and pending ZIP records. ZIP contents stay in private files. SQLite is not separately encrypted. Refresh credentials remain in SecureStore.
 - Error reporting is on until the person turns it off under Me. A render failure, another error in the app's code, and on Android 11+ a crash or freeze found at the next start each send a fixed category to the platform's authenticated app error endpoint. The server records the account and app version. A separate switch covers transfer error types. Neither includes exception text, filenames or stack traces. The server stores the Android build with the version. Its local /metrics endpoint counts accepted reports by category only. The optional Prometheus rule in `scripts/mobile-alerts.yml` starts at five reports of one kind in ten minutes. Adjust this sample threshold to the installation's traffic before enabling alerts.
 - File uploads use the React Native XHR transport through `whatwg-fetch` so local URI parts stream from the device. The default Expo 58 fetch serializer rejects these parts before sending a request. Other requests still use Expo fetch.

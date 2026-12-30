@@ -23,7 +23,7 @@ test('only contacts and quick replies reuse completed reads, within one session 
     '/chat/api/conversations',
     '/api/v1/auth/me',
     '/org/work',
-    '/notices/api',
+    '/api/v1/views',
     '/chat/api/c/1/messages',
   ]) {
     const [a, b] = await Promise.all([read(path), read(path)]);
@@ -78,6 +78,11 @@ test('a failed shared read can be retried immediately', async () => {
   assert.equal(await read(), 5);
 });
 
+test('a badge says 99+ above 99', () => {
+  const { badgeText } = service('badges', { react: {}, 'react-native': {}, './live': {}, './api': {} });
+  assert.deepEqual([1, 99, 100, 2500].map(badgeText), ['1', '99', '99+', '99+']);
+});
+
 test('typing causes zero badge/list reads, mixed events still refresh, and inactive badges stay idle', async () => {
   const timers = new Set(),
     listeners = new Set(),
@@ -126,7 +131,7 @@ test('typing causes zero badge/list reads, mixed events still refresh, and inact
       },
     },
   );
-  const { useBadgeSync } = service(
+  const { useChatBadge } = service(
     'badges',
     {
       react: {
@@ -140,7 +145,7 @@ test('typing causes zero badge/list reads, mixed events still refresh, and inact
       './api': {
         api: async path => {
           calls.push(path);
-          return { total: 4, unread: 7 };
+          return { total: 4 };
         },
       },
     },
@@ -151,10 +156,9 @@ test('typing causes zero badge/list reads, mixed events still refresh, and inact
   socket.onopen();
   let listEvents = 0;
   const offList = live.on('chat', () => listEvents++);
-  useBadgeSync('chat', false, () => assert.fail('visible list supplies the count'));
-  useBadgeSync('notice', true, n => updates.push(n));
+  useChatBadge(false, () => assert.fail('visible list supplies the count'));
   await flush();
-  assert.deepEqual(calls.splice(0), ['/notices/api?limit=1']);
+  assert.deepEqual(calls, []);
   for (let i = 0; i < 10; i++) {
     emit('chat', { id: 'room', typing: i % 2 === 0 });
     await flush();
@@ -165,14 +169,14 @@ test('typing causes zero badge/list reads, mixed events still refresh, and inact
   assert.equal(listEvents, 1);
   assert.deepEqual(calls, []);
   offList();
-  useBadgeSync('chat', true, n => updates.push(n));
+  useChatBadge(true, n => updates.push(n));
   for (let i = 0; i < 20; i++) emit('chat', { id: 'room' });
   await flush();
   assert.deepEqual(calls.splice(0), ['/chat/api/unread']);
+  // a notice of the site is not a message
   emit('notice', { read: true });
   await flush();
-  assert.deepEqual(calls.splice(0), ['/notices/api?limit=1']);
-  assert.deepEqual(updates, [7, 4, 7]);
+  assert.deepEqual([calls, updates], [[], [4]]);
   emit('chat', { id: 'room' });
   for (const fn of listeners) fn('background');
   await flush();

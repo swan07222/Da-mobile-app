@@ -1,6 +1,4 @@
 // Project briefs for team leads, read from the website's own pages (pages/briefs.tsx and pages/brief.tsx) as data
-import { page } from './api';
-
 export type Att = { idx: number; name: string; size: number };
 export type Status = 'selected' | 'sample' | 'feedback' | 'none';
 export type BriefRow = {
@@ -41,13 +39,3 @@ export type BriefPage = {
   message: string;
   error: string;
 };
-
-/** May this account see briefs (team leads and co-admins; the site answers 403 to others) */
-export async function canSeeBriefs(): Promise<boolean> {
-  try {
-    await page('/briefs');
-    return true;
-  } catch {
-    return false;
-  }
-}

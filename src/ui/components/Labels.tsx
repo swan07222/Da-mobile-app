@@ -1,25 +1,18 @@
 // Small labels: a count, a status, the test and sample tags
 import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { badgeText } from '../../services/badges';
 import { c, fs, type } from '../theme';
 
 /**
- * A count. act: black with white (.acct-badge, .ch-unread: unread messages, notices); grey (.sb-badge: menu counts);
- * hot: red with white (.sb-badge.is-hot: waiting for this person)
+ * A count that waits for the person (website .n-badge): the same red pill on tabs, lists, buttons and roles, whatever is open or
+ * pressed. A plain total is written as text instead
  */
-export function Badge({ n, kind = 'act' }: { n: number | string; kind?: 'act' | 'grey' | 'hot' }) {
+export function Badge({ n }: { n: number }) {
   if (!n) return null;
-  const bg = kind === 'act' ? c.act : kind === 'hot' ? c.red : c.hover;
-  const fg = kind === 'act' ? c.actInk : kind === 'grey' ? c.text : c.onInk;
   return (
-    <View style={[s.badge, { backgroundColor: bg }]}>
-      <Text
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.8}
-        maxFontSizeMultiplier={1.15}
-        style={[s.badgeText, { color: fg }]}
-      >
-        {typeof n === 'number' && n > 99 ? '99+' : n}
+    <View style={s.badge}>
+      <Text numberOfLines={1} allowFontScaling={false} style={s.badgeText}>
+        {badgeText(n)}
       </Text>
     </View>
   );
@@ -81,14 +74,15 @@ export function Tag({ text, sample }: { text: string; sample?: boolean }) {
 
 const s = StyleSheet.create({
   badge: {
-    minWidth: 19,
-    minHeight: 19,
-    borderRadius: 12,
-    paddingHorizontal: 4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 5,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: c.red,
   },
-  badgeText: { fontSize: 11, ...type(700, true) },
+  badgeText: { fontSize: 11, color: c.onInk, ...type(700, true) },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',

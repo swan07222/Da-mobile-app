@@ -2,20 +2,14 @@
 // the app has no screen for (screens/site/SitePage.tsx).
 import { ScrollView, Text, View } from 'react-native';
 import { t, w } from '../../../services/i18n';
-import { go, type Route, routeOf } from '../../../services/notify';
+import { go, type Route } from '../../../services/notify';
 import type { Places, SitePage } from '../../../services/places';
 import { words } from '../../components';
 import { c } from '../../theme';
-import { LinkRow, st } from './parts';
+import { LinkRow, openPage, st } from './parts';
 
 /** With more pages than this, they have a screen of their own */
 const FEW = 8;
-
-/** A page of the site: its own screen, or the page in the app under the menu's name for it */
-function openPage(page: SitePage) {
-  const route = routeOf(page.href);
-  if (route) go(route.name === 'Site' ? { ...route, params: { ...route.params, title: page.name } } : route);
-}
 
 function Pages({ of }: { of: SitePage[] }) {
   return of.map((x, i) => (
@@ -23,6 +17,7 @@ function Pages({ of }: { of: SitePage[] }) {
       key={x.href}
       label={x.name}
       note={x.group === x.name || x.group === t.me ? '' : x.group}
+      waiting={x.badge}
       last={i === of.length - 1}
       onPress={() => openPage(x)}
     />
@@ -32,13 +27,16 @@ function Pages({ of }: { of: SitePage[] }) {
 export function Links({ places }: { places: Places | null }) {
   if (!places) return null;
   const { projects, more } = places;
-  const own: { label: string; note?: string; to: Route }[] = [];
+  const own: { label: string; note?: string; waiting?: number; to: Route }[] = [];
   if (places.earnings) own.push({ label: w('page.earnings.myEarnings'), to: { name: 'Pay' } });
   if (places.plan) own.push({ label: w('page.plan.myPlan'), to: { name: 'Plan' } });
   for (const p of projects)
     own.push({ label: p.name, note: t.guide, to: { name: 'Guide', params: { id: p.id, title: p.name } } });
   const many = more.length > FEW;
-  if (many) own.push({ label: t.morePages, note: String(more.length), to: { name: 'More' } });
+  if (many) {
+    const waiting = more.reduce((n, x) => n + (x.badge ?? 0), 0);
+    own.push({ label: t.morePages, note: String(more.length), waiting, to: { name: 'More' } });
+  }
   const listed = many ? [] : more;
   if (!own.length && !listed.length) return null;
   return (
@@ -48,6 +46,7 @@ export function Links({ places }: { places: Places | null }) {
           key={`${x.to.name}:${x.label}`}
           label={x.label}
           note={x.note}
+          waiting={x.waiting}
           last={i === own.length - 1 && !listed.length}
           onPress={() => go(x.to)}
         />
@@ -69,7 +68,13 @@ export function MorePages({ places }: { places: Places | null }) {
           </Text>
           <View style={st.group}>
             {pages.map((x, i) => (
-              <LinkRow key={x.href} label={x.name} last={i === pages.length - 1} onPress={() => openPage(x)} />
+              <LinkRow
+                key={x.href}
+                label={x.name}
+                waiting={x.badge}
+                last={i === pages.length - 1}
+                onPress={() => openPage(x)}
+              />
             ))}
           </View>
         </View>

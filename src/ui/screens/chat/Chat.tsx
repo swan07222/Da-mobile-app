@@ -18,13 +18,14 @@ import { useQuickReplies } from './QuickReplies';
 import { ReactBar } from './Reactions';
 import { type Nav, useChatHeader } from './useChatHeader';
 import { useConversation } from './useConversation';
+import { useInvite } from './useInvite';
 import { useLeftGroup } from './useLeftGroup';
 import { useMessageActions } from './useMessageActions';
 import { useMessageBox } from './useMessageBox';
 import { useOpenFile } from './useOpenFile';
 import { useRowHandlers } from './useRowHandlers';
 
-/** seq: a message found by the search, shown when the chat opens; shot: the shot the person wants to ask about */
+/** seq: the message whose file was fetched, shown when the chat opens; shot: the shot the person wants to ask about */
 export default function Chat({
   id,
   seq,
@@ -38,14 +39,14 @@ export default function Chat({
   me: string;
   navigation?: Nav;
 }) {
-  const conversation = useConversation(id, seq);
-  const { msgs, goneMessages, state, finding, gone, title, group, board, focused } = conversation;
+  const conversation = useConversation(id, me, seq);
+  const { msgs, goneMessages, state, finding, gone, title, group, peer, board, focused } = conversation;
   const list = useRef<FlatList<Row>>(null);
   const box = useMessageBox(id, conversation, () => list.current?.scrollToOffset({ offset: 0, animated: false }), shot);
   const replies = useQuickReplies(focused);
   const [info, setInfo] = useState(false);
   const openInfo = useCallback(() => setInfo(true), []);
-  useChatHeader(navigation, title, group, openInfo);
+  useChatHeader(navigation, title, group, openInfo, useInvite(peer, title));
   const left = useLeftGroup(id, group?.title || title, focused, navigation);
   const fetchFile = useOpenFile(id, group?.title || title);
   const [photo, setPhoto] = useState<Msg | null>(null);

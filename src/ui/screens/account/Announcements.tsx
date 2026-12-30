@@ -4,6 +4,7 @@ import { errorText, page, post } from '../../../services/api';
 import { keepAnswer, keptAnswer } from '../../../services/cache';
 import { fmtTimeFull } from '../../../services/format';
 import { t, w } from '../../../services/i18n';
+import { stepped } from '../../../services/live';
 import { Button, Empty, FileRow, Flash, FoldArrow, Input, Pill } from '../../components';
 import { useFiles } from '../../hooks/useFiles';
 import { useFocusRefresh } from '../../hooks/useFocusRefresh';
@@ -99,7 +100,7 @@ const AnnouncementRow = memo(function AnnouncementRow({
 
 /** What came with an announcement */
 function Attachments({ id, files, title }: { id: string; files: Announcement['files']; title: string }) {
-  const { job, get } = useFiles(`notice:${id}:`, title, { name: 'Home', params: { tab: 'notices' } });
+  const { job, get } = useFiles(`notice:${id}:`, title, { name: 'Announcements' });
   return (
     <View style={{ marginTop: 8 }}>
       {files.map((f, i) => (
@@ -121,7 +122,7 @@ const REFRESH_ON = ['notice', 'open'] as const;
  * The announcements (website /notices): search, and how many wait for this person, who confirms each for themselves. The last
  * ones seen are there without a connection.
  */
-export function Board() {
+export function Announcements() {
   const [q, setQ] = useState('');
   const [asked, setAsked] = useState('');
   const [rows, setRows] = useState<Announcement[] | null>(null);
@@ -170,6 +171,7 @@ export function Board() {
       try {
         await post(`/notices/${encodeURIComponent(n.id)}/ack.json`);
         setMsg({ text: w('page.notices.acked') });
+        stepped();
         if (ticket === revision.current) await load();
       } catch (e) {
         setMsg({ text: errorText(e, t.network, t.serverError), bad: true });

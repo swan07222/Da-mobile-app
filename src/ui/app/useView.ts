@@ -2,7 +2,17 @@ import { useMemo, useState } from 'react';
 import type { Account } from '../../services/api';
 import { lang } from '../../services/i18n';
 import type { Places } from '../../services/places';
-import { type Asked, keepView, keptView, placesIn, type RoleMenu, type View, viewFor } from '../../services/views';
+import {
+  type Asked,
+  keepView,
+  keptView,
+  onlyView,
+  placesIn,
+  type RoleMenu,
+  shownIn,
+  type View,
+  viewFor,
+} from '../../services/views';
 
 /** The role view shown (services/views.ts): what it lists, the other choices, and what waits in each */
 export function useView(account: Account, places: Places | null, menus: RoleMenu[]) {
@@ -25,11 +35,13 @@ export function useView(account: Account, places: Places | null, menus: RoleMenu
     keepView(account.id, next);
     setChosen({ id: account.id, view: next });
   };
+  const only = onlyView(account);
+  const whole = useMemo(() => places && shownIn(only, places), [only, places]);
   return {
-    view: shown?.view ?? ('' as const),
+    view: shown?.view ?? only,
     choose,
-    places: shown?.places ?? places,
-    /** The choices of the switcher; none with fewer than two */
+    places: shown?.places ?? whole,
+    /** The roles to choose from; none with fewer than two */
     choices: views.map(v => ({
       view: v.view,
       name: v.name,

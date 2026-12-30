@@ -97,6 +97,7 @@ export function conversationSections(
   byId: ReadonlyMap<string, Person>,
   me: string,
   pins: string[],
+  /** The words searched for, trimmed and in small letters */
   query: string,
   /** Only chats with something unread */
   unread = false,
@@ -173,4 +174,31 @@ export function peopleGroups({ people, ownTeam }: Directory, query: string, have
   const list = [...groups.values()];
   for (const g of list) g.data.sort((a, b) => Number(b.lead) - Number(a.lead) || a.p.name.localeCompare(b.p.name));
   return list.sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
+}
+
+export type FoundPerson = { p: Person; lead: boolean };
+/**
+ * What the field above the chats finds besides them: the members of each team whose name has the words (leader first), then the
+ * people whose name has them, under their team. Each person once, and nobody whose chat is listed above (shown). byAccount: who has
+ * exactly the account name typed, '' for nobody; the site may know somebody who is not in the list yet
+ */
+export function foundPeople(directory: Directory, query: string, shown: ReadonlySet<string>, byAccount = '') {
+  const listed = new Set(shown);
+  const once = ({ p }: FoundPerson) => !listed.has(p.id) && Boolean(listed.add(p.id));
+  const sections: { key: string; title: string; data: FoundPerson[] }[] = [];
+  const add = (key: string, title: string, people: FoundPerson[]) => {
+    const data = people.filter(once);
+    if (data.length) sections.push({ key, title, data });
+  };
+  if (byAccount) {
+    const known = directory.people.find(p => p.id === byAccount);
+    const p = known ?? { id: byAccount, name: query, initials: '', photo: '', roles: '', group: '', groups: [] };
+    add('account', known?.groups[0] ? groupName(known.groups[0]) : w('chat.ChatList.people'), [
+      { p, lead: Boolean(known?.groups[0]?.lead) },
+    ]);
+  }
+  const groups = query.trim() ? peopleGroups(directory, query) : [];
+  const named = (g: { title: string }) => g.title.toLowerCase().includes(query.trim().toLowerCase());
+  for (const g of [...groups.filter(named), ...groups.filter(g => !named(g))]) add(g.key, g.title, g.data);
+  return sections;
 }

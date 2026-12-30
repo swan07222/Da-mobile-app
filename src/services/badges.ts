@@ -3,8 +3,11 @@ import { AppState } from 'react-native';
 import { api } from './api';
 import * as live from './live';
 
-// A visible list supplies its own total. Only fetch a badge separately when its list is absent.
-export function useBadgeSync(event: 'chat' | 'notice', enabled: boolean, update: (count: number) => void) {
+/** What a badge says: 99+ above 99 */
+export const badgeText = (n: number) => (n > 99 ? '99+' : String(n));
+
+// The unread messages. The chat list supplies its own total: they are only asked for separately while it is not on screen.
+export function useChatBadge(enabled: boolean, update: (count: number) => void) {
   useEffect(() => {
     if (!enabled) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -14,18 +17,15 @@ export function useBadgeSync(event: 'chat' | 'notice', enabled: boolean, update:
       clearTimeout(timer);
       timer = setTimeout(async () => {
         try {
-          const count =
-            event === 'chat'
-              ? (await api<{ total: number }>('/chat/api/unread')).total
-              : (await api<{ unread: number }>('/notices/api?limit=1')).unread;
-          if (ticket === revision) update(Number(count) || 0);
+          const { total } = await api<{ total: number }>('/chat/api/unread');
+          if (ticket === revision) update(Number(total) || 0);
         } catch {
           /* keep the last count until the next refresh */
         }
       }, 300);
     };
     schedule();
-    const offEvent = live.on(event, schedule);
+    const offEvent = live.on('chat', schedule);
     const offOpen = live.on('open', schedule);
     const sub = AppState.addEventListener('change', state => {
       if (state === 'active') schedule();
@@ -41,10 +41,10 @@ export function useBadgeSync(event: 'chat' | 'notice', enabled: boolean, update:
       offOpen();
       sub.remove();
     };
-  }, [event, enabled, update]);
+  }, [enabled, update]);
 }
 
-// The number on the app's icon: unread chats plus unread notices. JPush keeps the same count on its server, so the
+// The number on the app's icon: unread chats. JPush keeps the same count on its server, so the
 // next push's "+1" starts from it (iOS, Huawei/Honor/vivo); other launchers count the notifications themselves.
 let shownOnIcon = -1;
 export function setAppBadge(count: number) {

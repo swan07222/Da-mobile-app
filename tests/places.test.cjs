@@ -102,6 +102,31 @@ test('an empty work group shows the way to where there is work, also to a projec
   assert.equal(otherPlace([cars], cars.key), undefined);
 });
 
+test('the pages a role is there for stand apart, in one order; join requests are counted on Teams, not on them', () => {
+  const page = (key, href, badge) => ({ key, href, name: key, ...(badge ? { badge } : {}) });
+  const nav = [
+    { key: 'admin', name: 'Admin', items: [page('teams', '/admin/teams', 2), page('d-team', '/dispatch/team')] },
+    { key: 'pr:p', name: 'Film', items: [page('p:review', '/reviewer?production=p', 4)] },
+    { key: 'me', name: 'Me', items: [page('team', '/team', 2), page('team-review', '/team/review', 1)] },
+  ];
+  const { pages, more } = placesOf({ me, nav });
+  assert.deepEqual(
+    pages.map(x => [x.href, x.badge ?? 0]),
+    [
+      ['/reviewer?production=p', 4],
+      ['/team/review', 1],
+      ['/dispatch/team', 0],
+      ['/team', 0],
+    ],
+  );
+  assert.deepEqual(more, [{ href: '/admin/teams', name: 'teams', group: 'Admin' }]);
+});
+
+test('a menu the site could not make is a failed answer, not a person without places', async () => {
+  const { loadPlaces } = service('places', { './api': { page: async () => ({ shared: { nav: [], me } }) } });
+  await assert.rejects(loadPlaces());
+});
+
 test('the Projects page is not listed again among the other pages', () => {
   const nav = [{ key: 'me', name: 'Me', items: [{ key: 'hall', href: '/hall', name: 'Projects' }] }];
   assert.deepEqual(placesOf({ me, nav }).more, []);

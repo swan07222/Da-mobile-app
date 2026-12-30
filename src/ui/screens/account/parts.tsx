@@ -1,5 +1,7 @@
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-import { Icon } from '../../components';
+import { go } from '../../../services/notify';
+import type { SitePage } from '../../../services/places';
+import { Badge, Icon } from '../../components';
 import { c, fs, r as radius, type } from '../../theme';
 
 /** The switch of a settings row, read out with the row's label */
@@ -15,16 +17,22 @@ export function Toggle({ label, value, onChange }: { label: string; value: boole
   );
 }
 
+/** Opens a page of the site the app has no screen for, under the menu's name for it (screens/site/SitePage.tsx) */
+export const openPage = (page: SitePage) => go({ name: 'Site', params: { path: page.href, title: page.name } });
+
 /** A row of a group that opens something. stacked: large text on a narrow phone, so the note goes under the label */
 export function LinkRow({
   label,
   note,
+  waiting,
   last,
   stacked,
   onPress,
 }: {
   label: string;
   note?: string;
+  /** How much waits there for the person */
+  waiting?: number;
   stacked?: boolean;
   last?: boolean;
   onPress: () => void;
@@ -32,7 +40,7 @@ export function LinkRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[label, note].filter(Boolean).join(', ')}
+      accessibilityLabel={[label, note, waiting].filter(Boolean).join(', ')}
       onPress={onPress}
       style={({ pressed }) => [st.row, last && { borderBottomWidth: 0 }, pressed && { backgroundColor: c.hover }]}
     >
@@ -44,6 +52,7 @@ export function LinkRow({
           </Text>
         )}
       </View>
+      {!!waiting && <Badge n={waiting} />}
       <Icon name="chevron" size={16} color={c.muted} />
     </Pressable>
   );

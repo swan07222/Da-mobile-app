@@ -56,7 +56,7 @@ export function Workbench({
   return (
     <View style={{ flex: 1 }}>
       <Tabs
-        items={tabs.map(x => ({ key: x.key, label: tabName(x.key), n: x.n, alert: x.key === 'fix' && x.n > 0 }))}
+        items={tabs.map(x => ({ key: x.key, label: tabName(x.key), n: x.n, waits: x.key === 'fix' }))}
         value={tab}
         onChange={setTab}
       />

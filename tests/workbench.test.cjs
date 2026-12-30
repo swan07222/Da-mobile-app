@@ -109,7 +109,9 @@ test('leaving an upload receipt screen cancels its timer and prevents follow-up 
 test('the profile lists several roles apart, from a site that sends a list or one text', async () => {
   const rolesOf = async roles => {
     const places = service('places', {
-      './api': { page: async () => ({ shared: { nav: [], me: { id: 'a', roles } } }) },
+      './api': {
+        page: async () => ({ shared: { nav: [{ key: 'me', name: 'Me', items: [] }], me: { id: 'a', roles } } }),
+      },
     });
     return (await places.loadPlaces()).me.roles;
   };

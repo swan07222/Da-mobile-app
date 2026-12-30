@@ -45,7 +45,6 @@ export const en: Texts = {
   chats: 'Chats',
   draft: 'Draft',
   notSent: 'Not sent',
-  notices: 'Notices',
   me: 'Me',
   file: 'File',
   photo: 'Photos',
@@ -109,7 +108,6 @@ export const en: Texts = {
   joinNoteExample: 'For example, the work you want to do',
   createAccount: 'Create an account',
   joinLead: 'You can sign in right after registering. Then join a team to start working.',
-  viewAs: 'View as',
   noTeamTitle: 'You are not in a team yet',
   noTeamText: 'Find a team and send a request to join. You can start working once its leader accepts.',
   noTeamOpen: 'Find a team',
@@ -234,11 +232,6 @@ export const en: Texts = {
       filecount: 'At most 10 attachments.',
     },
   },
-  find: {
-    byName: 'Find the account “{name}”',
-    none: 'No user has the account name “{name}”.',
-    busy: 'Too many searches. Please try again later.',
-  },
   readOnlyChannel: 'This channel is read-only.',
   inviteCard: 'Team invitation: {team}',
   requestCard: 'Join request: {team}',
@@ -315,7 +308,6 @@ export const en: Texts = {
   pushAskClient: 'Hear about new messages and deliveries while the app is closed?',
   pushAskHow:
     'JPush delivers them. They say who wrote, or which task or project changed, not what was written. You can turn them off under Me.',
-  messageSomeone: 'Press ＋ to message someone.',
   turnOn: 'Turn on',
   notNow: 'Not now',
   morePages: 'More pages',
@@ -339,7 +331,6 @@ export const en: Texts = {
   otherFree: 'See if {name} has free tasks',
   signedOut:
     'You were signed out: your sign-in ran out, your password was changed, or the account was suspended. Sign in again.',
-  deliveries: 'Deliveries',
   people: 'People',
   chatsOrPeople: 'Search chats or people',
   language: 'Language',

@@ -3,6 +3,7 @@
 // redraws the whole list.
 import { memo } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { largeOf } from '../../../services/chat/icons';
 import type { Msg, Pending, Readers, Row } from '../../../services/chat/messages';
 import { clock } from '../../../services/format';
 import { w } from '../../../services/i18n';
@@ -54,6 +55,7 @@ export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, tr
   const { m, p } = item;
   const mine = item.from === me;
   const reply = m?.reply || p?.reply;
+  const large = largeOf(m, p);
   const actions = () => (m ? h.actions(m) : p && h.unsent(p));
   return (
     <View>
@@ -82,20 +84,30 @@ export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, tr
             st.bubble,
             mine && st.mine,
             m?.file?.image && !m.file.expired && !m.text && !m.reply && !m.forwarded && st.photoBubble,
+            large && st.bare,
+            large && mine && { alignItems: 'flex-end' },
           ]}
         >
           {!!m?.forwarded && <Forwarded name={m.forwarded.fromName} mine={mine} />}
           {reply && <ReplyQuote q={reply} mine={mine} onPress={() => h.jump(reply.seq)} onLongPress={actions} />}
-          <MessageBody m={m} p={p} mine={mine} conv={conv} onLongPress={actions} />
+          <MessageBody m={m} p={p} mine={mine} conv={conv} large={large} onLongPress={actions} />
           {(m?.editedAt || mine) && (
-            <Text style={[st.meta, { textAlign: mine ? 'right' : 'left', marginTop: 2 }, mine && { color: c.work }]}>
+            <Text
+              style={[
+                st.meta,
+                { textAlign: mine ? 'right' : 'left', marginTop: 2 },
+                mine && !large && { color: c.onInkMeta },
+              ]}
+            >
               {m?.editedAt ? `${w('chat.Messages.edited')} ` : ''}
               {p && !p.failed ? w('chat.Messages.sending') : ''}
-              {mine && m ? <ReadTick read={read} readers={readers} /> : null}
+              {mine && m ? <ReadTick read={read} readers={readers} plain={!!large} /> : null}
             </Text>
           )}
           {p?.failed && (
-            <Text style={[st.meta, { color: c.onInkBad, marginTop: 2 }]}>{w('chat.Messages.notSentRetry')}</Text>
+            <Text style={[st.meta, { color: large ? c.bad : c.onInkBad, marginTop: 2 }]}>
+              {w('chat.Messages.notSentRetry')}
+            </Text>
           )}
         </Pressable>
       </View>
@@ -113,14 +125,16 @@ export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, tr
   );
 });
 
-/** ✓ sent, ✓✓ read; in a group with how many read it, and a tap says who */
-function ReadTick({ read, readers }: { read: boolean; readers?: Readers }) {
+/** ✓ sent, ✓✓ read; in a group with how many read it, and a tap says who. plain: on the chat's background, not in the bubble */
+function ReadTick({ read, readers, plain }: { read: boolean; readers?: Readers; plain: boolean }) {
+  const tick = (seen: boolean) => [
+    st.tick,
+    plain && { color: c.muted },
+    seen && { color: plain ? c.blue : c.onInkAct },
+  ];
   if (!readers)
     return (
-      <Text
-        style={[st.tick, read && { color: c.onInkAct }]}
-        accessibilityLabel={read ? w('chat.Messages.read') : w('chat.Messages.sent')}
-      >
+      <Text style={tick(read)} accessibilityLabel={read ? w('chat.Messages.read') : w('chat.Messages.sent')}>
         {read ? '✓✓' : '✓'}
       </Text>
     );
@@ -128,7 +142,7 @@ function ReadTick({ read, readers }: { read: boolean; readers?: Readers }) {
   const all = count === total;
   return (
     <Text
-      style={[st.tick, count > 0 && { color: c.onInkAct }]}
+      style={tick(count > 0)}
       suppressHighlighting={false}
       accessibilityRole="button"
       accessibilityLabel={readersText(readers)}
@@ -173,8 +187,9 @@ const st = StyleSheet.create({
   },
   mine: { backgroundColor: c.ink, borderColor: c.ink, borderTopLeftRadius: 14, borderTopRightRadius: 4 },
   photoBubble: { padding: 4 },
+  bare: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0, borderWidth: 0, backgroundColor: 'transparent' },
   meta: { fontSize: fs.xs, color: c.faint, ...type(400, true) },
-  tick: { fontSize: fs.xs, color: c.work, letterSpacing: -2, ...type(700, true) },
+  tick: { fontSize: fs.xs, color: c.onInkMeta, letterSpacing: -2, ...type(700, true) },
   readers: { letterSpacing: 0, textDecorationLine: 'underline', textDecorationStyle: 'dotted' },
   tr: {
     maxWidth: '78%',

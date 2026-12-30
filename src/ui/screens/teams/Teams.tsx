@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 import { type FoundTeam, findTeams, loadMyTeams, type MyTeams, teamPath, teamStep } from '../../../services/features';
 import { fill, t } from '../../../services/i18n';
 import { go } from '../../../services/notify';
-import { Badge, Button, Input, PageScreen, Section, words } from '../../components';
+import { Button, Input, PageScreen, Section, words } from '../../components';
 import type { Act } from '../../hooks/usePageData';
 import { useRemote } from '../../hooks/useRemote';
 import { LinkRow, st } from '../account/parts';
@@ -74,7 +74,7 @@ function Body({ d, act, busy, search }: { d: Data; act: Act; busy: string; searc
               <View key={x.id}>
                 <LinkRow
                   label={x.name}
-                  note={x.pending ? `${t.teams.requests} ${x.pending}` : ''}
+                  waiting={x.pending}
                   last={i === mine.manages.length - 1}
                   onPress={() => go({ name: 'Team', params: { id: x.id, title: x.name } })}
                 />
@@ -140,11 +140,10 @@ function Body({ d, act, busy, search }: { d: Data; act: Act; busy: string; searc
           {!found.length && <Text style={words.empty}>{t.teams.none}</Text>}
           {found.map(x => (
             <View key={x.id} style={words.item}>
-              <View style={words.pills}>
-                <Text style={words.who}>{x.name}</Text>
-                <Badge n={x.members} kind="grey" />
-              </View>
-              <Text style={words.meta}>{fill(t.teams.leader, { name: x.leader })}</Text>
+              <Text style={words.who}>{x.name}</Text>
+              <Text style={words.meta}>
+                {fill(t.teams.leader, { name: x.leader })} · {fill(t.teams.members, { n: x.members })}
+              </Text>
               {!!x.parent && <Text style={words.meta}>{fill(t.teams.parent, { name: x.parent })}</Text>}
               <Button
                 small

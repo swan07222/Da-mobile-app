@@ -95,15 +95,15 @@ test('50 mobile sessions with simultaneous foreground, background and reconnect 
         [u.device],
       );
     });
-    await phase(t, 'Concurrent workbench, notices, profile and clocks', users, async u => {
-      const [page, notices, person, clocks] = await Promise.all([
+    await phase(t, 'Concurrent workbench, unread count, profile and clocks', users, async u => {
+      const [page, unread, person, clocks] = await Promise.all([
         u.api.page('/scale-g1/work'),
-        u.api.api('/notices/api'),
+        u.api.api('/chat/api/unread'),
         u.api.me(),
         u.api.api('/scale-g1/work/api/v1/deadlines'),
       ]);
       assert.ok(Array.isArray(page.props.rows));
-      assert.ok(Array.isArray(notices.items));
+      assert.equal(typeof unread.total, 'number');
       assert.equal(person.id, u.id);
       assert.equal(typeof clocks.mine.open, 'number');
     });

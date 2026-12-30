@@ -1,5 +1,7 @@
 // Synthetic UI data for an isolated Android preview. Use only with the test application ID.
+const fs = require('node:fs');
 const http = require('node:http');
+const path = require('node:path');
 const WebSocket = require('ws');
 const at = minutes => new Date(Date.now() - minutes * 60000).toISOString();
 const account = {
@@ -8,21 +10,66 @@ const account = {
   email: 'alex@example.test',
   initials: 'AC',
   status: 'active',
-  roles: ['tasker_online'],
+  roles: ['admin', 'tasker_online'],
   orgId: 'north',
 };
+const item = (key, href, en, zh, badge) => ({ key, href, en, zh, ...(badge ? { badge } : {}) });
+const group = (key, en, zh, items) => ({ key, en, zh, items });
+const NORTH = group('org:north', 'North Studio', '北方工作室', [
+  item('o-north', '/north/work', 'Workbench', '工作台', 12),
+]);
+const NOTICES = item('notices', '/notices', 'Announcements', '通知', 1);
+/** A person with three roles: what the menu of each lists, and how much waits there */
+const VIEWS = {
+  admin: {
+    names: ['Admin', '管理员'],
+    n: 104,
+    menu: [
+      group('admin', 'Admin', '管理', [
+        item('accounts', '/admin/accounts', 'Accounts', '账号与申请', 100),
+        item('d-team', '/dispatch/team', 'Team now', '团队现况'),
+      ]),
+      group('pr:shore', 'North Shore', '北岸', [
+        item('shore:review', '/reviewer?production=shore', 'Review', '检视', 4),
+      ]),
+      group('me', 'Me', '我的', [NOTICES]),
+    ],
+  },
+  leader: {
+    names: ['Team leader', '组长'],
+    n: 3,
+    menu: [
+      NORTH,
+      group('me', 'Me', '我的', [
+        item('team-review', '/team/review', 'Team review', '组内检视', 2),
+        item('team', '/team', 'Team progress', '团队进度', 1),
+        item('briefs', '/briefs', 'Briefs for my team', '收到的需求'),
+        NOTICES,
+      ]),
+    ],
+  },
+  tasker: {
+    names: ['Tasker', '作业员'],
+    n: 12,
+    menu: [NORTH, group('me', 'Me', '我的', [item('plan', '/plan', 'My plan', '我的计划'), NOTICES])],
+  },
+};
+const views = view => ({
+  ok: true,
+  view,
+  views: Object.entries(VIEWS).map(([key, { names, n }]) => ({
+    key,
+    en: names[0],
+    zh: names[1],
+    n: key === view ? 0 : n,
+  })),
+  menu: VIEWS[view].menu,
+});
 const shared = {
-  me: { ...account, roles: 'Team lead' },
-  nav: [
-    {
-      name: 'North',
-      items: [
-        { key: 'work', href: '/north/work', name: 'North Studio Workbench', badge: 12 },
-        { key: 'notices', href: '/notices', name: 'Notices', badge: 0 },
-        { key: 'briefs', href: '/briefs', name: 'Briefs' },
-      ],
-    },
-  ],
+  me: { ...account, roles: 'Admin' },
+  nav: Object.values(VIEWS)
+    .flatMap(v => v.menu)
+    .map(g => ({ ...g, name: g.en, items: g.items.map(it => ({ ...it, name: it.en })) })),
 };
 const people = ['Maya Lin', 'James Park', 'Sofia Rivera', 'Noah James', 'Amelia Moon', 'Zoe Chan', 'Daniel Smith'].map(
   (name, i) => ({
@@ -32,17 +79,28 @@ const people = ['Maya Lin', 'James Park', 'Sofia Rivera', 'Noah James', 'Amelia 
       .split(' ')
       .map(p => p[0])
       .join(''),
+    photo: '',
+    group: '',
     roles: ['Producer', 'Animator', 'Art director', 'Client'][i] || '',
     online: i % 2 === 0,
     groups: [{ key: i < 3 ? 'studio' : 'client', name: i < 3 ? 'Studio' : 'Client', kind: i < 3 ? 'team' : 'client' }],
   }),
 );
-const conversations = people.map((p, i) => ({
+/** Somebody one has no chat with yet, who leads another team */
+people.push({
+  ...people[0],
+  id: 'p7',
+  name: 'Ivy Stone',
+  initials: 'IS',
+  roles: 'Tasker',
+  groups: [{ key: 'coast', name: 'Coast team', kind: 'team', lead: true }],
+});
+const conversations = people.slice(0, 7).map((p, i) => ({
   ...p,
   title: p.name,
   members: [account, p],
   type: 'direct',
-  unread: [3, 1, 0, 0, 2, 0, 0][i],
+  unread: [3, 1, 0, 0, 120, 0, 0][i],
   last: {
     seq: 4,
     from: p.id,
@@ -78,29 +136,26 @@ const rows = ['Harbor approach', 'Lighthouse close-up', 'Wide shot of the bay'].
   payMinor: null,
   dueMs: Date.now() + 3600000 * 8,
 }));
-const items = ['Review approved', 'New assignment', 'Changes requested', 'New brief available'].map((what, i) => ({
-  id: String(i + 1),
-  at: at(10 + i * 85),
-  kind: 'review',
-  what,
-  code: 'SH0' + (15 + i),
-  read: i > 1,
-  projectId: i < 3 ? 'a' : 'b',
-  note: [
-    'Your revised lighting pass was approved.',
-    'Three new shots are ready to claim.',
-    'Adjust the reflection in the window.',
-    'Open the brief to review the references.',
-  ][i],
-  projectTitle: i < 3 ? 'North Shore' : 'Above the Clouds',
-}));
 function fixture(url) {
   const path = url.pathname;
   if (path.startsWith('/api/v1/auth/')) return { account, accessToken: 'fixture', refreshToken: 'fixture' };
   if (path === '/chat') return { page: 'chat', props: {}, shared };
   if (path === '/chat/api/conversations') return { conversations };
   if (path === '/chat/api/people') return { people, ownTeam: 'studio' };
-  if (path === '/chat/api/unread') return { total: 6 };
+  if (path === '/chat/api/unread') return { total: 124 };
+  if (path === '/chat/api/find') return { id: '' };
+  if (path === '/chat/api/direct') return { id: 'p7' };
+  if (path === '/api/v1/views') return views(url.searchParams.get('view') || 'admin');
+  if (path === '/api/v1/teams/mine')
+    return {
+      team: null,
+      canJoin: true,
+      requests: [],
+      invites: [],
+      manages: [{ id: 't1', name: 'North team' }],
+      pending: 1,
+    };
+  if (path === '/api/v1/teams/t1/invites') return { ok: true, message: 'Invitation sent.' };
   if (path.endsWith('/messages')) {
     const peer = conversations.find(p => path.includes('/' + p.id + '/')) || conversations[0];
     const texts = [
@@ -122,7 +177,6 @@ function fixture(url) {
       messages: messages.slice(Number(url.searchParams.get('after') || 0)),
     };
   }
-  if (path === '/notices/api') return { items, unread: 2, hasMore: false };
   if (path === '/north/work/api/v1/deadlines') return { mine };
   if (path.startsWith('/north/work')) {
     const tab = path.split('/')[3] || 'todo';
@@ -146,7 +200,7 @@ function fixture(url) {
     return {
       page: 'notices',
       props: {
-        openCount: 0,
+        openCount: 1,
         rows: [
           {
             id: 'n1',
@@ -157,7 +211,7 @@ function fixture(url) {
             audience: '',
             teams: [],
             withdrawn: false,
-            canAck: false,
+            canAck: true,
             ackedAt: null,
             ackedBy: null,
           },
@@ -216,6 +270,14 @@ function fixture(url) {
 }
 const server = http.createServer((req, res) => {
   req.resume();
+  const { pathname } = new URL(req.url, 'http://localhost');
+  // the chat's icons and GIFs are the website's own files
+  if (/^\/static\/chat-art\/[\w./-]+$/.test(pathname) && !pathname.includes('..')) {
+    const file = path.join(__dirname, '../../website/frontend/public', pathname.slice('/static'.length));
+    res.writeHead(fs.existsSync(file) ? 200 : 404);
+    res.end(fs.existsSync(file) ? fs.readFileSync(file) : '');
+    return;
+  }
   res.writeHead(200, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(fixture(new URL(req.url, 'http://localhost'))));
 });

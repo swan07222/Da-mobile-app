@@ -18,7 +18,7 @@ function phone(answer, lang = 'en') {
       setItemSync: (key, value) => kept.set(key, value),
     },
     './api': { api: async path => api(path), ApiError },
-    './i18n': { lang },
+    './i18n': { lang, t: { tasks: 'Tasks' } },
     './places': places,
   });
   return { ...views, ...places, asked, kept };
@@ -86,6 +86,7 @@ const whole = {
   me: { id: 'a' },
 };
 const hrefs = p => p.more.map(x => x.href);
+const pages = p => p.pages.map(x => x.href);
 
 test('the site says which views there are, what each lists and what waits there', async () => {
   const app = phone(site);
@@ -122,7 +123,10 @@ test('the site says which views there are, what each lists and what waits there'
     leader.work.map(x => x.name),
     ['Harbour', 'Coast'],
   );
-  assert.deepEqual([leader.briefs, leader.announcements, leader.earnings, hrefs(leader)], [true, 1, false, ['/team']]);
+  assert.deepEqual(
+    [leader.briefs, leader.announcements, leader.earnings, pages(leader), hrefs(leader)],
+    [true, 1, false, ['/team'], []],
+  );
   assert.deepEqual(tasker.work, [whole.work[0]], 'found from the picker');
   assert.deepEqual([tasker.plan, tasker.earnings, tasker.briefs, hrefs(tasker)], [true, true, false, ['/tutorials']]);
   assert.equal(tasker.me, whole.me);
@@ -151,7 +155,7 @@ test('names follow the language', () => {
 });
 
 test('no switcher with fewer than two views or on a site from before them; a lost connection is no answer', async () => {
-  const one = phone(() => ({ ok: true, view: '', views: [], menu: [] }));
+  const one = phone(() => ({ ok: true, view: '', views: [], menu: MENUS.tasker }));
   assert.deepEqual(await one.loadViews(), []);
   assert.equal(one.asked.length, 1);
   const failing = status =>
@@ -160,12 +164,67 @@ test('no switcher with fewer than two views or on a site from before them; a los
     });
   assert.deepEqual(await failing(404).loadViews(), []);
   await assert.rejects(failing(0).loadViews());
+  await assert.rejects(
+    phone(() => ({ ok: true, view: '', views: [], menu: [] })).loadViews(),
+    'one the site could not make',
+  );
+});
+
+test('a view that could not be read stays as it was, and only one never read before fails the whole', async () => {
+  let down = '';
+  const app = phone(view => {
+    if (view === down) throw new ApiError(502, 'x', 'x');
+    return site(view);
+  });
+  const before = await app.loadViews();
+  down = 'leader';
+  assert.deepEqual(await app.loadViews(before), before);
+  await assert.rejects(app.loadViews());
+});
+
+test('each role has its own places: briefs for admins and leaders, a workbench for who works in the group', async () => {
+  const app = phone(site);
+  const { work, offline } = { work: whole.work, offline: [{ org: 'g3', name: 'Away', badge: 0 }] };
+  const all = { ...whole, work, offline, briefs: false, pages: [], announcements: 1 };
+  for (const view of ['', 'leader', 'tasker']) assert.equal(app.shownIn(view, all), all, view);
+  for (const view of ['admin', 'review', 'client']) {
+    const p = app.shownIn(view, all);
+    assert.deepEqual([p.work, p.offline, p.briefs], [[], [], view === 'admin'], view);
+    assert.deepEqual(
+      p.more.map(x => [x.href, x.name, x.badge ?? 0]),
+      [
+        ['/g1/work', 'Harbour', 3],
+        ['/g2/work', 'Coast', 4],
+        ['/g3/offline', 'Away', 0],
+      ],
+    );
+  }
+  assert.deepEqual(
+    [['superadmin', 'admin'], ['tasker_offline', 'tasker_online'], ['client'], ['review', 'admin'], []].map(roles =>
+      app.onlyView({ roles }),
+    ),
+    ['admin', 'tasker', 'client', '', ''],
+  );
+});
+
+test('behind Me waits what the other roles have, and what is listed there', () => {
+  const app = phone(site);
+  const p = {
+    ...whole,
+    pages: [{ href: '/reviewer', badge: 4 }],
+    more: [{ href: '/x', badge: 1 }, { href: '/y' }],
+    announcements: 2,
+  };
+  assert.equal(app.waitingInMe([{ waiting: 0 }, { waiting: 5 }], p, 3), 15);
+  assert.equal(app.waitingInMe([], null, 0), 0);
+  assert.equal(app.waitingInMe([], { ...p, pages: [], more: [], announcements: null }, 0), 0);
 });
 
 test('a tab of another view switches to it; the choice is kept per account', async () => {
   const app = phone(site);
   const views = (await app.loadViews()).map(m => ({ view: m.view, places: app.placesIn(m, whole, 'g1') }));
-  assert.equal(app.viewFor(views, 'admin', { tab: 'briefs' }), 'leader');
+  assert.equal(app.viewFor(views, 'tasker', { tab: 'briefs' }), 'admin');
+  assert.equal(app.viewFor(views, 'admin', { tab: 'briefs' }), undefined, 'an admin has them too');
   assert.equal(app.viewFor(views, 'admin', { tab: 'tasks', org: 'g2' }), 'leader');
   assert.equal(app.viewFor(views, 'leader', { tab: 'tasks', project: 'labels' }), 'admin');
   assert.equal(app.viewFor(views, 'leader', { tab: 'chats' }), undefined);

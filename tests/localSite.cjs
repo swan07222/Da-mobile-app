@@ -13,7 +13,7 @@ const loadActions = new Set([
   'login',
   'devices',
   'me',
-  'notices',
+  'unread',
   'deadlines',
   'work',
   'direct',
@@ -69,8 +69,7 @@ module.exports = async function localSite(t, { load = false, report, everyone = 
           const res = await fetch(url, { ...init, redirect: everyone ? 'follow' : 'manual' });
           if (report) {
             const elapsed = performance.now() - start;
-            const path = new URL(url).pathname;
-            const action = path === '/notices/api' ? 'notices' : path.split('/').pop();
+            const action = new URL(url).pathname.split('/').pop();
             const label = loadActions.has(action) ? action : 'other';
             report(res.status, elapsed, `${init.method || 'GET'} ${label}`);
           } else if (!res.ok && !everyone)

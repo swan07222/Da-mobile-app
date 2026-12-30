@@ -44,9 +44,10 @@ function pick(name, content) {
   return { uri, name, size: disk.get(uri).length, modified: 1 };
 }
 
+const { foundPeople } = service('chat/directory', { '../i18n': english });
 const viewsAnd = (places, api) => ({
   places,
-  views: service('views', { 'expo-sqlite/kv-store': {}, './api': api, './i18n': { lang: 'en' }, './places': places }),
+  views: service('views', { 'expo-sqlite/kv-store': {}, './api': api, './i18n': english, './places': places }),
 });
 
 /** The app's services as this person, signed in with the api given */
@@ -142,7 +143,7 @@ test('the app and the site agree, whoever is signed in', { timeout: 300000 }, as
       // admins look at the pages of the others
       const admin = roles.includes('admin');
       const p = as[id].places.placesOf(seen[id]);
-      const more = new Set(p.more.map(x => x.href));
+      const more = new Set([...p.pages, ...p.more].map(x => x.href));
       const orgs = p.work.map(x => x.org);
       const projects = p.projects.map(x => x.id);
       const offline = p.offline.map(x => `/${x.org}/offline`);
@@ -150,6 +151,7 @@ test('the app and the site agree, whoever is signed in', { timeout: 300000 }, as
       const has = ({ name, params } = {}) => {
         if (name === 'Pay') return p.earnings;
         if (name === 'Plan') return p.plan;
+        if (name === 'Announcements') return p.announcements !== null;
         // everybody has it, under Me
         if (name === 'Projects') return true;
         if (name === 'Guide') return projects.includes(params.id);
@@ -157,7 +159,7 @@ test('the app and the site agree, whoever is signed in', { timeout: 300000 }, as
         if (name !== 'Home') return false;
         if (params.project) return p.projects.some(x => x.id === params.project && x.flow === 'tasks');
         if (params.org) return orgs.includes(params.org);
-        return { briefs: p.briefs, client: p.client, notices: p.announcements !== null }[params.tab];
+        return { briefs: p.briefs, client: p.client }[params.tab];
       };
       for (const item of seen[id].nav.flatMap(g => g.items))
         assert.ok(
@@ -169,7 +171,7 @@ test('the app and the site agree, whoever is signed in', { timeout: 300000 }, as
         assert.equal(page, 'org-offline');
         assert.ok(Array.isArray(props.rows) && props.counts && props.org.name, `${id}: ${path}`);
       }
-      for (const { href } of p.more) {
+      for (const { href } of [...p.pages, ...p.more]) {
         assert.equal(routeOf(href).name, 'Site', `${id}: ${href}`);
         assert.ok(await opens(id, href), `${id}: ${href}`);
       }
@@ -213,9 +215,14 @@ test('the app and the site agree, whoever is signed in', { timeout: 300000 }, as
         assert.ok(m.en && m.zh && m.waiting >= 0, `${id} ${m.view}`);
         return views.placesIn(m, whole, orgId);
       });
+      // a tab for who works there, a page under Me for who looks after it
+      const orgsIn = (p, list) => [
+        ...p[list].map(x => x.org),
+        ...p.more.flatMap(x => (x.href.endsWith(`/${list}`) ? x.href.split('/')[1] : [])),
+      ];
       for (const list of ['work', 'offline'])
         assert.deepEqual(
-          [...new Set(lists.flatMap(p => p[list].map(x => x.org)))].sort(),
+          [...new Set(lists.flatMap(p => orgsIn(p, list)))].sort(),
           whole[list].map(x => x.org).sort(),
           `${id}: ${list}`,
         );
@@ -224,13 +231,17 @@ test('the app and the site agree, whoever is signed in', { timeout: 300000 }, as
         whole.projects.map(x => x.id).sort(),
         `${id}: projects`,
       );
-      for (const page of ['briefs', 'plan', 'earnings', 'client'])
+      for (const page of ['plan', 'earnings', 'client'])
         assert.equal(
           lists.some(p => p[page]),
           whole[page],
           `${id}: ${page}`,
         );
-      for (const { href } of lists.flatMap(p => p.more)) assert.ok(await opens(id, href), `${id}: ${href}`);
+      const briefs = lists.some(p => p.briefs);
+      assert.ok(briefs || !whole.briefs, `${id}: briefs`);
+      if (briefs) assert.equal(await opens(id, '/briefs'), 'briefs', id);
+      for (const { href } of lists.flatMap(p => [...p.pages, ...p.more]))
+        assert.ok(await opens(id, href), `${id}: ${href}`);
     }
     assert.ok(Object.keys(switchers).length, 'somebody has two roles');
   });
@@ -423,6 +434,38 @@ test('the app and the site agree, whoever is signed in', { timeout: 300000 }, as
     const after = (await api.page(client.deliveryPath(ids.tasks))).props;
     assert.deepEqual([after.delivered.length, after.accepted.length], [0, 1]);
   });
+
+  await t.test(
+    'a tasker finds everybody; a leader invites one of them from the chat, who takes it on the card',
+    async () => {
+      const found = async (who, text) => {
+        const directory = await as[who].api.api('/chat/api/people');
+        return foundPeople(directory, text, new Set()).flatMap(s => s.data.map(x => x.p.id));
+      };
+      // clients are met in their projects only
+      for (const { id, roles } of people) {
+        if (id === 'ann' || roles.includes('client')) continue;
+        const { name } = await as[id].api.me();
+        assert.ok((await found('ann', name)).includes(id), `${id}: ${name}`);
+      }
+      assert.ok((await found('ann', 'Harbor team')).includes('lead'), 'by the name of the team');
+      assert.equal(await as.ann.features.findAccount('idle@x.test'), 'idle');
+
+      const [team] = (await as.lead.features.loadMyTeams()).manages;
+      assert.deepEqual((await as.ann.features.loadMyTeams()).manages, []);
+      await assert.rejects(as.ann.features.inviteTo(team.id, 'idle'));
+      said(await as.lead.features.inviteTo(team.id, 'idle'));
+      const { id: chat } = await as.idle.api.post('/chat/api/direct', { with: 'lead' });
+      const cards = async () =>
+        (await as.idle.api.api(`/chat/api/c/${chat}/messages`)).messages.flatMap(m => (m.card ? [m.card] : []));
+      const [card] = await cards();
+      assert.deepEqual([card.type, card.state, card.team], ['invite', 'open', team.name]);
+      assert.deepEqual(as.idle.features.cardSteps(card), ['accept', 'decline']);
+      await as.idle.features.teamStep(as.idle.features.cardPath(card, 'accept'));
+      assert.equal((await as.idle.features.loadMyTeams()).team.id, team.id);
+      assert.equal((await cards())[0].state, 'accepted');
+    },
+  );
 
   await t.test('every notice that came of it opens a page its reader may see', async () => {
     let n = 0;

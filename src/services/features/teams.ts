@@ -37,6 +37,8 @@ export const loadClaims = async (teamId: string, id: string) =>
 export async function teamStep(path: string, data?: unknown) {
   return (await post<{ message?: string }>(path, data)).message || '';
 }
+/** Asks a person into a team one manages; the site says whether they were asked already, or why they cannot be */
+export const inviteTo = (teamId: string, accountId: string) => teamStep(teamPath(teamId, 'invites'), { accountId });
 /** An admin's password, and the code of the two-step sign-in when theirs is on */
 export type Proof = { password: string; otp?: string };
 /**

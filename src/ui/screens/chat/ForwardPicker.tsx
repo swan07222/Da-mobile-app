@@ -123,7 +123,7 @@ export function ForwardPicker({
                 </View>
               ) : (
                 <Text style={[st.sheetHint, { padding: 16 }]}>
-                  {!list ? '…' : words ? w('chat.ChatList.noChatsMatch') : w('chat.Messages.noChats')}
+                  {!list ? '…' : words ? w('chat.dialogs.noOneMatchesThatName') : w('chat.Messages.noChats')}
                 </Text>
               )
             }

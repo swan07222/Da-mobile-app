@@ -1,11 +1,12 @@
 // Data behind the chat list and the people picker (Conversations.tsx): pinned chats kept per phone and
-// account, and lists loaded on focus and refreshed by live hints. Message search is useSearch.ts.
+// account, and lists loaded on focus and refreshed by live hints.
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorText, post, sessionId } from '../../../services/api';
 import { keepAnswer, keptAnswer } from '../../../services/cache';
 import { type Conv, type Directory, type Last, type Person, systemLabel } from '../../../services/chat/directory';
 import { hearFileLimit } from '../../../services/chat/fileLimit';
+import { fileWord, isGif } from '../../../services/chat/icons';
 import { unsentChats, watchOutbox } from '../../../services/chat/outbox';
 import { preference, savePreference } from '../../../services/database';
 import { t, w } from '../../../services/i18n';
@@ -25,7 +26,7 @@ export function previewOf(last: Last | null, me: string) {
   if (last.system) return { text: who + systemLabel(last.system) };
   if (last.text) return { text: who + last.text.split('\n')[0] };
   if (last.voice) return { text: who + w('chat.Messages.voiceMessage'), icon: 'mic' as const };
-  if (last.file) return { text: who + last.file, icon: 'clip' as const };
+  if (last.file) return { text: who + fileWord(last.file), icon: isGif(last.file) ? undefined : ('clip' as const) };
   return { text: who + w('chat.ChatList.shot') };
 }
 

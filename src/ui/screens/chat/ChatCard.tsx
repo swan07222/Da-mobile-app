@@ -3,9 +3,10 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { chatError } from '../../../services/chat/errors';
 import { type Card, type CardStep, cardPath, cardSteps, type TeamCard, teamStep } from '../../../services/features';
-import { fill, t } from '../../../services/i18n';
+import { fill, t, w } from '../../../services/i18n';
+import { stepped } from '../../../services/live';
 import { go } from '../../../services/notify';
-import { Button, tell, words } from '../../components';
+import { Button, confirm, tell, words } from '../../components';
 import { c, r } from '../../theme';
 
 const DONE: Record<CardStep, TeamCard['state']> = { accept: 'accepted', decline: 'declined', cancel: 'closed' };
@@ -44,18 +45,29 @@ function Team({ card }: { card: TeamCard }) {
   const [done, setDone] = useState<{ card: TeamCard; state: TeamCard['state'] } | null>(null);
   const [busy, setBusy] = useState<CardStep | ''>('');
   const shown = done?.card === card ? { ...card, state: done.state } : card;
-  const press = async (step: CardStep) => {
+  const take = async (step: CardStep) => {
     if (busy) return;
     setBusy(step);
     try {
-      await teamStep(cardPath(card, step));
+      const said = await teamStep(cardPath(card, step));
       setDone({ card, state: DONE[step] });
+      // another team has other places and other people
+      stepped();
+      if (said) tell(said);
     } catch (e) {
       tell(chatError(e));
     } finally {
       setBusy('');
     }
   };
+  // joining a team gives back the shots at hand: asked first
+  const press = (step: CardStep) =>
+    card.type === 'invite' && step === 'accept'
+      ? confirm('', w('chat.team.acceptInviteQ', { team: card.team }), {
+          text: t.teams.accept,
+          onPress: () => void take(step),
+        })
+      : void take(step);
   return (
     <View style={st.card}>
       <Text style={words.who}>{fill(card.type === 'invite' ? t.inviteCard : t.requestCard, { team: card.team })}</Text>
@@ -69,7 +81,7 @@ function Team({ card }: { card: TeamCard }) {
             kind={step === 'accept' ? 'primary' : 'ghost'}
             title={step === 'cancel' ? t.teams.withdraw : t.teams[step]}
             busy={busy === step}
-            onPress={() => void press(step)}
+            onPress={() => press(step)}
           />
         ))}
       </View>

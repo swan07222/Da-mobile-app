@@ -1,9 +1,10 @@
-// The state behind the message box (Composer.tsx): the draft and what it answers or edits, a chosen GIF, and everything that
-// goes from here to the chat: words, photos and files (shown first, then sent) and voice messages, and the ones that were not sent.
+// The state behind the message box (Composer.tsx): the draft and what it answers or edits, and everything that goes from
+// here to the chat: words, photos and files (shown first, then sent) and voice messages, and the ones that were not sent.
 import * as Crypto from 'expo-crypto';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking } from 'react-native';
 import { post } from '../../../services/api';
+import { type Gif, gifFile } from '../../../services/chat/art';
 import {
   type Compose,
   draftOf,
@@ -15,10 +16,9 @@ import {
   takeBack,
 } from '../../../services/chat/compose';
 import { type Msg, type Pending, quoteOf } from '../../../services/chat/messages';
-import { discardUpload, localFile, sizeOf } from '../../../services/files';
+import { discardUpload, sizeOf } from '../../../services/files';
 import { fill, t, w } from '../../../services/i18n';
 import { confirm, type MenuItem, menu, tell } from '../../components';
-import type { Gif } from './ChatPicker';
 import { CameraOff, pickAttachments, type Source, type Upload } from './pickAttachment';
 import type { useConversation } from './useConversation';
 import { useDraft, useOutbox } from './useOutbox';
@@ -36,7 +36,6 @@ export function useMessageBox(
 ) {
   const { merge, change, reload, visible, goneMessages } = conversation;
   const { box, saved, pending, discard } = useOutbox(id, merge);
-  const [gif, setGif] = useState<Gif | null>(null);
   // Chosen and not sent yet. Left behind with the chat: their copies go
   const [staged, setStaged] = useState<Upload[]>([]);
   const left = useRef<Upload[]>([]);
@@ -90,32 +89,31 @@ export function useMessageBox(
   }
   async function submit() {
     const v = text.trim();
-    if (!v && ((!gif && !shot && !staged.length) || editing)) return;
+    if (!v && ((!shot && !staged.length) || editing)) return;
     if (editing) {
       if (!(await change(() => post(`/chat/api/c/${id}/messages/${editing.seq}/edit`, { text: v })))) return;
       setCompose(b => (b.editing?.seq === editing.seq ? endEdit(b) : b));
       return;
     }
-    let upload: Pending['upload'];
-    if (gif) {
-      try {
-        const name = gif.id + '.gif';
-        const file = localFile(['chat-gifs'], name);
-        file.writeSync(gif.gif, { encoding: 'base64' });
-        upload = { uri: file.uri, name, type: 'image/gif', size: file.size };
-      } catch {
-        tell(t.error);
-        return;
-      }
-      if (!fits(upload)) return;
-    }
     setText('');
-    setGif(null);
     setStaged([]);
     // the words stand under the last photo
     if (staged.length) answer(...staged.map((x, i) => ({ upload: x, text: i === staged.length - 1 ? v : '' })));
-    else answer({ text: v, upload });
+    else answer({ text: v });
     box.saveDraft('');
+  }
+  /** Sent at once with the message it answers; what is typed and what is chosen beside it stays */
+  async function sendGif(gif: Gif, v: string) {
+    try {
+      const upload = await gifFile(gif, v);
+      if (!fits(upload)) return;
+      const message = { cid: Crypto.randomUUID(), at: new Date().toISOString(), text: '', upload };
+      void send(replying ? { ...message, reply: replying } : message);
+      setCompose(b => (b.replying === replying ? { ...b, replying: null } : b));
+      toNewest();
+    } catch {
+      if (visible.current) tell(w('chat.ChatPicker.failed'));
+    }
   }
   function sendVoice(uri: string, ms: number) {
     if (!visible.current || AppState.currentState !== 'active') return discardUpload(uri);
@@ -196,8 +194,7 @@ export function useMessageBox(
     composer: {
       text,
       setText,
-      gif: editing ? null : gif,
-      setGif,
+      sendGif: editing ? undefined : sendGif,
       staged: editing ? [] : staged,
       unstage,
       replying: editing ? null : replying,

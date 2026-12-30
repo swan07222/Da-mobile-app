@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Account } from '../../../services/api';
-import { useAppBadge, useBadgeSync } from '../../../services/badges';
+import { useAppBadge, useChatBadge } from '../../../services/badges';
 import { t, w } from '../../../services/i18n';
 import * as live from '../../../services/live';
 import { go, type HomeTab, type Stack } from '../../../services/notify';
@@ -12,9 +12,9 @@ import { connected, observeConnection } from '../../../services/online';
 import { keepTab, keptTab } from '../../../services/place';
 import type { Places, WorkPlace } from '../../../services/places';
 import type { Check } from '../../../services/update';
-import { clientOnly } from '../../../services/views';
+import { clientOnly, waitingInMe, worksIn } from '../../../services/views';
 import type { ViewState } from '../../app/useView';
-import { Badge, Icon, type IconName, openPath } from '../../components';
+import { Badge, Icon, type IconName } from '../../components';
 import { CompanyLogo } from '../../components/CompanyLogo';
 import { FestivalBanner } from '../../components/FestivalBanner';
 import { Enter } from '../../components/Motion';
@@ -23,7 +23,6 @@ import Me from '../account/Me';
 import { Briefs } from '../briefs/Briefs';
 import { Conversations } from '../chat/Conversations';
 import { Client } from '../client/Client';
-import { Notices } from '../notices/Notices';
 import Tasks from '../tasks/Tasks';
 import DeadlineReminder from './DeadlineReminder';
 import { JobsBar } from './JobsBar';
@@ -31,13 +30,11 @@ import NoTeam, { needsTeam } from './NoTeam';
 import { StartCard } from './StartCard';
 import { useStart } from './useStart';
 
-/** While loading the site's menu: the workbench for online taskers (and admins) of a work group */
-const worksInGroup = (a: Account) =>
-  Boolean(a.orgId) && a.roles.some(r => r === 'tasker_online' || r === 'admin' || r === 'superadmin');
+/** While loading the site's menu: the workbench of an online tasker's work group */
+const worksInGroup = (a: Account) => Boolean(a.orgId) && a.roles.includes('tasker_online');
 
 const tabIcons: Record<HomeTab, IconName> = {
   chats: 'chat',
-  notices: 'bell',
   tasks: 'tasks',
   client: 'folder',
   briefs: 'file',
@@ -72,68 +69,42 @@ type HomeProps = NativeStackScreenProps<Stack, 'Home'> & {
   account: Account;
   places: Places | null;
   role: ViewState;
-  briefs: boolean;
   /** The account as the site has it now */
   onAccount: (a: Account) => void;
   signOut: () => void;
   onRequired: (check: Check) => void;
 };
 
-export default function Home({
-  navigation,
-  route,
-  account,
-  places,
-  role,
-  briefs,
-  onAccount,
-  signOut,
-  onRequired,
-}: HomeProps) {
+export default function Home({ navigation, route, account, places, role, onAccount, signOut, onRequired }: HomeProps) {
   // what the role view shown lists (all of it for who has one role)
   const p = role.places;
   const client = clientOnly(account);
-  const noWork = role.view === 'client' || role.view === 'review';
+  const works = worksIn(role.view);
   const work: WorkPlace[] = p
     ? p.work
-    : !noWork && worksInGroup(account)
+    : works && worksInGroup(account)
       ? [{ org: account.orgId, name: t.tasks, badge: 0 }]
       : [];
   const offline: WorkPlace[] = p
     ? p.offline
-    : !noWork && account.orgId && account.roles.includes('tasker_offline')
+    : works && account.orgId && account.roles.includes('tasker_offline')
       ? [{ org: account.orgId, name: '', badge: 0 }]
       : [];
   const projects = (p?.projects ?? []).filter(x => x.flow === 'tasks');
   const focused = useIsFocused();
   const [chat, setChat] = useState(0);
-  const [bell, setBell] = useState(0);
-  type TabDef = { key: HomeTab; label: string; badge?: number; badgeKind?: 'act' | 'grey' | 'hot' };
-  const waiting = p?.announcements ?? 0;
-  const tabs: TabDef[] = [
-    { key: 'chats', label: t.chats, badge: chat, badgeKind: 'act' },
-    // the bell's unread notices; red when announcements wait for this person's confirmation
-    {
-      key: 'notices',
-      label: t.notices,
-      badge: waiting || bell,
-      badgeKind: waiting ? 'hot' : 'act',
-    },
-  ];
+  type TabDef = { key: HomeTab; label: string; badge?: number };
+  const tabs: TabDef[] = [{ key: 'chats', label: t.chats, badge: chat }];
   if (work.length + offline.length + projects.length)
     tabs.push({
       key: 'tasks',
       label: t.tasks,
       badge: [...work, ...offline, ...projects].reduce((n, x) => n + x.badge, 0),
-      badgeKind: 'grey',
     });
   if (p?.client) tabs.push({ key: 'client', label: t.clientTab });
-  if (p ? p.briefs : briefs) tabs.push({ key: 'briefs', label: t.briefsTab });
-  // on Me, where the switcher is: what waits in the other views
-  // and the join requests and invitations waiting for an answer
+  if (p?.briefs) tabs.push({ key: 'briefs', label: t.briefsTab });
   const start = useStart(!client);
-  const others = role.choices.reduce((n, x) => n + x.waiting, start.waiting);
-  tabs.push({ key: 'me', label: t.me, badge: others, badgeKind: 'grey' });
+  tabs.push({ key: 'me', label: t.me, badge: waitingInMe(role.choices, p, start.waiting) });
   const [tab, setTab] = useState<HomeTab>(() => route.params?.tab || keptTab() || 'chats');
   useEffect(() => keepTab(tab), [tab]);
   const forget = () =>
@@ -148,14 +119,17 @@ export default function Home({
   const elsewhere = !!p && !!asked?.tab && !!asked.path && !has;
   // one of another role view's: switch to that view
   const otherView = elsewhere ? role.other(asked) : undefined;
+  // what was asked for is opened once: a menu read again later, or a role chosen by hand, does not lead there again
+  const opened = useRef<typeof asked>(undefined);
   // biome-ignore lint/correctness/useExhaustiveDependencies: role is a new object each time; what counts is otherView
   useEffect(() => {
-    if (!asked?.tab) return;
+    if (!asked?.tab || opened.current === asked) return;
     if (otherView) return role.choose(otherView);
+    if (p) opened.current = asked;
     if (!elsewhere) return setTab(asked.tab);
     navigation.setParams({ tab: undefined, work: undefined, org: undefined, project: undefined, path: undefined });
     go({ name: 'Site', params: { path: asked.path || '', title: '' } });
-  }, [asked, elsewhere, otherView, navigation]);
+  }, [asked, elsewhere, otherView, !p, navigation]);
   /** A tab chosen by hand forgets what a notification asked for, or the tab would open there again each time */
   const choose = (next: HomeTab) => {
     forget();
@@ -163,9 +137,8 @@ export default function Home({
   };
   const selected = tabs.find(x => x.key === tab) ?? tabs[0];
   const shown = selected.key;
-  useBadgeSync('chat', focused && shown !== 'chats', setChat);
-  useBadgeSync('notice', focused && shown !== 'notices', setBell);
-  useAppBadge(chat + bell);
+  useChatBadge(focused && shown !== 'chats', setChat);
+  useAppBadge(chat);
   const insets = useSafeAreaInsets();
   // Android's Back on another tab goes to Chats first (as the phone's own chat apps), on Chats it leaves the app
   useEffect(() => {
@@ -196,16 +169,8 @@ export default function Home({
           <Conversations
             me={account.id}
             client={client}
-            open={cv => navigation.navigate('Chat', { id: cv.id, title: cv.title, seq: cv.seq })}
+            open={cv => navigation.navigate('Chat', cv)}
             onUnread={setChat}
-          />
-        )}
-        {shown === 'notices' && (
-          <Notices
-            openPath={openPath}
-            client={client}
-            waiting={p ? p.announcements : client ? null : 0}
-            onUnread={setBell}
           />
         )}
         {shown === 'tasks' && (
@@ -251,7 +216,7 @@ export default function Home({
               <Icon name={tabIcons[x.key]} size={23} color={on ? c.ink : c.muted} />
               {!!x.badge && (
                 <View style={st.tabBadge}>
-                  <Badge n={x.badge} kind={x.badgeKind} />
+                  <Badge n={x.badge} />
                 </View>
               )}
               <Text
@@ -306,13 +271,5 @@ const st = StyleSheet.create({
   mark: { position: 'absolute', top: -1, width: '72%', height: 3, backgroundColor: c.blue, borderRadius: 2 },
   tabText: { fontSize: 12, color: c.muted, ...type(600) },
   tabOn: { color: c.ink, ...type(800) },
-  tabBadge: {
-    position: 'absolute',
-    top: 2,
-    left: '50%',
-    marginLeft: 6,
-    borderRadius: 13,
-    borderWidth: 1,
-    borderColor: c.surface,
-  },
+  tabBadge: { position: 'absolute', top: 3, left: '50%', marginLeft: 6 },
 });

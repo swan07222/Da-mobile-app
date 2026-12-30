@@ -1,15 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { c, fs, r, type } from '../theme';
+import { Badge } from './Labels';
 
-/** Filter chips (.nt-chip): a 1px line; the chosen one ink with white words */
+/** Filter chips: a 1px line; the chosen one ink with white words. n: a total; waiting: how much waits for the person there */
 export function Chips<K extends string>({
   items,
   value,
   onChange,
   style,
 }: {
-  items: { key: K; label: string; n?: number }[];
+  items: { key: K; label: string; n?: number; waiting?: number }[];
   value: K;
   onChange: (k: K) => void;
   style?: ViewStyle;
@@ -35,6 +36,7 @@ export function Chips<K extends string>({
               {x.label}
               {x.n ? ` ${x.n}` : ''}
             </Text>
+            {!!x.waiting && <Badge n={x.waiting} />}
           </Pressable>
         );
       })}
@@ -43,15 +45,15 @@ export function Chips<K extends string>({
 }
 
 /**
- * Section tabs (.wk-tab / .sec-tab): the words with a count; the open one ink with an ink line under it and an ink count;
- * alert: red (Needs fix with shots in it)
+ * Section tabs (.wk-tab / .sec-tab): the words with a total; the open one ink with a line under it. waits: the count is work
+ * waiting for the person (Needs fix with shots in it)
  */
 export function Tabs<K extends string>({
   items,
   value,
   onChange,
 }: {
-  items: { key: K; label: string; n?: number; alert?: boolean }[];
+  items: { key: K; label: string; n?: number; waits?: boolean }[];
   value: K;
   onChange: (k: K) => void;
 }) {
@@ -83,11 +85,15 @@ export function Tabs<K extends string>({
               accessibilityState={{ selected: on }}
               style={[s.tab, on && s.tabOn]}
             >
-              <Text style={[s.tabText, on && { color: c.ink }, x.alert && !on && { color: c.bad }]}>{x.label}</Text>
-              {x.n !== undefined && (
-                <View style={[s.count, on && { backgroundColor: c.ink }, x.alert && { backgroundColor: c.red }]}>
-                  <Text style={[s.countText, (on || x.alert) && { color: c.onInk }]}>{x.n}</Text>
-                </View>
+              <Text style={[s.tabText, on && { color: c.ink }]}>{x.label}</Text>
+              {x.waits ? (
+                <Badge n={x.n ?? 0} />
+              ) : (
+                x.n !== undefined && (
+                  <View style={s.count}>
+                    <Text style={s.countText}>{x.n}</Text>
+                  </View>
+                )
               )}
             </Pressable>
           );
@@ -105,7 +111,9 @@ const s = StyleSheet.create({
     borderColor: c.line,
     borderRadius: r,
     backgroundColor: c.surface,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   chipOn: { backgroundColor: c.ink, borderColor: c.ink },
   chipText: { fontSize: fs.sm, color: c.text2, ...type(600) },

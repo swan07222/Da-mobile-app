@@ -21,7 +21,12 @@ const myState = (s: Status): [string, Tone] =>
   )[s] || [s, 'idle'];
 
 export function Briefs({ open }: { open: (id: string, title: string) => void }) {
-  const of = useSitePage<{ rows: BriefRow[]; openCount: number; unreadCount: number }>('/briefs', 'briefs');
+  const of = useSitePage<{ rows: BriefRow[]; openCount: number; unreadCount: number }>(
+    '/briefs',
+    'briefs',
+    '',
+    'briefs',
+  );
   /** The person pulled the list: only that shows the wheel */
   const [pulled, setPulled] = useState(false);
   const pull = () => {

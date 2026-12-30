@@ -102,7 +102,7 @@ test('every page the app has a screen for opens there, the others as the page it
     ['/g1/work/final', home('/g1/work/final', { tab: 'tasks', work: 'final', org: 'g1' })],
     ['/client', home('/client', { tab: 'client' })],
     ['/briefs', home('/briefs', { tab: 'briefs' })],
-    ['/notices', home('/notices', { tab: 'notices' })],
+    ['/notices', { name: 'Announcements' }],
     ['/chat/room', home('/chat/room', { tab: 'chats' })],
   ])
     assert.deepEqual(screenFor(path), route, path);
@@ -111,9 +111,9 @@ test('every page the app has a screen for opens there, the others as the page it
     assert.deepEqual(routeOf(path), { name: 'Site', params: { path, title: '' } });
   }
   for (const path of ['//host/x', 'https://other.test/', '', undefined]) assert.equal(routeOf(path), null);
-  // a notice opens what it is about; one of an older site only the list
+  // a notice opens what it is about; one that names no page the chats
   assert.equal(routeFor({ kind: 'notice', path: '/work/items/A1' }).name, 'Item');
-  assert.deepEqual(routeFor({ kind: 'notice' }), { name: 'Home', params: { tab: 'notices' } });
+  assert.deepEqual(routeFor({ kind: 'notice' }), { name: 'Home', params: { tab: 'chats' } });
   assert.equal(routeFor({ kind: 'web', path: '//host' }), null);
 });
 

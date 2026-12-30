@@ -1,7 +1,7 @@
 // What a tapped phone notification (or a notice) opens. The server puts a small `data` object on every notification
 // (website: backend/src/modules/apps/push.js); `kind` says which screen:
 //   chat   { conversation, seq }   the conversation
-//   notice { path? }               what the notice is about; the notices tab without a path (an older site)
+//   notice { path? }               what the notice is about; the chats without a path (an older site)
 //   web    { path }                a page of the platform: the app's own screen for it when it has one (screenFor), else the page
 //   call   { call, conversation }  the conversation, with a note to answer on the computer (no calls on the phone yet)
 // The JPush listener calls openNotification with the notification's extras.
@@ -9,7 +9,7 @@ import { CommonActions, createNavigationContainerRef, StackActions } from '@reac
 import { Alert } from 'react-native';
 import { t } from './i18n';
 
-export type HomeTab = 'chats' | 'notices' | 'tasks' | 'client' | 'briefs' | 'me';
+export type HomeTab = 'chats' | 'tasks' | 'client' | 'briefs' | 'me';
 export type WorkTab = 'todo' | 'fix' | 'review' | 'approved' | 'final';
 export type Stack = {
   /**
@@ -31,6 +31,8 @@ export type Stack = {
   Delivery: { id: string; title: string };
   Pay: undefined;
   Plan: undefined;
+  /** The site's announcements, which each person confirms (/notices) */
+  Announcements: undefined;
   /** The site's pages the app has no screen for, when they are too many for the profile */
   More: undefined;
   Privacy: undefined;
@@ -76,7 +78,10 @@ export type Route =
   | { name: 'Task'; params: Stack['Task'] }
   | { name: 'Item'; params: Stack['Item'] }
   | { name: 'Brief' | 'Guide' | 'Package' | 'Delivery'; params: { id: string; title: string } }
-  | { name: 'Pay' | 'Plan' | 'More' | 'Privacy' | 'Teams' | 'Trials' | 'Checklist' | 'Projects'; params?: undefined }
+  | {
+      name: 'Pay' | 'Plan' | 'Announcements' | 'More' | 'Privacy' | 'Teams' | 'Trials' | 'Checklist' | 'Projects';
+      params?: undefined;
+    }
   | { name: 'Team' | 'Project'; params: { id: string; title: string } }
   | { name: 'ProjectEdit'; params: Stack['ProjectEdit'] }
   | { name: 'Site'; params: Stack['Site'] }
@@ -123,11 +128,11 @@ export function screenFor(rawPath: string): Route | null {
   }
   const home = (params: NonNullable<Stack['Home']>): Route => ({ name: 'Home', params: { ...params, path: p } });
   if (path === '/briefs') return home({ tab: 'briefs' });
-  if (path === '/notices') return home({ tab: 'notices' });
   if (path === '/chat' || path.startsWith('/chat/')) return home({ tab: 'chats' });
   if (path === '/client') return home({ tab: 'client' });
   if (path === '/earnings') return { name: 'Pay' };
   if (path === '/plan') return { name: 'Plan' };
+  if (path === '/notices') return { name: 'Announcements' };
   if (path === '/hall') return { name: 'Projects' };
   if (path === '/hall/new') return { name: 'ProjectEdit', params: { id: '' } };
   const hallPost = /^\/hall\/(h_[0-9a-f]+)$/.exec(path)?.[1];
@@ -177,7 +182,7 @@ export function routeFor(data: Record<string, string> | null | undefined): Route
       call: data.kind === 'call',
     };
   }
-  if (data.kind === 'notice') return routeOf(data.path) ?? { name: 'Home', params: { tab: 'notices' } };
+  if (data.kind === 'notice') return routeOf(data.path) ?? { name: 'Home', params: { tab: 'chats' } };
   if (data.kind === 'web') return routeOf(data.path);
   return null;
 }

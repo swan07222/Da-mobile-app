@@ -8,6 +8,7 @@ import type { Places } from '../../services/places';
 import type { Check } from '../../services/update';
 import type { RoleMenu } from '../../services/views';
 import { useMotion } from '../components/Motion';
+import { Announcements } from '../screens/account/Announcements';
 import { MorePages } from '../screens/account/Links';
 import { Pay } from '../screens/account/Pay';
 import { Plan } from '../screens/account/Plan';
@@ -42,7 +43,7 @@ const THEME = {
     card: c.surface,
     text: c.text,
     border: c.line,
-    notification: c.act,
+    notification: c.red,
   },
   fonts: {
     regular: { fontFamily: 'System', fontWeight: '400' },
@@ -60,7 +61,6 @@ export function Navigation({
   account,
   places,
   views,
-  briefs,
   onAccount,
   signOut,
   onRequired,
@@ -68,7 +68,6 @@ export function Navigation({
   account: Account;
   places: Places | null;
   views: RoleMenu[];
-  briefs: boolean;
   onAccount: (a: Account) => void;
   signOut: () => void;
   onRequired: (check: Check) => void;
@@ -102,7 +101,6 @@ export function Navigation({
               account={account}
               places={places}
               role={role}
-              briefs={briefs}
               onAccount={onAccount}
               signOut={signOut}
             />
@@ -145,6 +143,9 @@ export function Navigation({
         </S.Screen>
         <S.Screen name="Plan" options={{ title: w('page.plan.myPlan') }}>
           {() => <Plan />}
+        </S.Screen>
+        <S.Screen name="Announcements" options={{ title: w('ui.Bell.announcements') }}>
+          {() => <Announcements />}
         </S.Screen>
         <S.Screen name="More" options={{ title: t.morePages }}>
           {() => <MorePages places={role.places} />}

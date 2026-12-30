@@ -47,7 +47,7 @@ const KEEP_MS = 500;
  * and marked read up to the last message that was really on screen. seq: a message to load as well, however old it is
  * (finding is true until then).
  */
-export function useConversation(id: string, seq = 0) {
+export function useConversation(id: string, me: string, seq = 0) {
   const [loaded, setLoaded] = useState<Msg[]>([]);
   // Whichever way this phone heard of a deletion: an answer that was already on its way still brings the message
   const deleted = useSyncExternalStore(watchDeleted, () => deletedIn(id));
@@ -63,6 +63,8 @@ export function useConversation(id: string, seq = 0) {
   const [readBy, setReadBy] = useState<ReadMark[] | null>(null);
   const [title, setTitle] = useState('');
   const [group, setGroup] = useState<GroupConv | null>(null);
+  /** The other one in a chat of two, once the site has said who */
+  const [peer, setPeer] = useState('');
   const readersOf = useReaders(readBy, group);
   // the Projects channel: read only
   const [board, setBoard] = useState(false);
@@ -181,6 +183,7 @@ export function useConversation(id: string, seq = 0) {
           setReadBy(conv.type === 'group' && Array.isArray(conv.readBy) ? conv.readBy : null);
           setTitle(conv.title || '');
           setGroup(conv.type === 'group' ? conv : null);
+          setPeer(conv.type === 'direct' ? (conv.members?.find(x => x.id !== me)?.id ?? '') : '');
           setBoard(conv.type === 'board');
           s.bounded = conv.boundedReads === true;
           setState('ready');
@@ -209,7 +212,7 @@ export function useConversation(id: string, seq = 0) {
         if (!history) s.busy = false;
       }
     },
-    [id, acknowledge, merge],
+    [id, me, acknowledge, merge],
   );
   const refresh = useCallback(
     async (seq: number) => {
@@ -310,6 +313,7 @@ export function useConversation(id: string, seq = 0) {
     readersOf,
     title,
     group,
+    peer,
     board,
     focused,
     visible,

@@ -1,4 +1,5 @@
 import { Image, StyleSheet, Text, View } from 'react-native';
+import { isGif, type largeOf } from '../../../services/chat/icons';
 import { linkParts } from '../../../services/chat/links';
 import { chatFile, type Msg, type Pending } from '../../../services/chat/messages';
 import { fmtBytes } from '../../../services/format';
@@ -7,6 +8,7 @@ import { Icon, openLink, Progress, SiteImage } from '../../components';
 import { useJob } from '../../hooks/useJobs';
 import { c, fs, r, type } from '../../theme';
 import { ChatCard } from './ChatCard';
+import { LargeGif, LargeIcon } from './Large';
 import { ShotCards } from './ShotCards';
 import { Voice } from './Voice';
 
@@ -18,12 +20,15 @@ export function MessageBody({
   p,
   mine,
   conv,
+  large,
   onLongPress,
 }: {
   m?: Msg;
   p?: Pending;
   mine: boolean;
   conv: string;
+  /** Shown alone and large, without the bubble */
+  large?: ReturnType<typeof largeOf>;
   onLongPress?: () => void;
 }) {
   const fg = mine ? { color: c.onInk } : null;
@@ -31,6 +36,13 @@ export function MessageBody({
   const file = m?.file;
   const expired = Boolean(file && (file.expired || m?.fileExpired));
   const shots = m ? m.shots : p?.shots;
+  if (large === 'icon') return <LargeIcon icon={text.trim()} />;
+  if (large === 'gif')
+    return m ? (
+      <LargeGif path={`/chat/files/${conv}/${m.seq}`} name={file?.name ?? ''} />
+    ) : (
+      <LargeGif uri={p?.upload?.uri} name={p?.upload?.name ?? ''} />
+    );
   return (
     <>
       {p?.upload && p.voice ? (
@@ -60,8 +72,8 @@ export function MessageBody({
       {file && !expired && m?.voice && <Voice conv={conv} seq={m.seq} ms={m.voice.ms} mine={mine} />}
       {m && file && !expired && file.image && (
         <SiteImage
-          // the small copy; an older site answers with the photo itself, and a tap opens that
-          path={`/chat/files/${conv}/${m.seq}?thumb=1`}
+          // the small copy; an older site answers with the photo itself, and a tap opens that. (That of a GIF would not move)
+          path={`/chat/files/${conv}/${m.seq}${isGif(file.name) ? '' : '?thumb=1'}`}
           style={st.image}
           resizeMode="cover"
           accessibilityLabel={file.name}

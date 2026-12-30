@@ -1,16 +1,17 @@
 // The message box (website areas/chat/Composer.tsx): what is being answered or edited, quick replies, attach, and hold to
 // record a voice message when the box is empty.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { Gif } from '../../../services/chat/art';
 import { insertAt, MAX_TEXT } from '../../../services/chat/compose';
 import type { Reply } from '../../../services/chat/messages';
 import { lang, w } from '../../../services/i18n';
 import { Icon, type MenuItem, tell, typing } from '../../components';
 import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 import { c, fs, r, type } from '../../theme';
-import { ChatPicker, type Gif, pickerLabel } from './ChatPicker';
-import { EditBar, GifBar, ReplyBar, ShotBar, StagedBar } from './ComposerBars';
+import { ChatPicker } from './ChatPicker';
+import { EditBar, ReplyBar, ShotBar, StagedBar } from './ComposerBars';
 import type { Upload } from './pickAttachment';
 import { QuickReplies } from './QuickReplies';
 import { Recorder } from './Recorder';
@@ -20,8 +21,7 @@ const WARN = 3600;
 export function Composer({
   text,
   setText,
-  gif,
-  setGif,
+  sendGif,
   staged,
   unstage,
   replying,
@@ -37,8 +37,8 @@ export function Composer({
   sendVoice,
 }: {
   text: string;
-  gif: Gif | null;
-  setGif: (value: Gif | null) => void;
+  /** None while a message is edited */
+  sendGif?: (gif: Gif, v: string) => void;
   /** Photos and files chosen, not sent yet */
   staged: Upload[];
   unstage: (upload: Upload) => void;
@@ -60,9 +60,7 @@ export function Composer({
   const [picking, setPicking] = useState(false);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const caret = useRef<{ start: number; end: number } | null>(null);
-  const allowAttach = !editing && !gif;
-  const allowGif = allowAttach && !staged.length;
-  const something = !!gif || !!shot || staged.length > 0 || !!text.trim();
+  const something = !!shot || staged.length > 0 || !!text.trim();
   function insert(piece: string, apart = false) {
     const next = insertAt(text, piece, caret.current, apart);
     if (!next) {
@@ -81,8 +79,16 @@ export function Composer({
 
   // Recording keeps the composer mounted; close quick replies so a chip cannot replace the hidden draft mid-hold.
   useEffect(() => {
-    if (recording) setShowReplies(false);
+    if (!recording) return;
+    setShowReplies(false);
+    setPicking(false);
   }, [recording]);
+  // The keyboard takes the picker's place, and the picker the keyboard's
+  useEffect(() => {
+    if (keyboard) setPicking(false);
+  }, [keyboard]);
+  const closePicker = useCallback(() => setPicking(false), []);
+  const pickerShown = picking && !keyboard;
 
   const send = () => {
     if (!editing) setShowReplies(false);
@@ -91,14 +97,6 @@ export function Composer({
   const left = MAX_TEXT - text.length;
   return (
     <>
-      {picking && (
-        <ChatPicker
-          insert={icon => insert(icon)}
-          attach={allowGif ? setGif : undefined}
-          close={() => setPicking(false)}
-        />
-      )}
-      {gif && <GifBar gif={gif} remove={() => setGif(null)} />}
       {staged.length > 0 && <StagedBar staged={staged} remove={unstage} />}
       {shot && <ShotBar id={shot} remove={dropShot} />}
       {replying && !editing && <ReplyBar replying={replying} cancel={cancelReply} />}
@@ -122,7 +120,7 @@ export function Composer({
       {left <= MAX_TEXT - WARN && (
         <Text style={[st.left, left < 0 && { color: c.bad }]}>{w('chat.Composer.charsLeft', { n: left })}</Text>
       )}
-      <View style={[st.compose, { paddingBottom: 12 + (keyboard ? 0 : insets.bottom) }]}>
+      <View style={[st.compose, { paddingBottom: 12 + (keyboard || pickerShown ? 0 : insets.bottom) }]}>
         <View collapsable={false} style={st.composeRow}>
           {/* Keep the focused input mounted so the keyboard cannot move the mic mid-hold. */}
           <View
@@ -132,7 +130,7 @@ export function Composer({
             accessibilityElementsHidden={recording}
             importantForAccessibility={recording ? 'no-hide-descendants' : 'auto'}
           >
-            {allowAttach && (
+            {!editing && (
               <Pressable
                 accessibilityRole="button"
                 onPress={() =>
@@ -167,13 +165,15 @@ export function Composer({
             />
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={pickerLabel(allowGif)}
+              accessibilityLabel={w('chat.ChatPicker.title')}
+              accessibilityState={{ expanded: picking }}
               onPress={() => {
-                Keyboard.dismiss();
                 setShowReplies(false);
-                setPicking(true);
+                setPicking(!picking);
+                if (picking) input.current?.focus();
+                else Keyboard.dismiss();
               }}
-              style={st.smile}
+              style={[st.smile, picking && { backgroundColor: c.hover }]}
             >
               <Icon name="smile" size={22} color={c.text2} />
             </Pressable>
@@ -197,6 +197,19 @@ export function Composer({
           )}
         </View>
       </View>
+      {pickerShown && (
+        <ChatPicker
+          insert={insert}
+          sendGif={
+            sendGif &&
+            ((gif, v) => {
+              setPicking(false);
+              sendGif(gif, v);
+            })
+          }
+          close={closePicker}
+        />
+      )}
     </>
   );
 }
@@ -230,6 +243,7 @@ const st = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: r,
   },
   input: {
     flex: 1,

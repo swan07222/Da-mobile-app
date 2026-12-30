@@ -1,34 +1,14 @@
-// The bars above the message box (Composer.tsx): the chosen GIF, photos and files, the message being answered, and that one is being edited
+// The bars above the message box (Composer.tsx): photos and files, the message being answered, and that one is being edited
 import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Reply } from '../../../services/chat/messages';
 import { shotOf, wantShots, watchShots } from '../../../services/chat/shots';
 import { fmtBytes } from '../../../services/format';
-import { fill, lang, t, w } from '../../../services/i18n';
+import { fill, t, w } from '../../../services/i18n';
 import { Icon } from '../../components';
 import { c, fs, r, type } from '../../theme';
-import { type Gif, GifPreview } from './ChatPicker';
 import type { Upload } from './pickAttachment';
 import { replyIcon, replyLine } from './Quote';
-
-export function GifBar({ gif, remove }: { gif: Gif; remove: () => void }) {
-  return (
-    <View style={st.replyBar}>
-      <View style={{ width: 54 }}>
-        <GifPreview item={gif} />
-      </View>
-      <Text style={[st.replyText, { flex: 1 }]}>{gif[lang]} · GIF</Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={lang === 'zh' ? '移除动图' : 'Remove GIF'}
-        style={st.icon}
-        onPress={remove}
-      >
-        <Icon name="x" size={18} color={c.muted} />
-      </Pressable>
-    </View>
-  );
-}
 
 /** The shot the next message is about */
 export function ShotBar({ id, remove }: { id: string; remove: () => void }) {

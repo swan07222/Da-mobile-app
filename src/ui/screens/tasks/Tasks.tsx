@@ -73,7 +73,7 @@ export default function Tasks({
     <View style={{ flex: 1 }}>
       {all.length > 1 && (
         <View style={{ backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.line }}>
-          <Chips items={all} value={key} onChange={pick} />
+          <Chips items={all.map(x => ({ key: x.key, label: x.label, waiting: x.n }))} value={key} onChange={pick} />
         </View>
       )}
       {group && (

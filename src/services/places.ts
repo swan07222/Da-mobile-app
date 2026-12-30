@@ -52,6 +52,8 @@ export type Places = {
   plan: boolean;
   earnings: boolean;
   client: boolean;
+  /** The pages of the site a role is there for (ROLE_PAGES), and the menu's others */
+  pages: SitePage[];
   more: SitePage[];
   me: (Omit<NonNullable<Shared['me']>, 'roles'> & { roles: string }) | null;
 };
@@ -69,6 +71,11 @@ const WORK_HREF = /^\/([A-Za-z0-9_-]+)\/work(?:\?|$)/;
 const OFFLINE_HREF = /^\/([A-Za-z0-9_-]+)\/offline(?:\?|$)/;
 /** The pages of the menu the app has a screen of its own for, by key */
 export const PAGES = ['briefs', 'notices', 'client', 'plan', 'earnings'];
+
+/** What reviewing and leading a team is done on: listed first, in this order */
+const ROLE_PAGES = ['/reviewer', '/team/review', '/dispatch/team', '/team', '/team/offline'];
+/** What waits on these are join requests, which the app counts on Teams */
+const COUNTED_ON_TEAMS = ['/team', '/team/offline', '/admin/teams'];
 
 /** The work group whose workbench a menu item opens; '' when it is another page. Keys: o-<group>, <project>:work, work (older) */
 function workbenchOf(it: NavItem) {
@@ -121,6 +128,8 @@ export function orgsIn(nav: Pick<NavGroup, 'items' | 'projects'>[]) {
   return { work: orgs(WORK_HREF), offline: orgs(OFFLINE_HREF) };
 }
 
+const pathOf = (x: { href: string }) => x.href.split('?')[0];
+
 /** The places of the site's menu, as the app shows them */
 export function placesOf(shared: Partial<Shared>): Places {
   const nav = shared.nav || [];
@@ -142,15 +151,16 @@ export function placesOf(shared: Partial<Shared>): Places {
       ),
     };
   });
-  const more = new Map<string, SitePage>();
+  const listed = new Map<string, SitePage>();
   for (const { g, it } of items)
-    if (it.href && !hasScreen(it) && !more.has(it.href))
-      more.set(it.href, {
+    if (it.href && !hasScreen(it) && !listed.has(it.href))
+      listed.set(it.href, {
         href: it.href,
         name: it.name,
         group: g.name,
-        ...(Number(it.badge) > 0 ? { badge: Number(it.badge) } : {}),
+        ...(Number(it.badge) > 0 && !COUNTED_ON_TEAMS.includes(pathOf(it)) ? { badge: Number(it.badge) } : {}),
       });
+  const all = [...listed.values()];
   return {
     work,
     offline,
@@ -162,14 +172,20 @@ export function placesOf(shared: Partial<Shared>): Places {
     plan: pages.includes('plan'),
     earnings: pages.includes('earnings'),
     client: pages.includes('client'),
-    more: [...more.values()],
+    pages: ROLE_PAGES.flatMap(path => all.filter(x => pathOf(x) === path)),
+    more: all.filter(x => !ROLE_PAGES.includes(pathOf(x))),
     me: shared.me ? { ...shared.me, roles: [shared.me.roles ?? []].flat().join(' · ') } : null,
   };
 }
 
-/** The menu as the site would show it now (any signed-in page carries it; the chat page is open to everyone signed in) */
+/**
+ * The menu as the site would show it now (any signed-in page carries it; the chat page is open to everyone signed in). Nobody's
+ * is empty: one that is says that the site could not make it, not that nothing is theirs
+ */
 export async function loadPlaces(): Promise<Places> {
-  return placesOf(((await page<unknown>('/chat')).shared || {}) as Partial<Shared>);
+  const shared = ((await page<unknown>('/chat')).shared || {}) as Partial<Shared>;
+  if (!shared.nav?.length) throw new Error('No menu');
+  return placesOf(shared);
 }
 
 /** Whether two addresses are the same page of the site: a form that was saved comes back to it with ?ok=, ?err= or ?msg= */
