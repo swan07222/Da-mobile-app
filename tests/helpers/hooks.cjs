@@ -61,6 +61,18 @@ function hooks() {
       useCallback: (fn, deps) => memo(() => fn, deps),
       useEffect: effect,
       useLayoutEffect: effect,
+      useSyncExternalStore(watch, get) {
+        const s = slot(() => ({}));
+        s.value = get();
+        effect(
+          () =>
+            watch(() => {
+              if (!Object.is(get(), s.value)) draw();
+            }),
+          [watch],
+        );
+        return s.value;
+      },
     },
     mount(run) {
       use = run;
