@@ -5,7 +5,7 @@ import { w } from '../../../services/i18n';
 import { shotPath } from '../../../services/tasks/jobs';
 import { memberOf, payShort, refusedText } from '../../../services/tasks/words';
 import type { RowData } from '../../../services/tasks/workbench';
-import { Icon, Pill, SiteImage, Tag } from '../../components';
+import { Icon, Pill, SiteImage, Tag, words } from '../../components';
 import { c, fs, r as radius, type } from '../../theme';
 import { Deadline, dueState, whereOf } from './rowParts';
 import type { ShotNote } from './useShotNotes';
@@ -55,7 +55,7 @@ export const TaskRow = memo(function TaskRow({
     >
       <View style={st.top}>
         {r.video && (
-          <View style={st.picture}>
+          <View style={words.picture}>
             {r.thumb ? (
               <SiteImage path={`${shotPath(org, r.id)}/thumb`} style={StyleSheet.absoluteFill} resizeMode="cover" />
             ) : (
@@ -129,16 +129,6 @@ const st = StyleSheet.create({
     borderRadius: radius,
   },
   top: { flexDirection: 'row', gap: 12 },
-  // (always on black, like every video)
-  picture: {
-    width: 112,
-    height: 66,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 6,
-    backgroundColor: '#0a0a0a',
-    overflow: 'hidden',
-  },
   length: {
     position: 'absolute',
     right: 4,

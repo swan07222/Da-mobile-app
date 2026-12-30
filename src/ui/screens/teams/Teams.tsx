@@ -27,6 +27,17 @@ function Body({ d, act, busy, search }: { d: Data; act: Act; busy: string; searc
   const [note, setNote] = useState('');
   const { mine, found } = d;
   const step = (name: string, path: string, data?: unknown) => void act(name, () => teamStep(path, data));
+  const searchBox = (
+    <Input
+      icon="search"
+      placeholder={t.teams.search}
+      value={q}
+      onChangeText={setQ}
+      onSubmitEditing={() => search(q)}
+      returnKeyType="search"
+      maxLength={60}
+    />
+  );
   return (
     <>
       {!!mine.team && (
@@ -85,15 +96,7 @@ function Body({ d, act, busy, search }: { d: Data; act: Act; busy: string; searc
       )}
       {mine.admin && (
         <Section title={t.teams.all}>
-          <Input
-            icon="search"
-            placeholder={t.teams.search}
-            value={q}
-            onChangeText={setQ}
-            onSubmitEditing={() => search(q)}
-            returnKeyType="search"
-            maxLength={60}
-          />
+          {searchBox}
           {!found.length && <Text style={words.empty}>{t.teams.none}</Text>}
           <View style={st.group}>
             {found.map((x, i) => (
@@ -127,15 +130,7 @@ function Body({ d, act, busy, search }: { d: Data; act: Act; busy: string; searc
       )}
       {mine.canJoin && !mine.admin && (
         <Section title={t.teams.join}>
-          <Input
-            icon="search"
-            placeholder={t.teams.search}
-            value={q}
-            onChangeText={setQ}
-            onSubmitEditing={() => search(q)}
-            returnKeyType="search"
-            maxLength={60}
-          />
+          {searchBox}
           <Input placeholder={t.teams.note} value={note} onChangeText={setNote} maxLength={300} />
           {!found.length && <Text style={words.empty}>{t.teams.none}</Text>}
           {found.map(x => (

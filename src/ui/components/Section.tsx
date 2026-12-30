@@ -75,6 +75,16 @@ export const words = StyleSheet.create({
   note: { fontSize: fs.base, color: c.text, lineHeight: 21, ...type(400) },
   item: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: c.subtle, gap: 4 },
   who: { fontSize: fs.sm, color: c.text, flexShrink: 1, ...type(700) },
+  // a shot's picture in a list (always on black, like every video)
+  picture: {
+    width: 112,
+    height: 66,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 6,
+    backgroundColor: '#0a0a0a',
+    overflow: 'hidden',
+  },
 });
 
 const st = StyleSheet.create({

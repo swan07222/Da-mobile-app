@@ -205,7 +205,7 @@ function ShotRow({ p, s, mark }: { p: Project; s: Shot; mark: boolean }) {
       }
       style={({ pressed }) => [st.shot, pressed && { opacity: 0.6 }]}
     >
-      <View style={st.picture}>
+      <View style={words.picture}>
         {s.thumb && !hidden && (
           <SiteImage
             path={`${base}/thumb`}
@@ -275,14 +275,4 @@ const st = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   pct: { fontSize: fs.xs, color: c.text2, ...type(700, true) },
   shot: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
-  // (always on black, like every video)
-  picture: {
-    width: 112,
-    height: 66,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 6,
-    backgroundColor: '#0a0a0a',
-    overflow: 'hidden',
-  },
 });
