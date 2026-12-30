@@ -1,7 +1,7 @@
 {
   "name": "model3d-mobile",
-  "version": "1.0.15",
-  "androidVersionCode": 22,
+  "version": "1.0.16",
+  "androidVersionCode": 23,
   "main": "index.ts",
   "dependencies": {
     "@react-navigation/elements": "^2.9.48",
