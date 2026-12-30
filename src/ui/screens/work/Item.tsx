@@ -96,7 +96,7 @@ export default function Item({ id, title, said }: { id: string; title: string; s
                   [
                     w('work.due'),
                     i.passed
-                      ? w(`page.work-item.${d.workHours ? 'datePassed' : 'datePassedFree'}`, {
+                      ? w(d.workHours ? 'page.work-item.datePassed' : 'page.work-item.datePassedFree', {
                           at: fmtMinute(i.due),
                           n: d.workHours || 0,
                         })

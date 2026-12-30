@@ -40,18 +40,6 @@ export function fmtTimeFull(v: Time) {
 /** The date of fmtTime: "11/16" */
 export const dayOf = (v: Time) => fmtTime(v).split(' ')[0];
 
-/** "Just now", "5 min ago" … up to 30 days, else '' */
-export function fmtAgo(v: Time) {
-  const ms = Date.now() - (v ? new Date(v).getTime() : 0);
-  if (!v || !Number.isFinite(ms) || ms < 0 || ms > 30 * 24 * 3600e3) return '';
-  const min = Math.floor(ms / 60000);
-  if (min < 1) return w('common.timeAgo.justNow');
-  if (min < 60) return w('common.timeAgo.minAgo', { n: min });
-  const h = Math.floor(min / 60);
-  if (h < 24) return w('common.timeAgo.hoursAgo', { n: h });
-  return w('common.timeAgo.daysAgo', { n: Math.floor(h / 24) });
-}
-
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 /** 512 B, 1.5 KB, 2.25 GB */
 export function fmtBytes(bytes: unknown) {
