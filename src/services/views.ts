@@ -5,7 +5,7 @@ import storage from 'expo-sqlite/kv-store';
 import { type Account, ApiError, api } from './api';
 import { lang, t } from './i18n';
 import type { HomeTab } from './notify';
-import { orgsIn, PAGES, type Places, type Project, placesOf } from './places';
+import { orgsIn, PAGES, type Places, type Project, placesOf, type WorkPlace } from './places';
 
 /** The views the app knows how to show, in the order they are offered */
 const VIEWS = ['admin', 'review', 'leader', 'tasker', 'client'] as const;
@@ -137,6 +137,37 @@ export function waitingInMe(others: { waiting: number }[], p: Places | null, tea
   const pages = p ? [...p.pages, ...p.more].reduce((n, x) => n + (x.badge ?? 0), p.announcements ?? 0) : 0;
   return others.reduce((n, x) => n + x.waiting, pages + team);
 }
+
+/** What the Tasks tab lists: the workbenches, the offline work groups and the general projects */
+export type TaskPlaces = { work: WorkPlace[]; offline: WorkPlace[]; projects: Project[] };
+/** p: what the view shown lists; null while the site's menu loads, when an own work group is known from the account */
+export function taskPlaces(a: Pick<Account, 'orgId' | 'roles'>, view: View | '', p: Places | null): TaskPlaces {
+  if (p) return { work: p.work, offline: p.offline, projects: p.projects.filter(x => x.flow === 'tasks') };
+  const own = (role: string, name: string): WorkPlace[] =>
+    worksIn(view) && a.orgId && a.roles.includes(role) ? [{ org: a.orgId, name, badge: 0 }] : [];
+  return { work: own('tasker_online', t.tasks), offline: own('tasker_offline', ''), projects: [] };
+}
+
+/** The tabs of the home screen, in their order. chat, me: what waits behind those two */
+export function homeTabs(p: Places | null, { work, offline, projects }: TaskPlaces, chat: number, me: number) {
+  const tabs: { key: HomeTab; badge?: number }[] = [{ key: 'chats', badge: chat }];
+  const tasks = [...work, ...offline, ...projects];
+  if (tasks.length) tabs.push({ key: 'tasks', badge: tasks.reduce((n, x) => n + x.badge, 0) });
+  if (p?.client) tabs.push({ key: 'client' });
+  if (p?.briefs) tabs.push({ key: 'briefs' });
+  tabs.push({ key: 'me', badge: me });
+  return tabs;
+}
+
+/** Whether what a notification or notice asks for is among these tabs */
+export const hasAsked = (
+  tabs: { key: HomeTab }[],
+  { work, offline, projects }: TaskPlaces,
+  { tab, org, project }: Asked = {},
+) =>
+  tabs.some(x => x.key === tab) &&
+  (!org || [...work, ...offline].some(x => x.org === org)) &&
+  (!project || projects.some(x => x.id === project));
 
 export type Asked = { tab?: HomeTab; org?: string; project?: string };
 const offers = (p: Places, { tab, org, project }: Asked) => {

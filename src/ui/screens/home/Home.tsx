@@ -10,9 +10,9 @@ import * as live from '../../../services/live';
 import { go, type HomeTab, type Stack } from '../../../services/notify';
 import { connected, observeConnection } from '../../../services/online';
 import { keepTab, keptTab } from '../../../services/place';
-import type { Places, WorkPlace } from '../../../services/places';
+import type { Places } from '../../../services/places';
 import type { Check } from '../../../services/update';
-import { clientOnly, waitingInMe, worksIn } from '../../../services/views';
+import { clientOnly, hasAsked, homeTabs, taskPlaces, waitingInMe } from '../../../services/views';
 import type { ViewState } from '../../app/useView';
 import { Badge, Icon, type IconName } from '../../components';
 import { CompanyLogo } from '../../components/CompanyLogo';
@@ -30,15 +30,19 @@ import NoTeam, { needsTeam } from './NoTeam';
 import { StartCard } from './StartCard';
 import { useStart } from './useStart';
 
-/** While loading the site's menu: the workbench of an online tasker's work group */
-const worksInGroup = (a: Account) => Boolean(a.orgId) && a.roles.includes('tasker_online');
-
 const tabIcons: Record<HomeTab, IconName> = {
   chats: 'chat',
   tasks: 'tasks',
   client: 'folder',
   briefs: 'file',
   me: 'user',
+};
+const tabLabels: Record<HomeTab, string> = {
+  chats: t.chats,
+  tasks: t.tasks,
+  client: t.clientTab,
+  briefs: t.briefsTab,
+  me: t.me,
 };
 
 function TopBar({ heading }: { heading: string }) {
@@ -79,32 +83,12 @@ export default function Home({ navigation, route, account, places, role, onAccou
   // what the role view shown lists (all of it for who has one role)
   const p = role.places;
   const client = clientOnly(account);
-  const works = worksIn(role.view);
-  const work: WorkPlace[] = p
-    ? p.work
-    : works && worksInGroup(account)
-      ? [{ org: account.orgId, name: t.tasks, badge: 0 }]
-      : [];
-  const offline: WorkPlace[] = p
-    ? p.offline
-    : works && account.orgId && account.roles.includes('tasker_offline')
-      ? [{ org: account.orgId, name: '', badge: 0 }]
-      : [];
-  const projects = (p?.projects ?? []).filter(x => x.flow === 'tasks');
+  const tasks = taskPlaces(account, role.view, p);
+  const { work, offline, projects } = tasks;
   const focused = useIsFocused();
   const [chat, setChat] = useState(0);
-  type TabDef = { key: HomeTab; label: string; badge?: number };
-  const tabs: TabDef[] = [{ key: 'chats', label: t.chats, badge: chat }];
-  if (work.length + offline.length + projects.length)
-    tabs.push({
-      key: 'tasks',
-      label: t.tasks,
-      badge: [...work, ...offline, ...projects].reduce((n, x) => n + x.badge, 0),
-    });
-  if (p?.client) tabs.push({ key: 'client', label: t.clientTab });
-  if (p?.briefs) tabs.push({ key: 'briefs', label: t.briefsTab });
   const start = useStart(!client);
-  tabs.push({ key: 'me', label: t.me, badge: waitingInMe(role.choices, p, start.waiting) });
+  const tabs = homeTabs(p, tasks, chat, waitingInMe(role.choices, p, start.waiting));
   const [tab, setTab] = useState<HomeTab>(() => route.params?.tab || keptTab() || 'chats');
   useEffect(() => keepTab(tab), [tab]);
   const forget = () =>
@@ -112,11 +96,7 @@ export default function Home({ navigation, route, account, places, role, onAccou
   // A notification or notice asked for a tab (services/notify.ts). One this person does not have (a page of a role they had, a
   // group they look at from outside) is the site's page; which tabs there are is known once the menu is
   const asked = route.params;
-  const has =
-    tabs.some(x => x.key === asked?.tab) &&
-    (!asked?.org || [...work, ...offline].some(x => x.org === asked.org)) &&
-    (!asked?.project || projects.some(x => x.id === asked.project));
-  const elsewhere = !!p && !!asked?.tab && !!asked.path && !has;
+  const elsewhere = !!p && !!asked?.tab && !!asked.path && !hasAsked(tabs, tasks, asked);
   // one of another role view's: switch to that view
   const otherView = elsewhere ? role.other(asked) : undefined;
   // what was asked for is opened once: a menu read again later, or a role chosen by hand, does not lead there again
@@ -151,7 +131,7 @@ export default function Home({ navigation, route, account, places, role, onAccou
   }, [shown, navigation]);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <TopBar heading={selected.label} />
+      <TopBar heading={tabLabels[shown]} />
       <FestivalBanner compact />
       {work.length > 0 && shown !== 'tasks' && (
         <DeadlineReminder
@@ -211,7 +191,7 @@ export default function Home({ navigation, route, account, places, role, onAccou
               onPress={() => choose(x.key)}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={x.badge ? x.label + ', ' + x.badge : x.label}
+              accessibilityLabel={x.badge ? tabLabels[x.key] + ', ' + x.badge : tabLabels[x.key]}
             >
               <Icon name={tabIcons[x.key]} size={23} color={on ? c.ink : c.muted} />
               {!!x.badge && (
@@ -226,7 +206,7 @@ export default function Home({ navigation, route, account, places, role, onAccou
                 minimumFontScale={0.8}
                 numberOfLines={1}
               >
-                {x.label}
+                {tabLabels[x.key]}
               </Text>
               {on && <View style={st.mark} />}
             </Pressable>

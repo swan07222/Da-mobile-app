@@ -237,3 +237,63 @@ test('a tab of another view switches to it; the choice is kept per account', asy
   app.kept.set('m3d.view.b', 'dispatch');
   assert.equal(app.keptView('b'), '');
 });
+
+const place = (org, badge = 0) => ({ org, name: org, badge });
+const general = (id, flow, badge = 0) => ({ id, name: id, flow, does: true, badge });
+const listed = over => ({ work: [], offline: [], projects: [], briefs: false, client: false, ...over });
+
+test('while the menu loads, only a tasker sees the work of the own group', () => {
+  const { taskPlaces } = phone(() => null);
+  const tasker = { orgId: 'g1', roles: ['tasker_online'] };
+  assert.deepEqual(taskPlaces(tasker, 'tasker', null), {
+    work: [{ org: 'g1', name: 'Tasks', badge: 0 }],
+    offline: [],
+    projects: [],
+  });
+  assert.deepEqual(taskPlaces({ orgId: 'g1', roles: ['tasker_offline'] }, '', null), {
+    work: [],
+    offline: [{ org: 'g1', name: '', badge: 0 }],
+    projects: [],
+  });
+  const none = { work: [], offline: [], projects: [] };
+  assert.deepEqual(taskPlaces({ ...tasker, orgId: '' }, 'tasker', null), none, 'in no group');
+  assert.deepEqual(taskPlaces(tasker, 'review', null), none, 'a view that does no shots');
+  assert.deepEqual(taskPlaces(tasker, 'tasker', listed()), none, 'the menu, once it is there, decides');
+});
+
+test('the home screen has the tabs its view lists, with what waits in each', () => {
+  const { homeTabs, taskPlaces } = phone(() => null);
+  const tabs = p => homeTabs(p, taskPlaces({ orgId: '', roles: [] }, '', p), 2, 5);
+  const [chats, me] = [
+    { key: 'chats', badge: 2 },
+    { key: 'me', badge: 5 },
+  ];
+  assert.deepEqual(tabs(null), [chats, me]);
+  assert.deepEqual(tabs(listed({ projects: [general('film', 'shots', 9)] })), [chats, me], 'shots have a workbench');
+  const all = listed({
+    work: [place('g1', 3)],
+    offline: [place('g2', 1)],
+    projects: [general('film', 'shots', 9), general('labels', 'tasks', 4)],
+    client: true,
+    briefs: true,
+  });
+  assert.deepEqual(tabs(all), [chats, { key: 'tasks', badge: 8 }, { key: 'client' }, { key: 'briefs' }, me]);
+});
+
+test('what a notice asks for is found in its tab, its work group and its project', () => {
+  const { hasAsked, homeTabs, taskPlaces } = phone(() => null);
+  const p = listed({ work: [place('g1')], offline: [place('g2')], projects: [general('labels', 'tasks')] });
+  const tasks = taskPlaces({ orgId: '', roles: [] }, '', p);
+  const has = asked => hasAsked(homeTabs(p, tasks, 0, 0), tasks, asked);
+  for (const asked of [{ tab: 'chats' }, { tab: 'tasks' }, { tab: 'tasks', org: 'g1' }, { tab: 'tasks', org: 'g2' }])
+    assert.equal(has(asked), true, JSON.stringify(asked));
+  assert.equal(has({ tab: 'tasks', project: 'labels' }), true);
+  for (const asked of [
+    undefined,
+    {},
+    { tab: 'briefs' },
+    { tab: 'tasks', org: 'g3' },
+    { tab: 'tasks', project: 'film' },
+  ])
+    assert.equal(has(asked), false, JSON.stringify(asked));
+});
