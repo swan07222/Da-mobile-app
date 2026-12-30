@@ -140,16 +140,18 @@ function shots({ upload, poll, download, answer, status = 200, now } = {}) {
   p.fetched = 0;
   const target = { name: 'T1.zip', exists: false, whole: true };
   p.target = target;
+  const api = {
+    ApiError,
+    sessionId: () => 1,
+    checkSession() {},
+    errorText: (e, network, other) => (e.status === 0 ? network : e.message !== e.code ? e.message : other),
+    serverFailed: e => e.status >= 500,
+    readJson: r => r.json(),
+    request: async () => ({ ok: status < 400, status, json: async () => answer ?? { ok: true } }),
+  };
   p.shots = service('tasks/jobs', {
-    '../api': {
-      ApiError,
-      sessionId: () => 1,
-      checkSession() {},
-      errorText: (e, network, other) => (e.status === 0 ? network : e.message !== e.code ? e.message : other),
-      serverFailed: e => e.status >= 500,
-      readJson: r => r.json(),
-      request: async () => ({ ok: status < 400, status, json: async () => answer ?? { ok: true } }),
-    },
+    '../api': api,
+    '../failure': service('failure', { './api': api, './i18n': english }),
     '../background': { waitForForeground: async () => true },
     '../diagnostics': { reportFailure: (area, e) => p.reports.push([area, e.message]) },
     '../fetchFile': {},

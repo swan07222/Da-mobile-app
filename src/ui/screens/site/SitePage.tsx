@@ -2,9 +2,10 @@ import { useHeaderHeight } from '@react-navigation/elements';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Linking, Networking, View } from 'react-native';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
-import { clientHeaders, errorText, post, serverFailed } from '../../../services/api';
+import { clientHeaders, post } from '../../../services/api';
 import { currentSite } from '../../../services/config';
 import { fetchFile } from '../../../services/fetchFile';
+import { failureText } from '../../../services/failure';
 import { t } from '../../../services/i18n';
 import { pathAfterLogin, safePath } from '../../../services/notify';
 import { samePage } from '../../../services/places';
@@ -70,7 +71,7 @@ export default function SitePage({
         if (!safePath(url)) throw new Error('Invalid reply');
         if (alive.current) setAddress(currentSite() + url);
       } catch (e) {
-        if (alive.current) setError(errorText(e, t.network, serverFailed(e) ? t.serverError : t.error));
+        if (alive.current) setError(failureText(e));
       }
     },
     [alive],

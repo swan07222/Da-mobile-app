@@ -7,6 +7,9 @@ export const MAX_TRIES = WAITS.length;
 export const finalStatus = (status: number) =>
   status === 507 || status === 413 || (status >= 400 && status < 500 && status !== 408 && status !== 429);
 
+/** No room left on the phone: the native errors say it only in their message */
+export const diskFull = (e: unknown) => e instanceof Error && /ENOSPC|no space left/i.test(e.message);
+
 /** Waits; ends early, without an error, when the transfer is stopped */
 export const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>(resolve => {

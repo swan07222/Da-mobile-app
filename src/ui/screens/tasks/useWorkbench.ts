@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { errorText, serverFailed } from '../../../services/api';
-import { t } from '../../../services/i18n';
+import { failureText } from '../../../services/failure';
 import type { WorkTab } from '../../../services/notify';
 import { groupRows, type Preset } from '../../../services/tasks/list';
 import { keepWork, keptWork, loadWork, type RowData, type WorkPage } from '../../../services/tasks/workbench';
@@ -79,7 +78,7 @@ export function useWorkbench(org: string, request?: { work?: WorkTab }) {
         setLoaded({ tab: which, q, data, rows });
         if (!q) keepWork(org, which, first);
       } catch (e) {
-        if (current()) setError(errorText(e, t.network, serverFailed(e) ? t.serverError : t.error));
+        if (current()) setError(failureText(e));
       } finally {
         if (ticket === revision.current) {
           setBusy(false);

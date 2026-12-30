@@ -284,6 +284,7 @@ test('a sample goes in pieces with its note, or in one request to a site from be
     './i18n': {},
     './jobs': {},
     './drafts': {},
+    './failure': {},
     './tasks/jobs': {},
     './api': { ApiError, postForm: async (path, form) => posts.push([path, form.get('note'), form.get('sample')]) },
     './files': { appendFile: (form, field, file) => form.append(field, file.name) },

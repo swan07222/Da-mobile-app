@@ -5,17 +5,20 @@ import type { File } from 'expo-file-system';
 import { ApiError, checkSession, errorText, readJson, request, serverFailed, sessionId } from '../api';
 import { waitForForeground } from '../background';
 import { reportFailure } from '../diagnostics';
+import { failureText } from '../failure';
 import { fetchFile } from '../fetchFile';
 import { discardUpload, type ExpectedFile, localFile, matches } from '../files';
 import { fmtBytes } from '../format';
 import { t, w } from '../i18n';
 import { forgetJob, jobs, type Message, type Outcome, runJob, type Step } from '../jobs';
 import { downloadZip } from './download';
+import { shotPath } from './paths';
+import { diskFull } from './retry';
 import { discard, lookup, prepare, record, restore, startDownload, type TaskRef, type Transfer } from './transfers';
 import { type Pick, pollReceipt, uploadResult } from './upload';
 import { findRow, type RowData } from './workbench';
 
-export const shotPath = (org: string, id: string) => `/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(id)}`;
+export { shotPath };
 /** The names of a shot's jobs begin with this: then up (its result), zip (its ZIP), or the address of another file */
 export const shotJobs = (org: string, id: string) => `shot:${org}/${id}:`;
 const about = ({ org, id, tab, title }: TaskRef, what: string, upload: boolean, name: string) => ({
@@ -102,7 +105,7 @@ async function receipt(s: Step, entry: Transfer, initial?: Awaited<ReturnType<ty
 function receiptFailure(e: unknown, stopped: boolean, session: number): Outcome {
   if (stopped) return { message: null };
   reportFailure('receipt', e, session);
-  return { message: { kind: 'warn', text: errorText(e, t.network, serverFailed(e) ? t.serverError : t.error) } };
+  return { message: { kind: 'warn', text: failureText(e) } };
 }
 
 /** Sends the picked ZIP as the shot's result, resumable, and tells what the site's check says */
@@ -196,9 +199,8 @@ export async function askForZip(
 
 function downloadFailure(e: unknown, session: number): Outcome {
   reportFailure('download', e, session);
-  const full = e instanceof Error && /ENOSPC|no space left/i.test(e.message);
   const other = serverFailed(e) ? t.serverError : w('page.org-work.downloadFailedTryAgain');
-  const text = full ? t.storageError : errorText(e, t.network, other);
+  const text = diskFull(e) ? t.storageError : errorText(e, t.network, other);
   return { message: { kind: 'bad', text } };
 }
 

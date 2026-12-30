@@ -1,9 +1,10 @@
 // A lead's sample for a brief: in resumable pieces like a shot's result, and in one request to a site from before that. It is
 // a job (jobs.ts): it goes on when the brief is left, and its file stays until it was sent or another is picked.
-import { ApiError, errorText, postForm, serverFailed } from './api';
+import { ApiError, postForm } from './api';
 import { draftAt, keepDraft } from './drafts';
+import { failureText } from './failure';
 import { appendFile } from './files';
-import { t, w } from './i18n';
+import { w } from './i18n';
 import { runJob } from './jobs';
 import { resuming } from './tasks/jobs';
 import { type Pick, sendInPieces } from './tasks/upload';
@@ -72,7 +73,7 @@ export function uploadSample(brief: { id: string; title: string }, file: Pick, n
       failed: (e, stopped) => ({
         message: stopped
           ? { kind: 'warn', text: w('workbench.QuickUpload.cancelledResume') }
-          : { kind: 'bad', text: errorText(e, t.network, serverFailed(e) ? t.serverError : t.error) },
+          : { kind: 'bad', text: failureText(e) },
       }),
     },
   );

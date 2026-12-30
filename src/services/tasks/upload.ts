@@ -9,6 +9,7 @@ import * as Crypto from 'expo-crypto';
 import { File } from 'expo-file-system';
 import { ApiError, api, checkSession, readJson, request, sessionId, uploadResponse } from '../api';
 import { encodeForm, FORM_TYPE } from '../form';
+import { shotPath } from './paths';
 import { finalStatus, MAX_TRIES, sleep, WAITS } from './retry';
 
 const MIB = 1024 * 1024;
@@ -39,14 +40,7 @@ export const uploadResult = (
   signal: AbortSignal,
   onProgress: (p: Progress) => void,
   beforeFinish?: (id: string) => void,
-) =>
-  sendInPieces(
-    `/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(taskId)}/uploads`,
-    pick,
-    signal,
-    onProgress,
-    beforeFinish,
-  );
+) => sendInPieces(`${shotPath(org, taskId)}/uploads`, pick, signal, onProgress, beforeFinish);
 
 /**
  * Sends a file to an address with this protocol (a shot's result; a brief's sample, website briefs/routes/sample-uploads.js).
@@ -236,10 +230,7 @@ async function sendFile(pick: Pick, signal: AbortSignal, onProgress: (p: Progres
 
 /** Where a finished upload's check stands (polled while the screen is open) */
 const uploadState = (org: string, taskId: string, id: string, signal?: AbortSignal) =>
-  uploadResponse<Result>(
-    `/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(taskId)}/uploads/${encodeURIComponent(id)}`,
-    { signal },
-  );
+  uploadResponse<Result>(`${shotPath(org, taskId)}/uploads/${encodeURIComponent(id)}`, { signal });
 
 const POLL_INTERVAL_MS = 5000;
 const MAX_POLLS = 120;

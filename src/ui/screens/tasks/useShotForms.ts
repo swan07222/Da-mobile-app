@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
-import { errorText, postForm, serverFailed } from '../../../services/api';
+import { postForm } from '../../../services/api';
+import { failureText } from '../../../services/failure';
 import { t } from '../../../services/i18n';
 import type { Message } from '../../../services/jobs';
 import type { WorkTab } from '../../../services/notify';
@@ -31,7 +32,7 @@ export function useShotForms(tab: WorkTab, load: () => Promise<void>, alive: Ret
       try {
         await step();
       } catch (e) {
-        say({ kind: 'bad', text: errorText(e, t.network, serverFailed(e) ? t.serverError : t.error) });
+        say({ kind: 'bad', text: failureText(e) });
       } finally {
         lock.current = false;
         if (alive.current) setBusy('');

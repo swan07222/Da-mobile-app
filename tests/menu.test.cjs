@@ -207,7 +207,10 @@ test('an open brief stays when it is read again and that fails or another page c
   const { usePageData } = service('hooks/usePageData', {
     react: ui.react,
     '../../services/api': api,
-    '../../services/i18n': { t: { network: 'network', serverError: 'server', error: 'error' } },
+    '../../services/failure': service('failure', {
+      './api': api,
+      './i18n': { t: { network: 'network', serverError: 'server', error: 'error' } },
+    }),
     './useAlive': { useAlive: () => ({ current: true }) },
     './useFocusRefresh': { useFocusRefresh: refresh => ui.react.useEffect(() => void refresh(), [refresh]) },
   });

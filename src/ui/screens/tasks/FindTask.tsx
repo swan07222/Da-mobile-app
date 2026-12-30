@@ -3,7 +3,7 @@
 // the app instead: it knows where they see it (the review desk, the project).
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useState } from 'react';
-import { errorText, serverFailed } from '../../../services/api';
+import { failureText } from '../../../services/failure';
 import { t } from '../../../services/i18n';
 import type { Stack } from '../../../services/notify';
 import { locateTask } from '../../../services/tasks/workbench';
@@ -23,7 +23,7 @@ export function FindTask({ id, navigation }: { id: string; navigation: NativeSta
       if (found) setPlace(found);
       else navigation.replace('Site', { path: `/work/shot/${encodeURIComponent(id)}`, title: '' });
     } catch (e) {
-      if (alive.current) setError(errorText(e, t.network, serverFailed(e) ? t.serverError : t.error));
+      if (alive.current) setError(failureText(e));
     }
   }, [id, alive, navigation]);
   useEffect(() => {

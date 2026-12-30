@@ -6,7 +6,7 @@ import { DownloadTask, File } from 'expo-file-system';
 import { ApiError, authHeaders, checkSession, freshToken, reason, refusal, request, sessionId } from '../api';
 import { currentSite } from '../config';
 import { accept, type ExpectedFile } from '../files';
-import { finalStatus, MAX_TRIES, sleep, WAITS } from './retry';
+import { diskFull, finalStatus, MAX_TRIES, sleep, WAITS } from './retry';
 
 type Proof = { total: number; etag: string; modified: string; version: string; digest: string };
 const strong = (etag: string) => /^"[\x21\x23-\x7e\x80-\xff]*"$/.test(etag);
@@ -144,7 +144,7 @@ export async function downloadZip(path: string, target: File, o: Options): Promi
       active();
       const status = statusOf(e);
       if (finalStatus(status)) throw e instanceof ApiError ? e : await refusal(path, status, signal);
-      if (e instanceof Error && /ENOSPC|no space left/i.test(e.message)) throw e;
+      if (diskFull(e)) throw e;
     }
     // The limit is for a connection that brings nothing. One that drops often but moves on may finish.
     const have = note.exists && part.exists ? part.size : 0;

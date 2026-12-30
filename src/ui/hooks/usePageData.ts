@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
-import { ApiError, errorText, serverFailed } from '../../services/api';
-import { t } from '../../services/i18n';
+import { ApiError } from '../../services/api';
+import { failureText } from '../../services/failure';
 import type { Message } from '../../services/jobs';
 import { useAlive } from './useAlive';
 import { useFocusRefresh } from './useFocusRefresh';
@@ -20,9 +20,6 @@ export type SitePage<T> = {
   act: Act;
   reload: () => Promise<void>;
 };
-
-/** What went wrong, in words: the site's own, or whose failure it was */
-const wrong = (e: unknown) => errorText(e, t.network, serverFailed(e) ? t.serverError : t.error);
 
 type Source<T> = {
   load: () => Promise<T>;
@@ -62,7 +59,7 @@ export function usePageData<T>({ load, events, loaded, gone, acted, before }: So
       loaded?.(next);
     } catch (e) {
       if (ticket !== revision.current) return;
-      setError(wrong(e));
+      setError(failureText(e));
       if (e instanceof ApiError && [403, 404].includes(e.status)) {
         setNow(null);
         gone?.();
@@ -84,7 +81,7 @@ export function usePageData<T>({ load, events, loaded, gone, acted, before }: So
         acted?.();
         if (alive.current && text) say({ kind: 'ok', text });
       } catch (e) {
-        if (alive.current) say({ kind: 'bad', text: wrong(e) });
+        if (alive.current) say({ kind: 'bad', text: failureText(e) });
       }
       // also after a refusal: what it said no to has changed
       await reload();

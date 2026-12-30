@@ -96,6 +96,7 @@ function appOf(api) {
       '../api': api,
       '../background': {},
       '../diagnostics': {},
+      '../failure': {},
       '../fetchFile': {},
       '../files': {},
       '../format': format,

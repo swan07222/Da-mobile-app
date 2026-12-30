@@ -4,12 +4,13 @@
 import { AppState } from 'react-native';
 import { accessToken, accessValid, clientHeaders, refresh } from './api';
 import { currentSite } from './config';
+import { createListeners } from './listeners';
 import { changed } from './online';
 
 type LiveData = Record<string, unknown>;
 type Handler = (data: LiveData) => void;
 const handlers = new Map<string, Set<Handler>>();
-const stateHandlers = new Set<(online: boolean) => void>();
+const states = createListeners<[online: boolean]>();
 let ws: WebSocket | null = null;
 let wanted = false;
 let foreground = AppState.currentState === 'active' || AppState.currentState == null;
@@ -26,9 +27,7 @@ function setOnline(v: boolean) {
   if (online === v) return;
   online = v;
   if (!online) changed();
-  stateHandlers.forEach(f => {
-    f(v);
-  });
+  states.tell(v);
 }
 
 function suspend() {
@@ -161,12 +160,7 @@ export function onResync(refresh: () => void) {
     off();
   };
 }
-export function onState(f: (online: boolean) => void) {
-  stateHandlers.add(f);
-  return () => {
-    stateHandlers.delete(f);
-  };
-}
+export const onState = states.watch;
 export const isOnline = () => online;
 
 export function start() {

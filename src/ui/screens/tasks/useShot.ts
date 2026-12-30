@@ -1,8 +1,8 @@
 import type { File } from 'expo-file-system';
 import { useCallback, useRef, useState } from 'react';
-import { errorText, serverFailed, unreachable } from '../../../services/api';
+import { serverFailed, unreachable } from '../../../services/api';
 import { pruneKept } from '../../../services/files';
-import { t } from '../../../services/i18n';
+import { failureText } from '../../../services/failure';
 import type { WorkTab } from '../../../services/notify';
 import { forgetOutdated, zipOf } from '../../../services/tasks/jobs';
 import { findRow, keptRow, type RowData } from '../../../services/tasks/workbench';
@@ -83,7 +83,7 @@ export function useShot(org: string, id: string, firstTab: WorkTab, alive: Retur
       if (!current()) return;
       // (the site's own failure is not a missing connection)
       setKept(fromPhone.current && unreachable(e) && !serverFailed(e));
-      setError(errorText(e, t.network, serverFailed(e) ? t.serverError : t.error));
+      setError(failureText(e));
     } finally {
       clearTimeout(slow);
     }
