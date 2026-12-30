@@ -83,3 +83,25 @@ test('mobile client signs in, reads tasks, sends chat once, restores then logs o
     assert.equal(r.status, 401, 'the sign-in is over on the site too');
   }
 });
+
+test('a new account: registered on the phone, signed in again, and given a role', { timeout: 60000 }, async t => {
+  const { phone, password } = await localSite(t);
+  const mine = phone();
+  const refused = status => e => e.status === status;
+  await assert.rejects(mine.join('phone_li', 'Li Phone', 'short', ''), refused(400));
+  assert.equal((await mine.join('phone_li', 'Li Phone', 'phone-pass-2026', 'hello')).account.name, 'Li Phone');
+  assert.deepEqual((await mine.me()).roles, []);
+  await assert.rejects(phone().join('PHONE_LI', 'Another', 'phone-pass-2026', ''), refused(409));
+  await assert.rejects(phone().signIn('phone_li', 'not-the-password'), refused(400));
+  const again = phone();
+  const { account } = await again.signIn('Phone_Li', 'phone-pass-2026');
+  const boss = phone();
+  await boss.signIn('boss@x.test', password);
+  // (the page's answer is a redirect, which this fixture does not follow)
+  await assert.rejects(
+    boss.postForm(`/admin/accounts/${account.id}/roles`, { roles: 'tasker_online', org: 'scale-g1' }),
+    refused(302),
+  );
+  const now = await again.me();
+  assert.deepEqual([now.roles, now.orgId], [['tasker_online'], 'scale-g1']);
+});
