@@ -235,6 +235,8 @@ export const en: Texts = {
   readOnlyChannel: 'This channel is read-only.',
   inviteCard: 'Team invitation: {team}',
   requestCard: 'Join request: {team}',
+  teamInvitePreview: 'Team invitation',
+  teamRequestPreview: 'Asks to join the team',
   cardState: {
     open: 'Waiting',
     accepted: 'Accepted',

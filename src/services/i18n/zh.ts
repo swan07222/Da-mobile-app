@@ -230,6 +230,8 @@ export const zh = {
   readOnlyChannel: '这个频道只能查看。',
   inviteCard: '团队邀请：{team}',
   requestCard: '加入申请：{team}',
+  teamInvitePreview: '团队邀请',
+  teamRequestPreview: '申请加入团队',
   cardState: { open: '等待回复', accepted: '已接受', declined: '已拒绝', expired: '已过期', closed: '已失效' },
   name: '姓名',
   haveAccount: '已有账号？登录',

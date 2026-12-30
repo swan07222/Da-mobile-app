@@ -14,7 +14,7 @@ export { Field, Input, type InputRef, typing } from './Input';
 export { JobLine, jobNote, Said } from './JobLine';
 export { KeyboardScreen } from './KeyboardScreen';
 export { Badge, Pill, Tag, type Tone } from './Labels';
-export { MenuHost, type MenuItem, menu } from './Menu';
+export { MenuHost, type MenuItem, menu, Sheet } from './Menu';
 export { ModalHead } from './ModalHead';
 export { Pager } from './Pager';
 export { PageScreen } from './PageScreen';

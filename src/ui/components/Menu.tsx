@@ -1,6 +1,6 @@
 // A menu of actions. Android's dialogs show at most three buttons (a fourth is dropped without a word), so menus are an
 // action sheet: the system one on iPhone, a sheet of our own on Android (MenuHost, mounted once in App).
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { showNativeMenu } from '../../services/platform/menu';
@@ -19,11 +19,66 @@ export function menu(title: string, message: string | undefined, items: MenuItem
   if (!showNativeMenu(request)) showMenu?.(request);
 }
 
+/** What comes up from the foot of the screen: a title, what there is to see or choose, and the button that closes it */
+export function Sheet({
+  open,
+  title,
+  message,
+  cancel,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  title?: string;
+  message?: string;
+  cancel?: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const motion = useMotion();
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal
+      visible={open}
+      transparent
+      animationType={motion ? 'fade' : 'none'}
+      onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
+      <View style={s.sheetBack}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
+        <View style={[s.sheet, { paddingBottom: 8 + insets.bottom, maxHeight: '85%' }]}>
+          <View style={s.handle} />
+          <ScrollView style={{ flexGrow: 0 }} bounces={false} keyboardShouldPersistTaps="handled">
+            {!!title && (
+              <Text style={s.sheetTitle} numberOfLines={2}>
+                {title}
+              </Text>
+            )}
+            {!!message && (
+              <Text style={s.sheetMsg} numberOfLines={3}>
+                {message}
+              </Text>
+            )}
+            {children}
+          </ScrollView>
+          <Pressable
+            accessibilityRole="button"
+            onPress={onClose}
+            style={({ pressed }) => [s.sheetItem, s.sheetCancel, pressed && { backgroundColor: c.hover }]}
+          >
+            <Text style={[s.sheetText, { color: c.muted }]}>{cancel}</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 /** Android's menu sheet (see menu) */
 export function MenuHost() {
-  const motion = useMotion();
   const [m, setM] = useState<MenuRequest | null>(null);
-  const insets = useSafeAreaInsets();
   useEffect(() => {
     showMenu = setM;
     return () => {
@@ -34,53 +89,21 @@ export function MenuHost() {
   useEffect(() => () => clearTimeout(pending.current), []);
   const close = () => setM(null);
   return (
-    <Modal
-      visible={!!m}
-      transparent
-      animationType={motion ? 'fade' : 'none'}
-      onRequestClose={close}
-      statusBarTranslucent
-      navigationBarTranslucent
-    >
-      <View style={s.sheetBack}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessible={false} />
-        <View style={[s.sheet, { paddingBottom: 8 + insets.bottom, maxHeight: '85%' }]}>
-          <View style={s.handle} />
-          <ScrollView style={{ flexGrow: 0 }} bounces={false} keyboardShouldPersistTaps="handled">
-            {!!m?.title && (
-              <Text style={s.sheetTitle} numberOfLines={2}>
-                {m.title}
-              </Text>
-            )}
-            {!!m?.message && (
-              <Text style={s.sheetMsg} numberOfLines={3}>
-                {m.message}
-              </Text>
-            )}
-            {m?.items.map(x => (
-              <Pressable
-                key={x.text}
-                accessibilityRole="button"
-                onPress={() => {
-                  close();
-                  pending.current = setTimeout(x.onPress, 50);
-                }}
-                style={({ pressed }) => [s.sheetItem, pressed && { backgroundColor: c.hover }]}
-              >
-                <Text style={[s.sheetText, x.destructive && { color: c.bad }]}>{x.text}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-          <Pressable
-            accessibilityRole="button"
-            onPress={close}
-            style={({ pressed }) => [s.sheetItem, s.sheetCancel, pressed && { backgroundColor: c.hover }]}
-          >
-            <Text style={[s.sheetText, { color: c.muted }]}>{m?.cancel}</Text>
-          </Pressable>
-        </View>
-      </View>
-    </Modal>
+    <Sheet open={!!m} title={m?.title} message={m?.message} cancel={m?.cancel} onClose={close}>
+      {m?.items.map(x => (
+        <Pressable
+          key={x.text}
+          accessibilityRole="button"
+          onPress={() => {
+            close();
+            pending.current = setTimeout(x.onPress, 50);
+          }}
+          style={({ pressed }) => [s.sheetItem, pressed && { backgroundColor: c.hover }]}
+        >
+          <Text style={[s.sheetText, x.destructive && { color: c.bad }]}>{x.text}</Text>
+        </Pressable>
+      ))}
+    </Sheet>
   );
 }
 

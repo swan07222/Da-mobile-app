@@ -6,7 +6,15 @@ import { dropAnswer, keepAnswer, keptAnswer } from '../../../services/cache';
 import { deletedIn, forgetMessages, watchDeleted } from '../../../services/chat/deleted';
 import { chatError } from '../../../services/chat/errors';
 import { hearFileLimit } from '../../../services/chat/fileLimit';
-import { goneIn, type Msg, type ReadMark, type Row, readersBy, withoutGone } from '../../../services/chat/messages';
+import {
+  goneIn,
+  type Msg,
+  type Reader,
+  type ReadMark,
+  type Row,
+  readersBy,
+  withoutGone,
+} from '../../../services/chat/messages';
 import { catchUp, mergeMessages, pageAround, parsePage } from '../../../services/chat/sync';
 import { t, w } from '../../../services/i18n';
 import * as live from '../../../services/live';
@@ -16,11 +24,13 @@ import type { GroupConv } from './GroupInfo';
 /** Group: who read each of my messages, kept per message so an unchanged row keeps the same object */
 function useReaders(readBy: ReadMark[] | null, group: GroupConv | null) {
   // a poll brings new objects even when nothing changed: compare what they say, so the rows keep still
-  const readKey = readBy ? JSON.stringify([readBy, (group?.members || []).map(x => [x.id, x.name])]) : '';
+  const readKey = readBy
+    ? JSON.stringify([readBy, (group?.members || []).map(({ id, name, photo }) => ({ id, name, photo }))])
+    : '';
   return useMemo(() => {
     if (!readKey) return null;
-    const [marks, people] = JSON.parse(readKey) as [ReadMark[], [string, string][]];
-    return readersBy(marks, new Map(people));
+    const [marks, people] = JSON.parse(readKey) as [ReadMark[], Reader[]];
+    return readersBy(marks, people);
   }, [readKey]);
 }
 

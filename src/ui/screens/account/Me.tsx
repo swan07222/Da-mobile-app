@@ -19,6 +19,7 @@ import { st as shared } from './parts';
 import { Reporting } from './Reporting';
 import { RoleSwitcher } from './RoleSwitcher';
 import { ZipSpace } from './ZipSpace';
+import { shownAccount } from '../../../services/format';
 
 const ROLE_NAMES: Record<string, [string, string]> = {
   superadmin: ['超级管理员', 'Super admin'],
@@ -68,7 +69,7 @@ export default function Me({
         />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={st.name}>{me?.name || account.name}</Text>
-          <Text style={st.mail}>{me?.email || account.email}</Text>
+          <Text style={st.mail}>{shownAccount(me?.email || account.email)}</Text>
           {!role.choices.length && !!roles && <Text style={st.roles}>{roles}</Text>}
         </View>
         {!stacked && (

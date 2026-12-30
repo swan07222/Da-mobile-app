@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { type Account, errorText, me } from '../../../services/api';
-import { fmtTime } from '../../../services/format';
+import { fmtTime, shownAccount } from '../../../services/format';
 import { fill, t } from '../../../services/i18n';
 import { Avatar, Button, Flash } from '../../components';
 import { CompanyLogo } from '../../components/CompanyLogo';
@@ -73,7 +73,7 @@ export default function Waiting({
             <Avatar name={account.name} size={44} />
             <View style={{ flex: 1 }}>
               <Text style={st.name}>{account.name}</Text>
-              <Text style={st.mail}>{account.email}</Text>
+              <Text style={st.mail}>{shownAccount(account.email)}</Text>
             </View>
           </View>
           <Text style={[st.h1, titleType]}>{pending ? t.waitingTitle : t.appName}</Text>

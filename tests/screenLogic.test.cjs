@@ -163,13 +163,15 @@ test('readers count only members who were there, and an unchanged message keeps 
       { id: 'b', read: 2, from: 0 },
       { id: 'late', read: 9, from: 4 },
     ],
-    new Map([
-      ['a', 'Maya'],
-      ['b', 'James'],
-    ]),
+    [
+      { id: 'a', name: 'Maya', photo: '/avatar/a/1' },
+      { id: 'b', name: 'James', photo: '' },
+    ],
   );
-  assert.deepEqual({ ...readers(3) }, { count: 1, total: 2, names: 'Maya', waiting: 'James' });
-  assert.deepEqual({ ...readers(5) }, { count: 2, total: 3, names: 'Maya, ?', waiting: 'James' });
+  // only those who have read it: who has not is nowhere in the answer
+  const maya = { id: 'a', name: 'Maya', photo: '/avatar/a/1' };
+  assert.deepEqual({ ...readers(3) }, { count: 1, total: 2, people: [maya] });
+  assert.deepEqual({ ...readers(5) }, { count: 2, total: 3, people: [maya, { id: 'late', name: '?', photo: '' }] });
   assert.equal(readers(3), readers(3));
 });
 

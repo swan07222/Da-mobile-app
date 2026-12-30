@@ -13,6 +13,8 @@ export type Last = {
   /** Deleted since the site sent this list: the next one brings the message before it */
   deleted?: boolean;
   system?: string;
+  /** a team invitation or join request: named in the reader's language */
+  card?: 'invite' | 'request';
 };
 export type Conv = {
   id: string;

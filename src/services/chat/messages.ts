@@ -93,8 +93,9 @@ export function withoutGone(msgs: Msg[], gone: Gone): Msg[] {
   return list.some((m, i) => m !== msgs[i]) ? list : msgs;
 }
 
-/** A group's members who have read a message, and those who have not (names joined, so a memoized row keeps still) */
-export type Readers = { count: number; total: number; names: string; waiting: string };
+export type Reader = { id: string; name: string; photo: string };
+/** A group's members who have read a message, and how many could have */
+export type Readers = { count: number; total: number; people: Reader[] };
 /** How far a member has read: they read message s when from < s <= read (from: where they joined or cleared) */
 export type ReadMark = { id: string; read: number; from: number };
 
@@ -146,16 +147,15 @@ export function rowsOf(msgs: Msg[], pending: Pending[], me: string, gone?: Gone)
 }
 
 /** Who has read each message, kept per message so an unchanged row keeps the same object */
-export function readersBy(marks: ReadMark[], names: ReadonlyMap<string, string>) {
+export function readersBy(marks: ReadMark[], members: readonly Reader[]) {
   const cache = new Map<number, Readers>();
-  const join = (list: ReadMark[]) => list.map(x => names.get(x.id) || '?').join(', ');
+  const who = new Map(members.map(x => [x.id, x]));
   return (seq: number): Readers => {
     const hit = cache.get(seq);
     if (hit) return hit;
-    const members = marks.filter(x => x.from < seq);
-    const done = members.filter(x => x.read >= seq);
-    const waiting = members.filter(x => x.read < seq);
-    const readers = { count: done.length, total: members.length, names: join(done), waiting: join(waiting) };
+    const sent = marks.filter(x => x.from < seq);
+    const people = sent.filter(x => x.read >= seq).map(x => who.get(x.id) ?? { id: x.id, name: '?', photo: '' });
+    const readers = { count: people.length, total: sent.length, people };
     cache.set(seq, readers);
     return readers;
   };

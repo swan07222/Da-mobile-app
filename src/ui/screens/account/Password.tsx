@@ -18,6 +18,7 @@ import { Button, Field, Flash, KeyboardScreen } from '../../components';
 import { CompanyLogo } from '../../components/CompanyLogo';
 import { c, title } from '../../theme';
 import { askSignOut } from './askSignOut';
+import { shownAccount } from '../../../services/format';
 
 type Settings = { forced: boolean; askName: boolean; error?: string };
 const path = '/account/password';
@@ -102,7 +103,7 @@ export default function Password({
         >
           <CompanyLogo style={{ width: 122, height: 36, marginBottom: 10 }} accessibilityLabel={t.appName} />
           <Text style={{ ...title, fontSize: 30, color: c.ink }}>{t.setPassword}</Text>
-          <Text style={{ color: c.text }}>{account.email}</Text>
+          <Text style={{ color: c.text }}>{shownAccount(account.email)}</Text>
           {!!error && <Flash kind="bad" text={error} />}
           {settings && (
             <View>

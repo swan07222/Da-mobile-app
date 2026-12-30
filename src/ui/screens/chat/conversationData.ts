@@ -24,6 +24,7 @@ export function previewOf(last: Last | null, me: string) {
   if (last.deleted || last.recalled) return { text: w('chat.Messages.messageDeleted'), none: true };
   const who = last.from === me ? `${w('chat.ChatList.you')}: ` : '';
   if (last.system) return { text: who + systemLabel(last.system) };
+  if (last.card) return { text: who + (last.card === 'invite' ? t.teamInvitePreview : t.teamRequestPreview) };
   if (last.text) return { text: who + last.text.split('\n')[0] };
   if (last.voice) return { text: who + w('chat.Messages.voiceMessage'), icon: 'mic' as const };
   if (last.file) return { text: who + fileWord(last.file), icon: isGif(last.file) ? undefined : ('clip' as const) };

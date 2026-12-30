@@ -1,13 +1,13 @@
 // One row of a conversation (Chat.tsx): a day mark, a system card or a message bubble with its quote, reactions and
 // translation. Rows are memoized and take only stable handlers, so typing in the composer or a new message elsewhere never
 // redraws the whole list.
-import { memo } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { memo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { largeOf } from '../../../services/chat/icons';
-import type { Msg, Pending, Readers, Row } from '../../../services/chat/messages';
+import type { Msg, Pending, Reader, Readers, Row } from '../../../services/chat/messages';
 import { clock } from '../../../services/format';
 import { w } from '../../../services/i18n';
-import { Avatar } from '../../components';
+import { Avatar, Sheet } from '../../components';
 import { c, fs, r, type } from '../../theme';
 import { MessageBody } from './MessageBody';
 import { Forwarded, ReplyQuote } from './Quote';
@@ -33,17 +33,8 @@ type Props = {
   h: RowHandlers;
 };
 
-/** The names behind a group message's read count (a phone has no hover: a tap shows them) */
-function readersText(r: Readers) {
-  return [
-    r.count ? w('chat.Messages.readBy', { names: r.names }) : w('chat.Messages.readByNone'),
-    r.waiting ? w('chat.Messages.notReadBy', { names: r.waiting }) : '',
-  ]
-    .filter(Boolean)
-    .join('\n');
-}
-
 export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, translation, h }: Props) {
+  const [who, setWho] = useState(false);
   if (item.kind === 'day')
     return (
       <View style={st.day}>
@@ -101,7 +92,7 @@ export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, tr
             >
               {m?.editedAt ? `${w('chat.Messages.edited')} ` : ''}
               {p && !p.failed ? w('chat.Messages.sending') : ''}
-              {mine && m ? <ReadTick read={read} readers={readers} plain={!!large} /> : null}
+              {mine && m ? <ReadTick read={read} readers={readers} plain={!!large} onWho={() => setWho(true)} /> : null}
             </Text>
           )}
           {p?.failed && (
@@ -121,12 +112,23 @@ export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, tr
           <Text style={st.tr}>{translation}</Text>
         </View>
       )}
+      {who && !!readers && <ReadersSheet people={readers.people} onClose={() => setWho(false)} />}
     </View>
   );
 });
 
 /** ✓ sent, ✓✓ read; in a group with how many read it, and a tap says who. plain: on the chat's background, not in the bubble */
-function ReadTick({ read, readers, plain }: { read: boolean; readers?: Readers; plain: boolean }) {
+function ReadTick({
+  read,
+  readers,
+  plain,
+  onWho,
+}: {
+  read: boolean;
+  readers?: Readers;
+  plain: boolean;
+  onWho: () => void;
+}) {
   const tick = (seen: boolean) => [
     st.tick,
     plain && { color: c.muted },
@@ -138,26 +140,43 @@ function ReadTick({ read, readers, plain }: { read: boolean; readers?: Readers; 
         {read ? '✓✓' : '✓'}
       </Text>
     );
-  const { count, total } = readers;
-  const all = count === total;
+  if (!readers.count)
+    return (
+      <Text style={tick(false)} accessibilityLabel={w('chat.Messages.readByNone')}>
+        ✓
+      </Text>
+    );
+  const all = readers.count === readers.total;
   return (
     <Text
-      style={tick(count > 0)}
+      style={tick(true)}
       suppressHighlighting={false}
       accessibilityRole="button"
-      accessibilityLabel={readersText(readers)}
-      onPress={() =>
-        Alert.alert(
-          count ? w('chat.Messages.readCount', { n: count }) : w('chat.Messages.readByNone'),
-          readersText(readers),
-        )
-      }
+      accessibilityLabel={w('chat.Messages.readBy', { names: readers.people.map(x => x.name).join(', ') })}
+      onPress={onWho}
     >
-      {total > 0 && all ? '✓✓' : '✓'}
-      {count > 0 ? (
-        <Text style={st.readers}> {all ? w('chat.Messages.readAll') : w('chat.Messages.readCount', { n: count })}</Text>
-      ) : null}
+      {all ? '✓✓' : '✓'}
+      <Text style={st.readers}>
+        {' '}
+        {all ? w('chat.Messages.readAll') : w('chat.Messages.readCount', { n: readers.count })}
+      </Text>
     </Text>
+  );
+}
+
+/** Who has read a group message. Beside the bubble, never inside its Text: Android lays a Modal in a Text out as part of the line */
+function ReadersSheet({ people, onClose }: { people: Reader[]; onClose: () => void }) {
+  return (
+    <Sheet open title={w('chat.Messages.readCount', { n: people.length })} cancel={w('common.close')} onClose={onClose}>
+      {people.map(x => (
+        <View key={x.id} style={st.reader}>
+          <Avatar id={x.id} name={x.name} photo={x.photo} size={36} />
+          <Text style={st.readerName} numberOfLines={1}>
+            {x.name}
+          </Text>
+        </View>
+      ))}
+    </Sheet>
   );
 }
 
@@ -190,6 +209,8 @@ const st = StyleSheet.create({
   bare: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0, borderWidth: 0, backgroundColor: 'transparent' },
   meta: { fontSize: fs.xs, color: c.faint, ...type(400, true) },
   tick: { fontSize: fs.xs, color: c.onInkMeta, letterSpacing: -2, ...type(700, true) },
+  reader: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 20 },
+  readerName: { flex: 1, color: c.text, fontSize: fs.md, ...type(500) },
   readers: { letterSpacing: 0, textDecorationLine: 'underline', textDecorationStyle: 'dotted' },
   tr: {
     maxWidth: '78%',
