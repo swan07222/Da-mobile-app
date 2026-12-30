@@ -8,6 +8,17 @@ import { useFocusRefresh } from '../../hooks/useFocusRefresh';
 const REFRESH_ON = ['work', 'open'] as const;
 const NONE: RowData[] = [];
 
+/** What is asked of a tab: a search the site does, and a page after the first */
+const queryOf = (q: string, page?: number) => {
+  const parts = [page && `page=${page}`, q && `q=${encodeURIComponent(q)}`].filter(Boolean);
+  return parts.length ? `?${parts.join('&')}` : '';
+};
+/** The next page after the rows there are. A row may have moved onto it since they were read */
+const withPage = (rows: RowData[], page: RowData[]) => {
+  const ids = new Set(rows.map(r => r.id));
+  return [...rows, ...page.filter(r => !ids.has(r.id))];
+};
+
 /**
  * One group's workbench as data: the open tab, its rows page by page, and what the search and the quick views leave of them.
  * data stays while another tab loads (ready is false until its rows are there), so the title and the tabs never go away.
@@ -62,17 +73,14 @@ export function useWorkbench(org: string, request?: { work?: WorkTab }) {
       setBusy(true);
       setError('');
       try {
-        const search = q ? `q=${encodeURIComponent(q)}` : '';
-        const first = await loadWork(org, which, search && `?${search}`);
+        const first = await loadWork(org, which, queryOf(q));
         if (!current()) return;
-        const rows = [...first.rows];
-        const ids = new Set(rows.map(r => r.id));
         let data = first;
+        let rows = first.rows;
         for (let n = 2; n <= Math.min(pages.current, first.paged.pages); n++) {
-          data = await loadWork(org, which, `?page=${n}${search && `&${search}`}`);
+          data = await loadWork(org, which, queryOf(q, n));
           if (!current()) return;
-          for (const r of data.rows) if (!ids.has(r.id)) rows.push(r);
-          for (const r of data.rows) ids.add(r.id);
+          rows = withPage(rows, data.rows);
         }
         pages.current = data.paged.page;
         setLoaded({ tab: which, q, data, rows });
@@ -108,15 +116,10 @@ export function useWorkbench(org: string, request?: { work?: WorkTab }) {
     const ticket = ++revision.current;
     setBusy(true);
     try {
-      const d = await loadWork(
-        org,
-        tab,
-        `?page=${data.paged.page + 1}${asked ? `&q=${encodeURIComponent(asked)}` : ''}`,
-      );
+      const d = await loadWork(org, tab, queryOf(asked, data.paged.page + 1));
       if (ticket !== revision.current || shown.current !== tab) return;
       pages.current = d.paged.page;
-      const ids = new Set(rows.map(r => r.id));
-      setLoaded({ tab, q: asked, data: d, rows: [...rows, ...d.rows.filter(r => !ids.has(r.id))] });
+      setLoaded({ tab, q: asked, data: d, rows: withPage(rows, d.rows) });
     } catch {
       /* tried again on the next scroll */
     }
