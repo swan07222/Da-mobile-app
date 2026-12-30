@@ -116,7 +116,9 @@ export function forgetQuotes(id: string, deleted: ReadonlySet<number>) {
 
 /** Sending the same again cannot change this answer: the site refused the message (not a lost connection or a pause it asks for) */
 const isRefusal = (e: unknown) => {
-  const status = Number((e as { status?: number } | null)?.status) || 0;
+  const { status = 0, code } = (e ?? {}) as { status?: number; code?: string };
+  // 429 is a pause (too many messages in a minute), except for the day's files: those are used up until tomorrow
+  if (status === 429) return code === 'daily file quota';
   return status >= 400 && status < 500 && status !== 401 && status !== 408;
 };
 
@@ -203,7 +205,11 @@ export function outbox(id: string) {
         upload = { ...upload, uri: copy.uri };
       }
       const item = { ...p, upload, failed: undefined, refused: undefined };
-      update(id, x => ({ ...x, items: [...x.items.filter(i => i.cid !== p.cid), item] }));
+      // One sent again keeps its place, so those that wait go in the order they were written
+      update(id, x => ({
+        ...x,
+        items: x.items.some(i => i.cid === p.cid) ? x.items.map(i => (i.cid === p.cid ? item : i)) : [...x.items, item],
+      }));
       if (p.upload && p.upload.uri !== copy?.uri) discardUpload(p.upload.uri);
       return item;
     } catch {

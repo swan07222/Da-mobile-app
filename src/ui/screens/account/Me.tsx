@@ -1,25 +1,23 @@
 // My page in the site's look (the Shell's account menu: photo, name, email, roles, sign out), unfinished transfers, links to
-// pay, plan, guides and the site's other pages, phone notifications, app version and updates (services/update.ts)
+// pay, plan, guides and the site's other pages, a newer app when there is one (services/update.ts), and Settings.tsx
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Account } from '../../../services/api';
-import { lang, t, w } from '../../../services/i18n';
+import { shownAccount } from '../../../services/format';
+import { lang, t } from '../../../services/i18n';
+import { go } from '../../../services/notify';
 import type { Places } from '../../../services/places';
 import type { Check } from '../../../services/update';
 import type { ViewState } from '../../app/useView';
-import { Avatar, Button } from '../../components';
+import { Avatar } from '../../components';
 import { c, fs, type } from '../../theme';
 import { AppUpdate } from './AppUpdate';
-import { askSignOut } from './askSignOut';
 import { CubeDrawing } from './CubeDrawing';
 import { Features } from './Features';
 import { Links } from './Links';
 import { PendingTransfers } from './PendingTransfers';
-import { Preferences } from './Preferences';
-import { st as shared } from './parts';
-import { Reporting } from './Reporting';
+import { LinkRow, st as shared } from './parts';
 import { RoleSwitcher } from './RoleSwitcher';
 import { ZipSpace } from './ZipSpace';
-import { shownAccount } from '../../../services/format';
 
 const ROLE_NAMES: Record<string, [string, string]> = {
   superadmin: ['超级管理员', 'Super admin'],
@@ -36,7 +34,6 @@ export default function Me({
   places,
   role,
   waiting,
-  signOut,
   onRequired,
 }: {
   account: Account;
@@ -44,7 +41,6 @@ export default function Me({
   role: ViewState;
   /** Join requests and invitations */
   waiting: number;
-  signOut: () => void;
   onRequired: (u: Check) => void;
 }) {
   const { width, fontScale } = useWindowDimensions();
@@ -87,17 +83,14 @@ export default function Me({
       <ZipSpace />
       <Links places={role.places} />
       <AppUpdate stacked={stacked} onRequired={onRequired} />
-      <Text style={st.caption}>{t.preferences}</Text>
-      <Preferences stacked={stacked} />
-      <Text style={st.caption}>{t.reporting}</Text>
-      <Reporting />
-      <Button kind="danger" title={w('ui.Shell.signOut')} onPress={() => askSignOut(signOut)} />
+      <View style={shared.group}>
+        <LinkRow label={t.settings} last onPress={() => go({ name: 'Settings' })} />
+      </View>
     </ScrollView>
   );
 }
 
 const st = StyleSheet.create({
-  caption: { fontSize: fs.base, color: c.ink, ...type(700), marginLeft: 4, marginTop: 6, marginBottom: -4 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   name: { fontSize: fs.lg, color: c.text, ...type(700) },
   mail: { fontSize: fs.sm, color: c.muted, ...type(400, true) },

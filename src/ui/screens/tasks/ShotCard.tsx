@@ -7,7 +7,7 @@ import { c, fs, type } from '../../theme';
 import { Appeal } from './Appeal';
 import { Card } from './Card';
 import { ReviewNote } from './ReviewNote';
-import { Deadline, MetaLine, NextStep, SubLine, TitleLine } from './rowParts';
+import { Deadline, MetaLine, NextStep, SubLine, saysHalfPay, TitleLine } from './rowParts';
 import type { ShotForm } from './useShotForms';
 
 /** The edge of the card: red is theirs to fix, grey not begun, blue in review, ink done */
@@ -30,7 +30,9 @@ export const ShotCard = memo(function ShotCard({
   appealing: boolean;
   form: ShotForm;
 }) {
-  const half = r.halfPay && r.payMinor !== null && !r.test && halfWhy(r);
+  // (lateness alone is what the deadline line says: then it is not said twice)
+  const said = saysHalfPay(r, now) && !!r.halfReasons?.every(x => x.kind === 'late' && !x.retaken);
+  const half = r.halfPay && r.payMinor !== null && !r.test && !said && halfWhy(r);
   const note = (
     <ReviewNote r={r} base={base}>
       {r.canAppeal && <Appeal busy={appealing} send={reason => form('appeal', `${base}/appeal`, { reason })} />}

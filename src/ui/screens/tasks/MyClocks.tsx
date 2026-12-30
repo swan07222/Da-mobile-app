@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { w } from '../../../services/i18n';
+import { fill, t, w } from '../../../services/i18n';
 import { fmtTimeBj, leftText } from '../../../services/tasks/words';
 import type { Mine } from '../../../services/tasks/workbench';
 import { Icon } from '../../components';
@@ -7,8 +8,8 @@ import { c, fs, r as radius, type } from '../../theme';
 import { SOON_MS } from './rowParts';
 
 /**
- * What runs against me, in one card: my fixes and shots past full pay first, then the nearest clocks. Nothing to say: no card.
- * overdue: how many of my shots are past full pay
+ * What runs against me, in one card. The nearest clock shows and the others are a tap away, so the shots are on the first
+ * screen. Nothing to say: no card. overdue: how many of my shots are past full pay
  */
 export function MyClocks({
   mine,
@@ -24,6 +25,7 @@ export function MyClocks({
   showMine: () => void;
 }) {
   const { fixes, fixAt, halfPayAt, releaseAt } = mine;
+  const [all, setAll] = useState(false);
   const soon = (at: number) => at - now < SOON_MS;
   const until = (at: number) => ({
     time: fmtTimeBj(at),
@@ -38,17 +40,26 @@ export function MyClocks({
     /^⚠\s*|\s*(?:（[^）]*）|\([^)]*\))$/g,
     '',
   );
-  const lines: { key: string; text: string; late: boolean; go?: () => void }[] = [];
-  if (fixes > 0) lines.push({ key: 'fix', text: fixText, late: fixAt !== null && soon(fixAt), go: openFixes });
-  if (overdue > 0) lines.push({ key: 'over', text: overdueText, late: true, go: showMine });
-  if (halfPayAt !== null && halfPayAt > now)
-    lines.push({ key: 'pay', text: w('page.org-work.myShotsFullPayAt', until(halfPayAt)), late: soon(halfPayAt) });
-  if (releaseAt !== null)
-    lines.push({ key: 'end', text: w('page.org-work.myShotsReleaseAt', until(releaseAt)), late: soon(releaseAt) });
+  // at: when it runs out; what has no time of its own comes after what does
+  const lines: { key: string; text: string; late: boolean; at: number; go?: () => void }[] = [];
+  const last = Number.MAX_SAFE_INTEGER;
+  if (fixes > 0)
+    lines.push({ key: 'fix', text: fixText, late: fixAt !== null && soon(fixAt), at: fixAt ?? last, go: openFixes });
+  if (overdue > 0) lines.push({ key: 'over', text: overdueText, late: true, at: last, go: showMine });
+  if (halfPayAt !== null && halfPayAt > now) {
+    const text = w('page.org-work.myShotsFullPayAt', until(halfPayAt));
+    lines.push({ key: 'pay', text, late: soon(halfPayAt), at: halfPayAt });
+  }
+  if (releaseAt !== null) {
+    const text = w('page.org-work.myShotsReleaseAt', until(releaseAt));
+    lines.push({ key: 'end', text, late: soon(releaseAt), at: releaseAt });
+  }
   if (!lines.length) return null;
+  lines.sort((a, b) => a.at - b.at);
+  const rest = lines.length - 1;
   return (
     <View style={[st.card, lines.some(x => x.late) && st.late]}>
-      {lines.map(({ key, text, late, go }) => (
+      {(all ? lines : lines.slice(0, 1)).map(({ key, text, late, go }) => (
         <Pressable
           key={key}
           onPress={go}
@@ -60,6 +71,17 @@ export function MyClocks({
           {go && <Icon name="arrow" size={16} color={late ? c.bad : c.ink} />}
         </Pressable>
       ))}
+      {rest > 0 && (
+        <Pressable
+          onPress={() => setAll(!all)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: all }}
+          hitSlop={8}
+          style={({ pressed }) => [st.line, pressed && { opacity: 0.6 }]}
+        >
+          <Text style={st.toggle}>{all ? t.showLess : fill(t.moreClocks, { n: rest })}</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -78,4 +100,5 @@ const st = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   tall: { minHeight: 40 },
   text: { flex: 1, fontSize: fs.sm, lineHeight: 19, color: c.text2, ...type(400) },
+  toggle: { fontSize: fs.sm, lineHeight: 19, color: c.ink, textDecorationLine: 'underline', ...type(600) },
 });

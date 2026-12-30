@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import type { BriefRow, Status } from '../../../services/briefs';
-import { fmtMinute } from '../../../services/format';
+import { fmtDate, fmtMinute } from '../../../services/format';
 import { t, w } from '../../../services/i18n';
 import { Empty, Icon, Pill, Stale, words as shared, type Tone } from '../../components';
 import { useSitePage } from '../../hooks/useSitePage';
@@ -81,7 +81,7 @@ export function Briefs({ open }: { open: (id: string, title: string) => void }) 
             <Text style={shared.meta}>
               {w('common.client2')}
               {b.client || noClient()}
-              {b.feedbackUntil ? `   ${w('page.briefs.due')}${b.feedbackUntil}` : ''}
+              {b.feedbackUntil ? `   ${w('page.briefs.due')}${fmtDate(b.feedbackUntil)}` : ''}
             </Text>
             <Text style={shared.meta}>
               {w('page.briefs.myComments')} <Text style={st.b}>{b.feedback}</Text> · {w('page.briefs.mySamples')}{' '}

@@ -254,6 +254,18 @@ test('an upload that was cut off, stopped or not answered can go on, and is neve
   await silent.shots.checkZip(entry);
   assert.equal(silent.last().kind, 'ok');
   assert.equal(silent.journal.size, 0);
+
+  // the site does not know of the upload any more: the copy kept here can be sent again
+  const forgotten = shots({
+    upload: sent,
+    poll: async () => {
+      throw new ApiError(404, 'not-found');
+    },
+  });
+  await forgotten.shots.sendZip(task, pick('file:///picked'));
+  assert.equal(forgotten.last().kind, 'warn');
+  assert.equal(forgotten.journal.size, 1);
+  assert.equal(forgotten.journal.get('k').checking, undefined);
 });
 
 test('what stops a download is said before anything is fetched, with the guide to read first', async () => {

@@ -89,6 +89,7 @@
       "./plugins/trust-isrg-root",
       "./plugins/light-only",
       "./plugins/brand-night",
+      "./plugins/dialog-style",
       "./plugins/release-signing",
       "./plugins/android-packaging",
       "./plugins/transfer-service"

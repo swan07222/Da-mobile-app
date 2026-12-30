@@ -9,8 +9,19 @@ import { c, fs, type } from '../../theme';
 import { st as shared } from './parts';
 import { notesOf, offerUpdate, useGetUpdate } from './updates';
 
-/** The app's version, the check for a newer one (Android) and what it found */
-export function AppUpdate({ stacked, onRequired }: { stacked: boolean; onRequired: (u: Check) => void }) {
+/**
+ * The check for a newer app (Android), made as the screen opens: what it found, and with version, the installed one and the
+ * button that checks again
+ */
+export function AppUpdate({
+  version,
+  stacked,
+  onRequired,
+}: {
+  version?: boolean;
+  stacked: boolean;
+  onRequired: (u: Check) => void;
+}) {
   const [check, setCheck] = useState<Check | null>(null);
   const [result, setResult] = useState<'current' | 'failed' | null>(null);
   const [checking, setChecking] = useState(false);
@@ -64,39 +75,41 @@ export function AppUpdate({ stacked, onRequired }: { stacked: boolean; onRequire
       )}
       {check?.update === 'required' && !rel && <Flash kind="warn" text={t.updateRequired} />}
 
-      <View style={shared.card}>
-        <View style={[st.update, stacked && { alignItems: 'stretch', flexDirection: 'column' }]}>
-          <View style={{ flexShrink: 1, gap: 4 }}>
-            <Text style={shared.title}>{t.appName}</Text>
-            <Text style={st.version}>
-              {t.version} {installedVersion}
-            </Text>
+      {version && (
+        <View style={shared.card}>
+          <View style={[st.update, stacked && { alignItems: 'stretch', flexDirection: 'column' }]}>
+            <View style={{ flexShrink: 1, gap: 4 }}>
+              <Text style={shared.title}>{t.appName}</Text>
+              <Text style={st.version}>
+                {t.version} {installedVersion}
+              </Text>
+            </View>
+            {Platform.OS === 'android' && (
+              <Button
+                small
+                kind="ghost"
+                busy={checking}
+                title={t.checkUpdate}
+                onPress={() => look(true)}
+                icon="retry"
+                style={{ flexShrink: 1 }}
+              />
+            )}
           </View>
-          {Platform.OS === 'android' && (
-            <Button
-              small
-              kind={rel ? 'ghost' : 'ink'}
-              busy={checking}
-              title={t.checkUpdate}
-              onPress={() => look(true)}
-              icon="retry"
-              style={{ flexShrink: 1 }}
-            />
+          {result && (
+            <View style={st.outcome}>
+              {result === 'current' && <Icon name="check" size={17} color={c.online} />}
+              <Text
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+                style={[st.resultText, result === 'failed' && { color: c.bad }]}
+              >
+                {result === 'current' ? t.upToDate : t.network}
+              </Text>
+            </View>
           )}
         </View>
-        {result && (
-          <View style={st.outcome}>
-            {result === 'current' && <Icon name="check" size={17} color={c.online} />}
-            <Text
-              accessibilityRole="alert"
-              accessibilityLiveRegion="polite"
-              style={[st.resultText, result === 'failed' && { color: c.bad }]}
-            >
-              {result === 'current' ? t.upToDate : t.network}
-            </Text>
-          </View>
-        )}
-      </View>
+      )}
     </>
   );
 }

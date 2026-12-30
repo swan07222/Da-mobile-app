@@ -153,6 +153,8 @@ test('giving a shot up says where it goes and what it costs before it is done', 
   const soon = { halfPayAt: Date.now() + 3600_000, releaseAt: null };
   assert.notEqual(giveUpText(row({ claimDue: soon })), giveUpText(row()), 'half pay when it is taken again later');
   assert.equal(giveUpText(row({ claimDue: soon, test: true })), giveUpText(row()), 'a test shot pays nothing');
+  const nextYear = { halfPayAt: Date.parse('2099-01-01T04:00:00Z'), releaseAt: null };
+  assert.match(giveUpText(row({ claimDue: nextYear })), /2099\/01\/01 12:00/, 'the hour of a time ahead is kept');
   assert.ok(
     giveUpText(row({ claimDue: { halfPayAt: 1, releaseAt: null } })).endsWith(w('workbench.Row.releaseAlreadyHalf')),
   );
@@ -213,7 +215,9 @@ test('sentences follow each other as the language writes them', () => {
 
 test('a shot taken again after its full pay ended does not say that full pay ended just now', () => {
   const { halfWhy } = words();
-  const late = { kind: 'late', at: Date.parse('2026-12-20T04:00:00Z'), n: 0, by: '' };
+  // (in the year it is now in Beijing: a time of another year is written as the date alone)
+  const year = new Date(Date.now() + 8 * 3600e3).getUTCFullYear();
+  const late = { kind: 'late', at: Date.parse(`${year}-06-20T04:00:00Z`), n: 0, by: '' };
   assert.match(halfWhy({ halfReasons: [late] }), /full pay ended .*12:00/);
   const again = halfWhy({ halfReasons: [{ ...late, retaken: true }] });
   assert.ok(again.includes(english.t.halfRetaken));

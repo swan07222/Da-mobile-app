@@ -9,7 +9,7 @@ import {
   packageAnswerBy,
   stageText,
 } from '../../../services/client';
-import { dayOf } from '../../../services/format';
+import { dayOf, fmtDate } from '../../../services/format';
 import { w } from '../../../services/i18n';
 import { go } from '../../../services/notify';
 import { Empty, PageScreen, Pill, Progress, words } from '../../components';
@@ -77,7 +77,7 @@ export function Client() {
   );
 }
 
-const dueText = (day: string) => (day ? w('common.due') + day : '');
+const dueText = (day: string) => (day ? w('common.due') + fmtDate(day) : '');
 
 /** waiting: what waits for the client here; state: how it stands when nothing does; answerBy: until when it waits */
 function Row({

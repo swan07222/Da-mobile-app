@@ -1,6 +1,6 @@
 // One team its leader (or an admin) manages: join requests, inviting by account name, and the members
 import { useCallback, useState } from 'react';
-import { Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { type Account, ApiError } from '../../../services/api';
 import {
   isAdmin,
@@ -17,9 +17,10 @@ import {
   teamStep,
 } from '../../../services/features';
 import { fill, t } from '../../../services/i18n';
-import { Button, confirm, Input, PageScreen, Section, words } from '../../components';
+import { Button, confirm, Icon, Input, menu, PageScreen, Section, words } from '../../components';
 import type { Act, SitePage } from '../../hooks/usePageData';
 import { useRemote } from '../../hooks/useRemote';
+import { c } from '../../theme';
 import { ProofForm } from './Proof';
 import { RequestRows } from './Requests';
 
@@ -163,21 +164,50 @@ function Row({
         }),
     });
   const tags = [m.lead && t.teams.lead, m.co && t.teams.co, m.reviewer && t.teams.reviewer].filter(Boolean);
+  const working = [`co${m.id}`, `reviewer${m.id}`, `release${m.id}`, `remove${m.id}`].includes(busy);
+  // what may be done about them comes up when their name is pressed, so a list of names stays a list of names
+  const actions = [
+    // (a leader has a co-admin's powers already)
+    ...(admin && !m.lead ? [{ text: m.co ? t.teams.unmakeCo : t.teams.makeCo, onPress: () => co() }] : []),
+    ...(m.canManage
+      ? [
+          {
+            text: m.reviewer ? t.teams.unmakeReviewer : t.teams.makeReviewer,
+            onPress: () =>
+              void act(`reviewer${m.id}`, async () => {
+                await teamStep(path('reviewer'), { on: m.reviewer ? '' : '1' });
+                return '';
+              }),
+          },
+          { text: t.teams.release, onPress: () => void release() },
+          { text: t.teams.remove, destructive: true, onPress: () => remove(false) },
+        ]
+      : []),
+  ];
+  const may = actions.length > 0 && proof === null;
   return (
     <View style={words.item}>
-      <Text style={words.who}>{m.name}</Text>
-      {!!tags.length && <Text style={words.meta}>{tags.join(' · ')}</Text>}
-      {/* (a leader has a co-admin's powers already) */}
-      {admin && !m.lead && proof === null && (
-        <Button
-          small
-          kind="ghost"
-          title={m.co ? t.teams.unmakeCo : t.teams.makeCo}
-          busy={busy === `co${m.id}`}
-          onPress={() => co()}
-          style={{ alignSelf: 'flex-start' }}
-        />
-      )}
+      <Pressable
+        disabled={!may || working}
+        onPress={() => menu(m.name, undefined, actions, t.cancel)}
+        accessibilityRole={may ? 'button' : 'text'}
+        accessibilityLabel={[m.name, ...tags].join(', ')}
+        accessibilityState={{ busy: working }}
+        style={({ pressed }) => [
+          { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
+          pressed && { opacity: 0.6 },
+        ]}
+      >
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={words.who}>{m.name}</Text>
+          {!!tags.length && <Text style={words.meta}>{tags.join(' · ')}</Text>}
+        </View>
+        {working ? (
+          <ActivityIndicator color={c.ink} size="small" />
+        ) : (
+          may && <Icon name="more" size={20} color={c.muted} />
+        )}
+      </Pressable>
       {proof !== null && (
         <ProofForm
           what={fill(m.co ? t.teams.unmakeCoAsk : t.teams.makeCoAsk, { name: m.name })}
@@ -186,30 +216,6 @@ function Row({
           send={co}
           cancel={() => askProof(null)}
         />
-      )}
-      {m.canManage && (
-        <View style={words.pills}>
-          <Button
-            small
-            kind="ghost"
-            title={m.reviewer ? t.teams.unmakeReviewer : t.teams.makeReviewer}
-            busy={busy === `reviewer${m.id}`}
-            onPress={() =>
-              void act(`reviewer${m.id}`, async () => {
-                await teamStep(path('reviewer'), { on: m.reviewer ? '' : '1' });
-                return '';
-              })
-            }
-          />
-          <Button small kind="ghost" title={t.teams.release} busy={busy === `release${m.id}`} onPress={release} />
-          <Button
-            small
-            kind="danger"
-            title={t.teams.remove}
-            busy={busy === `remove${m.id}`}
-            onPress={() => remove(false)}
-          />
-        </View>
       )}
     </View>
   );

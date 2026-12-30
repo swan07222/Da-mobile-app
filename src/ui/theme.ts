@@ -102,7 +102,7 @@ const night: typeof light = {
   sampleBg: '#17283c',
   sampleText: '#9cc3f0',
   sampleLine: '#2f5580',
-  onInkMeta: '#a9a9a5',
+  onInkMeta: '#55565a',
   onInkMuted: '#55565a',
   inkSoft: '#d4d4d1',
   onInkAct: '#175ec4',

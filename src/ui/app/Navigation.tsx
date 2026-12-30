@@ -13,6 +13,7 @@ import { MorePages } from '../screens/account/Links';
 import { Pay } from '../screens/account/Pay';
 import { Plan } from '../screens/account/Plan';
 import { Privacy } from '../screens/account/Privacy';
+import { Settings } from '../screens/account/Settings';
 import Brief from '../screens/briefs/Brief';
 import Chat from '../screens/chat/Chat';
 import Delivery from '../screens/client/Delivery';
@@ -95,15 +96,7 @@ export function Navigation({
       >
         <S.Screen name="Home" options={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
           {p => (
-            <Home
-              {...p}
-              onRequired={onRequired}
-              account={account}
-              places={places}
-              role={role}
-              onAccount={onAccount}
-              signOut={signOut}
-            />
+            <Home {...p} onRequired={onRequired} account={account} places={places} role={role} onAccount={onAccount} />
           )}
         </S.Screen>
         <S.Screen name="Chat" options={titled}>
@@ -153,6 +146,9 @@ export function Navigation({
         <S.Screen name="Privacy" options={{ title: t.privacy }}>
           {() => <Privacy />}
         </S.Screen>
+        <S.Screen name="Settings" options={{ title: t.settings }}>
+          {() => <Settings signOut={signOut} onRequired={onRequired} />}
+        </S.Screen>
         <S.Screen name="Teams" options={{ title: t.teams.title }}>
           {() => <Teams />}
         </S.Screen>
@@ -163,7 +159,7 @@ export function Navigation({
           {() => <Trials />}
         </S.Screen>
         <S.Screen name="Checklist" options={{ title: '' }}>
-          {() => <Checklist />}
+          {p => <Checklist navigation={p.navigation} />}
         </S.Screen>
         <S.Screen name="Projects" options={{ title: t.hall.title }}>
           {() => <Projects />}

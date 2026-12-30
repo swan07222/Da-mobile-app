@@ -28,7 +28,7 @@ function client(answer) {
         return { ok: true, status: 200, json: async () => ({ props: {} }), ...answer };
       },
     },
-    './format': service('format', { './i18n': { lang: 'en' } }),
+    './format': service('format', { './i18n': english }),
     './i18n': english,
   });
   return { ...c, asked };
@@ -154,9 +154,9 @@ test("a general project's delivery is accepted by its version, all of it only as
 
 test('a client reads until when a delivery waits for an answer, in Beijing time', () => {
   const c = client();
-  // 18:30 UTC is already the next day in Beijing
-  const at = '2026-12-31T18:30:00.000Z';
-  const by = word => w(word, { date: '2027/01/01 02:30' });
+  // 18:30 UTC is already the next day in Beijing (a year that is not this one, so it is written)
+  const at = '2099-12-31T18:30:00.000Z';
+  const by = word => w(word, { date: `2100/01/01 02:30 ${w('workbench.Row.beijingTime')}` });
   assert.equal(c.packageAnswerBy({ ready: true, autoSignoffAt: at }), by('common.acceptedWithNoAnswer'));
   assert.equal(c.generalAnswerBy({ waiting: 2, acceptAt: at }), by('common.firstAcceptedWithNoAnswer'));
   assert.equal(c.answerBy({ acceptAt: at }), by('common.acceptedWithNoAnswer'));

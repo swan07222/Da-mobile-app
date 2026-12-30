@@ -1,7 +1,7 @@
 import { Image, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import { dark } from '../theme';
 
-// Keep the original logo's layout box. Dark assets include transparent margins for the glow.
+// Keep the original logo's layout box. Dark assets include transparent margins for the mark's glow and the name's plate.
 export function CompanyLogo({
   style,
   accessibilityLabel,

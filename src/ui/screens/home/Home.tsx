@@ -11,6 +11,7 @@ import { go, type HomeTab, type Stack } from '../../../services/notify';
 import { connected, observeConnection } from '../../../services/online';
 import { keepTab, keptTab } from '../../../services/place';
 import type { Places } from '../../../services/places';
+import { useTabWaiting } from '../../../services/tabWaiting';
 import type { Check } from '../../../services/update';
 import { clientOnly, hasAsked, homeTabs, taskPlaces, waitingInMe } from '../../../services/views';
 import type { ViewState } from '../../app/useView';
@@ -75,11 +76,10 @@ type HomeProps = NativeStackScreenProps<Stack, 'Home'> & {
   role: ViewState;
   /** The account as the site has it now */
   onAccount: (a: Account) => void;
-  signOut: () => void;
   onRequired: (check: Check) => void;
 };
 
-export default function Home({ navigation, route, account, places, role, onAccount, signOut, onRequired }: HomeProps) {
+export default function Home({ navigation, route, account, places, role, onAccount, onRequired }: HomeProps) {
   // what the role view shown lists (all of it for who has one role)
   const p = role.places;
   const client = clientOnly(account);
@@ -88,7 +88,8 @@ export default function Home({ navigation, route, account, places, role, onAccou
   const focused = useIsFocused();
   const [chat, setChat] = useState(0);
   const start = useStart(!client);
-  const tabs = homeTabs(p, tasks, chat, waitingInMe(role.choices, p, start.waiting));
+  const more = useTabWaiting(!!p?.client, !!p?.briefs, focused);
+  const tabs = homeTabs(p, tasks, chat, waitingInMe(role.choices, p, start.waiting), more);
   const [tab, setTab] = useState<HomeTab>(() => route.params?.tab || keptTab() || 'chats');
   useEffect(() => keepTab(tab), [tab]);
   const forget = () =>
@@ -166,14 +167,7 @@ export default function Home({ navigation, route, account, places, role, onAccou
         {shown === 'client' && <Client />}
         {shown === 'briefs' && <Briefs open={(id, title) => navigation.navigate('Brief', { id, title })} />}
         {shown === 'me' && (
-          <Me
-            onRequired={onRequired}
-            account={account}
-            places={places}
-            role={role}
-            waiting={start.waiting}
-            signOut={signOut}
-          />
+          <Me onRequired={onRequired} account={account} places={places} role={role} waiting={start.waiting} />
         )}
       </Enter>
       <JobsBar />

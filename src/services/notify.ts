@@ -36,6 +36,8 @@ export type Stack = {
   /** The site's pages the app has no screen for, when they are too many for the profile */
   More: undefined;
   Privacy: undefined;
+  /** The app's version, language, notifications, reporting and signing out */
+  Settings: undefined;
   Teams: undefined;
   /** A team the person manages */
   Team: { id: string; title: string };
@@ -79,7 +81,17 @@ export type Route =
   | { name: 'Item'; params: Stack['Item'] }
   | { name: 'Brief' | 'Guide' | 'Package' | 'Delivery'; params: { id: string; title: string } }
   | {
-      name: 'Pay' | 'Plan' | 'Announcements' | 'More' | 'Privacy' | 'Teams' | 'Trials' | 'Checklist' | 'Projects';
+      name:
+        | 'Pay'
+        | 'Plan'
+        | 'Announcements'
+        | 'More'
+        | 'Privacy'
+        | 'Settings'
+        | 'Teams'
+        | 'Trials'
+        | 'Checklist'
+        | 'Projects';
       params?: undefined;
     }
   | { name: 'Team' | 'Project'; params: { id: string; title: string } }

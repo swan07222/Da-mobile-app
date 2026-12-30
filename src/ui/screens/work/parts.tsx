@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { fmtCnyMinor, fmtMinute } from '../../../services/format';
+import { fmtCnyMinor } from '../../../services/format';
 import { inARow, t, w } from '../../../services/i18n';
 import { go, type Route } from '../../../services/notify';
 import { type AgreePage, agree, type Item } from '../../../services/tasks/general';
+import { fmtTimeBj } from '../../../services/tasks/words';
 import { Button, confirm, Flash, openLink, openPath, Pill, Tick, type Tone, words } from '../../components';
 import type { Act } from '../../hooks/usePageData';
 import { c, fs, type } from '../../theme';
@@ -18,16 +19,17 @@ const TONES: Record<Item['status'], Tone> = {
   accepted: 'pass',
   cancelled: 'closed',
 };
-export const Status = ({ of }: { of: Item['status'] }) => (
-  <Pill tone={TONES[of] ?? 'info'} text={w(`work.status.${of}`)} />
-);
+/** A state a shot has too goes by the shot's name for it (the tabs of the workbench) */
+const statusText = (of: Item['status']) =>
+  w(of === 'returned' ? 'common.needsFix' : of === 'submitted' ? 'common.inReview' : `work.status.${of}`);
+export const Status = ({ of }: { of: Item['status'] }) => <Pill tone={TONES[of] ?? 'info'} text={statusText(of)} />;
 
 /** none: this project pays outside the site, so nothing is missing */
 export const payText = (fen: number | null, none: boolean) =>
   fen === null ? w(none ? 'work.payBy.none' : 'work.noPrice') : fmtCnyMinor(fen);
 
 export const dueText = (i: Pick<Item, 'due' | 'late'>) =>
-  i.due ? `${fmtMinute(i.due)}${i.late ? ` · ${w('work.late')}` : ''}` : '';
+  i.due ? `${fmtTimeBj(i.due)}${i.late ? ` · ${w('work.late')}` : ''}` : '';
 
 /** What the take button says: how long there is, for a task without a date of its own */
 export const takeText = (i: Pick<Item, 'due' | 'passed'>, hours: number | null) =>

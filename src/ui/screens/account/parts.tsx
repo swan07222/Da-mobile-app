@@ -2,14 +2,15 @@ import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { go } from '../../../services/notify';
 import type { SitePage } from '../../../services/places';
 import { Badge, Icon } from '../../components';
-import { c, fs, r as radius, type } from '../../theme';
+import { c, dark, fs, r as radius, type } from '../../theme';
 
 /** The switch of a settings row, read out with the row's label */
 export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (on: boolean) => void }) {
   return (
     <Switch
-      trackColor={{ false: c.line, true: c.act }}
-      thumbColor={value ? c.actInk : c.ink}
+      // (off: a light knob on a grey track, so it does not look like the dark track of on)
+      trackColor={{ false: dark ? c.line : c.lineStrong, true: c.act }}
+      thumbColor={value ? c.actInk : dark ? c.muted : c.surface}
       value={value}
       accessibilityLabel={label}
       onValueChange={onChange}

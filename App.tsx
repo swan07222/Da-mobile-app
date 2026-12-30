@@ -8,8 +8,13 @@ import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import type React from 'react';
 import { useEffect, useState } from 'react';
-import { Text } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { Text, View } from 'react-native';
+import {
+  SafeAreaInsetsContext,
+  SafeAreaProvider,
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import { loadSite } from './src/services/config';
 import { t } from './src/services/i18n';
 import { consent } from './src/services/privacy';
@@ -29,6 +34,26 @@ import SignIn from './src/ui/screens/account/SignIn';
 import { RequiredUpdate } from './src/ui/screens/account/updates';
 import Waiting from './src/ui/screens/account/Waiting';
 import { c, dark, FONTS } from './src/ui/theme';
+
+/**
+ * The screens, with a bar under them while nothing is reachable. The bar then covers the phone's own bar at the foot, so the
+ * screens above leave no room for it (no blank strip under their tabs)
+ */
+function AboveBar({ offline, children }: { offline: boolean; children: React.ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <>
+      <SafeAreaInsetsContext.Provider value={offline ? { ...insets, bottom: 0 } : insets}>
+        <View style={{ flex: 1 }}>{children}</View>
+      </SafeAreaInsetsContext.Provider>
+      {offline && (
+        <SafeAreaView edges={['bottom']} style={{ padding: 8, backgroundColor: c.warnSoft }}>
+          <Text style={{ color: c.warn, textAlign: 'center' }}>{t.offlineBar}</Text>
+        </SafeAreaView>
+      )}
+    </>
+  );
+}
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts(FONTS);
@@ -77,17 +102,12 @@ export default function App() {
   return (
     <SafeAreaProvider style={{ backgroundColor: c.bg }}>
       <StatusBar style={dark ? 'light' : 'dark'} />
-      <MotionProvider>
-        <Recovery key={required ? 'required' : state}>{body}</Recovery>
-        {!required && state === 'in' && <MenuHost />}
-      </MotionProvider>
-      {!required && state === 'in' && !reachable && (
-        <SafeAreaView edges={['bottom']} style={{ padding: 8, backgroundColor: c.warnSoft }}>
-          <Text style={{ color: c.warn, textAlign: 'center' }}>
-            {t.network} · {t.reconnecting}
-          </Text>
-        </SafeAreaView>
-      )}
+      <AboveBar offline={!required && state === 'in' && !reachable}>
+        <MotionProvider>
+          <Recovery key={required ? 'required' : state}>{body}</Recovery>
+          {!required && state === 'in' && <MenuHost />}
+        </MotionProvider>
+      </AboveBar>
     </SafeAreaProvider>
   );
 }

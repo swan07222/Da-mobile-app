@@ -75,7 +75,7 @@ export function TaskActions({
       )}
       {open && r.claim === 'other' && (
         <>
-          <Text style={st.locked}>{w('workbench.Row.isResponsible', { name: memberOf(r) })}</Text>
+          <Text style={st.locked}>{w('workbench.Row.takenByOnlyTheyCan', { name: memberOf(r) })}</Text>
           {!!r.rejected && (
             <Button
               kind="ghost"

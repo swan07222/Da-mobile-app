@@ -4,7 +4,7 @@
 import { useCallback } from 'react';
 import { Text, View } from 'react-native';
 import type { Att, BriefPage } from '../../../services/briefs';
-import { fmtMinute } from '../../../services/format';
+import { fmtDate, fmtMinute } from '../../../services/format';
 import { t, w } from '../../../services/i18n';
 import { go } from '../../../services/notify';
 import { FileRow, Flash, isVideo, PageScreen, Pill, Section, words as shared } from '../../components';
@@ -63,7 +63,7 @@ export default function Brief({ id }: { id: string }) {
             <Text style={shared.meta}>
               {w('page.brief.published')}
               {fmtMinute(d.brief.publishedAt)}
-              {d.brief.feedbackUntil ? ` · ${w('common.due')}${d.brief.feedbackUntil}` : ''}
+              {d.brief.feedbackUntil ? ` · ${w('common.due')}${fmtDate(d.brief.feedbackUntil)}` : ''}
             </Text>
           </View>
           {!!d.error && <Flash kind="bad" text={d.error} />}

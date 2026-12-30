@@ -35,7 +35,7 @@ export function Links({ places }: { places: Places | null }) {
   const many = more.length > FEW;
   if (many) {
     const waiting = more.reduce((n, x) => n + (x.badge ?? 0), 0);
-    own.push({ label: t.morePages, note: String(more.length), waiting, to: { name: 'More' } });
+    own.push({ label: t.morePages, waiting, to: { name: 'More' } });
   }
   const listed = many ? [] : more;
   if (!own.length && !listed.length) return null;

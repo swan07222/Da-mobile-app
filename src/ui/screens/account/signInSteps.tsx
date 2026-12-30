@@ -124,7 +124,7 @@ export function joinStep(flow: SignInFlow) {
 
 /** The first step: account name and password */
 export function firstStep(flow: SignInFlow) {
-  const { password, setPassword, go, forgot, switchTo, busy } = flow;
+  const { password, setPassword, go, switchTo, busy } = flow;
   return (
     <>
       <Text accessibilityRole="header" style={[st.h1, titleType]}>
@@ -145,9 +145,7 @@ export function firstStep(flow: SignInFlow) {
         autoComplete="password"
         onSubmitEditing={go}
       />
-      <Pressable accessibilityRole="link" disabled={busy} onPress={forgot} style={st.forgot}>
-        <Text style={st.link}>{w('page.auth.forgotYourPassword')}</Text>
-      </Pressable>
+      <Text style={st.forgot}>{w('page.auth.forgotYourPassword')}</Text>
       <Button title={t.signIn} onPress={go} busy={busy} icon="arrow" style={{ marginTop: 4 }} />
       <View style={st.apply}>
         <Text style={st.applyLabel}>{lang === 'zh' ? '还没有账号？' : 'New here?'}</Text>
@@ -183,6 +181,6 @@ const st = StyleSheet.create({
   },
   applyLabel: { fontSize: fs.base, color: c.muted, ...type(400) },
   join: { justifyContent: 'center', minHeight: 48 },
-  forgot: { alignSelf: 'flex-end', justifyContent: 'center', minHeight: 44, marginTop: -12, marginBottom: 4 },
+  forgot: { fontSize: 13, color: c.muted, lineHeight: 19, marginTop: -6, marginBottom: 10, ...type(400) },
   link: { fontSize: fs.base, color: c.ink, textDecorationLine: 'underline', ...type(600) },
 });

@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { askAboutShot } from '../../../services/chat/shots';
 import { t, w } from '../../../services/i18n';
 import { go, type WorkTab } from '../../../services/notify';
+import { connected } from '../../../services/online';
 import { askForZip, shotJobs, shotPath } from '../../../services/tasks/jobs';
 import { lookup } from '../../../services/tasks/transfers';
 import { goneText } from '../../../services/tasks/words';
@@ -129,7 +130,7 @@ export default function Task({
         keyboardShouldPersistTaps="handled"
       >
         <Said message={msg} forget={() => say(null)} />
-        {kept && <Flash kind="warn" text={t.savedCopy} />}
+        {kept && connected() && <Flash kind="warn" text={t.savedCopy} />}
         {!kept && !!error && <Flash kind="bad" text={error} />}
         {unfinished && <Flash kind="warn" text={t.pendingZip} />}
         <ShotPicture r={row} base={base} />

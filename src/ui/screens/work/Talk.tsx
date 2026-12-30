@@ -8,7 +8,18 @@ import { useDraftText } from '../../hooks/useDraftText';
 import type { Act } from '../../hooks/usePageData';
 
 /** What happened to the task and was said about it; a question, more time, or giving it back (website TalkBox) */
-export function Talk({ d, of, running }: { d: ItemPage; of: { busy: string; act: Act }; running: boolean }) {
+export function Talk({
+  d,
+  of,
+  running,
+  said,
+}: {
+  d: ItemPage;
+  of: { busy: string; act: Act };
+  running: boolean;
+  /** The reason already at the top of the task */
+  said: string;
+}) {
   const { id } = d.item;
   const talk = useDraftText(`talk:${id}`);
   const [open, setOpen] = useState<'' | 'time' | 'release'>('');
@@ -31,7 +42,7 @@ export function Talk({ d, of, running }: { d: ItemPage; of: { busy: string; act:
           <Text style={words.meta}>
             {fmtMinute(h.at)} <Text style={words.who}>{w(`work.log.${h.kind}`)}</Text> {h.by}
           </Text>
-          {!!h.note && (
+          {!!h.note && h.note !== said && (
             <Text selectable style={words.note}>
               {h.note}
             </Text>

@@ -113,11 +113,12 @@ export function placesIn(of: Pick<RoleMenu, 'view' | 'menu'>, whole: Places, own
  */
 export function shownIn(view: View | '', p: Places): Places {
   if (worksIn(view)) return p;
-  const benches = (list: Places['work'], page: string) =>
+  // (a group has both: the headings tell its two apart)
+  const benches = (list: Places['work'], page: string, group: string) =>
     list.map(x => ({
       href: `/${x.org}/${page}`,
       name: x.name,
-      group: t.tasks,
+      group,
       ...(x.badge ? { badge: x.badge } : {}),
     }));
   return {
@@ -125,8 +126,25 @@ export function shownIn(view: View | '', p: Places): Places {
     briefs: p.briefs || view === 'admin',
     work: [],
     offline: [],
-    more: [...p.more, ...benches(p.work, 'work'), ...benches(p.offline, 'offline')],
+    more: [...p.more, ...benches(p.work, 'work', t.tasks), ...benches(p.offline, 'offline', t.offlineWork)],
   };
+}
+
+/** What has a count, each place named the same however a view lists it */
+function counted(p: Places) {
+  const counts = new Map<string, number>();
+  const add = (key: string, n = 0) => counts.set(key, Math.max(n, counts.get(key) ?? 0));
+  for (const x of p.work) add(`/${x.org}/work`, x.badge);
+  for (const x of p.offline) add(`/${x.org}/offline`, x.badge);
+  for (const x of p.projects) add(`project:${x.id}`, x.badge);
+  for (const x of [...p.pages, ...p.more]) add(x.href.split('?')[0], x.badge);
+  return counts;
+}
+
+/** What another role's count has that the role shown already counts on the screen, so it is not counted a second time */
+export function alsoShown(other: Places, shown: Places) {
+  const here = counted(shown);
+  return [...counted(other)].reduce((n, [key, x]) => n + Math.min(x, here.get(key) ?? 0), 0);
 }
 
 /**
@@ -148,13 +166,19 @@ export function taskPlaces(a: Pick<Account, 'orgId' | 'roles'>, view: View | '',
   return { work: own('tasker_online', t.tasks), offline: own('tasker_offline', ''), projects: [] };
 }
 
-/** The tabs of the home screen, in their order. chat, me: what waits behind those two */
-export function homeTabs(p: Places | null, { work, offline, projects }: TaskPlaces, chat: number, me: number) {
+/** The tabs of the home screen, in their order. chat, me, more: what waits behind the tabs */
+export function homeTabs(
+  p: Places | null,
+  { work, offline, projects }: TaskPlaces,
+  chat: number,
+  me: number,
+  more: { client?: number; briefs?: number } = {},
+) {
   const tabs: { key: HomeTab; badge?: number }[] = [{ key: 'chats', badge: chat }];
   const tasks = [...work, ...offline, ...projects];
   if (tasks.length) tabs.push({ key: 'tasks', badge: tasks.reduce((n, x) => n + x.badge, 0) });
-  if (p?.client) tabs.push({ key: 'client' });
-  if (p?.briefs) tabs.push({ key: 'briefs' });
+  if (p?.client) tabs.push({ key: 'client', ...(more.client ? { badge: more.client } : {}) });
+  if (p?.briefs) tabs.push({ key: 'briefs', ...(more.briefs ? { badge: more.briefs } : {}) });
   tabs.push({ key: 'me', badge: me });
   return tabs;
 }

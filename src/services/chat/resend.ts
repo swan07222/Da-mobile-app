@@ -1,6 +1,7 @@
 // Messages the connection lost are sent again by themselves: when the site can be reached again, when the live connection opens,
-// and after a growing pause when the site itself failed. Each keeps its cid, so one that did arrive is not saved twice. What the
-// site refused, and what was written longer ago than MAX_AGE_MS, waits for a tap.
+// and after a growing pause when the site itself failed or asked for one (too many messages in a minute). Each keeps its cid,
+// so one that did arrive is not saved twice. What the site refused, and what was written longer ago than MAX_AGE_MS, waits for
+// a tap.
 import { checkSession, sessionId } from '../api';
 import * as live from '../live';
 import { connected, observeConnection } from '../online';
@@ -24,25 +25,29 @@ export function watchResend() {
     // Without a connection, the connection coming back is what starts it
     if (connected()) timer = setTimeout(run, PAUSES[Math.min(tries++, PAUSES.length - 1)]);
   }
+  /** Sends what is waiting, one after the other. The site asks for a pause: the rest waits for it too */
+  async function sendAll() {
+    for (const { id, items } of lost()) {
+      const box = outbox(id);
+      for (const item of items) {
+        checkSession(session);
+        if (stopped || !connected()) return;
+        try {
+          await box.send(item);
+          tries = 0;
+        } catch (e) {
+          if ((e as { status?: number } | null)?.status === 429) return;
+        }
+      }
+    }
+  }
   async function run() {
     clearTimeout(timer);
     timer = undefined;
     if (stopped || running) return;
     running = true;
     try {
-      for (const { id, items } of lost()) {
-        const box = outbox(id);
-        for (const item of items) {
-          checkSession(session);
-          if (stopped || !connected()) return;
-          await box.send(item).then(
-            () => {
-              tries = 0;
-            },
-            () => {},
-          );
-        }
-      }
+      await sendAll();
     } catch {
       return; // signed out
     } finally {

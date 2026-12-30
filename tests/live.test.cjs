@@ -33,6 +33,7 @@ test('background suspends sockets and stale close callbacks cannot disconnect th
           sockets.push(this);
         }
         close() {}
+        send() {}
       },
       setTimeout: cb => {
         timers.add(cb);
@@ -105,6 +106,7 @@ test('a dropped connection keeps its token; a refused one renews it once, and a 
           sockets.push(this);
         }
         close() {}
+        send() {}
       },
       setTimeout: cb => timers.push(cb),
       clearTimeout() {},
@@ -131,6 +133,78 @@ test('a dropped connection keeps its token; a refused one renews it once, and a 
   await again();
   assert.equal(renewals, 2);
   assert.equal(sockets.length, 5);
+});
+
+test('a connection that died without a word is replaced; one to a site that never answers is left alone', () => {
+  const sockets = [];
+  const beats = new Set();
+  const timers = [];
+  const live = service(
+    'live',
+    {
+      './online': { changed() {} },
+      'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) } },
+      './config': site,
+      './api': { accessToken: () => 'abc', accessValid: () => true, refresh: async () => true },
+    },
+    {
+      WebSocket: class {
+        asked = [];
+        closed = false;
+        constructor() {
+          sockets.push(this);
+        }
+        send(text) {
+          this.asked.push(JSON.parse(text));
+        }
+        close() {
+          this.closed = true;
+        }
+      },
+      setTimeout: cb => timers.push(cb),
+      clearTimeout() {},
+      setInterval: cb => {
+        beats.add(cb);
+        return cb;
+      },
+      clearInterval: cb => beats.delete(cb),
+    },
+  );
+  const tick = () => {
+    for (const cb of [...beats]) cb();
+  };
+  const says = (sock, event) => sock.onmessage({ data: JSON.stringify({ event, data: { ref: 1 } }) });
+  let syncs = 0;
+  live.on('open', () => syncs++);
+  live.start();
+  const [silent] = sockets;
+  silent.onopen();
+  assert.deepEqual(silent.asked, [{ type: 'ping', ref: 1 }]);
+  tick();
+  tick();
+  assert.deepEqual([live.isOnline(), silent.closed, silent.asked.length], [true, false, 3], 'it never answered at all');
+
+  says(silent, 'reply');
+  tick();
+  assert.equal(live.isOnline(), true);
+  // anything that arrives is a sign of life
+  says(silent, 'work');
+  tick();
+  assert.deepEqual([live.isOnline(), silent.asked.length], [true, 5]);
+  tick();
+  assert.deepEqual([live.isOnline(), silent.closed, beats.size, timers.length], [false, true, 0, 1]);
+  silent.onclose();
+  assert.equal(timers.length, 1, 'its late end starts nothing more');
+
+  timers.pop()();
+  sockets[1].onopen();
+  assert.deepEqual(
+    [live.isOnline(), sockets.length, syncs, beats.size],
+    [true, 2, 2, 1],
+    'screens catch up on opening',
+  );
+  live.stop();
+  assert.equal(beats.size, 0);
 });
 
 test('catch-up walks all 800 messages and refuses a repeated cursor', async () => {

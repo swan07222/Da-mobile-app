@@ -11,7 +11,7 @@ import {
   type DeliveryPage,
   deliveryPath,
 } from '../../../services/client';
-import { dayOf } from '../../../services/format';
+import { dayOf, fmtDate } from '../../../services/format';
 import { t, w } from '../../../services/i18n';
 import { go } from '../../../services/notify';
 import { Button, confirm, Facts, FileRow, Flash, Input, Pager, PageScreen, Section, words } from '../../components';
@@ -39,7 +39,9 @@ export default function Delivery({ id, title }: { id: string; title: string }) {
               <Text accessibilityRole="header" style={[words.h1, titleType]}>
                 {name}
               </Text>
-              {!!d.dueOn && <Text style={words.lead}>{w('page.client-work.expected', { date: d.dueOn })}</Text>}
+              {!!d.dueOn && (
+                <Text style={words.lead}>{w('page.client-work.expected', { date: fmtDate(d.dueOn) })}</Text>
+              )}
             </View>
             {!!d.error && <Flash kind="bad" text={d.error} />}
             {n && (

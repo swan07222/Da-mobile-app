@@ -108,12 +108,22 @@ export function MetaLine({ r }: { r: RowData }) {
   );
 }
 
+/** Full pay has ended and it is the clock that runs: then the deadline line says so */
+export const saysHalfPay = (r: RowData, now: number) =>
+  !!r.claimDue &&
+  !r.test &&
+  !(r.state === 'fix' && r.claim === 'mine') &&
+  !(r.claim === 'mine' && r.clockWaits) &&
+  (r.late || now >= r.claimDue.halfPayAt);
+
 /** One main deadline, a clock time in Beijing with the time left (Row.tsx Deadline). short: without what comes after it */
 export function Deadline({ r, now, short }: { r: RowData; now: number; short?: boolean }) {
   const line = (text: string, late = false, small?: string) => (
     <View style={{ gap: 2 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-        <Icon name="clock" size={14} color={late ? c.red : c.text2} />
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 5 }}>
+        <View style={{ marginTop: 3 }}>
+          <Icon name="clock" size={14} color={late ? c.red : c.text2} />
+        </View>
         <Text style={[st.deadline, late && { color: c.red, ...type(600) }]}>{text}</Text>
       </View>
       {!!small && !short && <Text style={st.small}>{small}</Text>}

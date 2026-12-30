@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { t } from '../../services/i18n';
+import { connected } from '../../services/online';
 import { c, dark, fs, r, type } from '../theme';
 import { Button } from './Button';
 import { CompanyLogo } from './CompanyLogo';
@@ -150,10 +151,12 @@ export function Flash({ text, kind = 'ok', detail }: { text: string; kind?: 'ok'
   );
 }
 
-/** A load failed and the screen keeps what it shows: without a connection, that it is what the phone saved last */
-export const Stale = ({ error }: { error: string }) => (
-  <Flash kind="warn" text={error === t.network ? t.savedCopy : error} />
-);
+/**
+ * A load failed and the screen keeps what it shows: unreachable, that it is what the phone saved last. With no network at all
+ * the bar at the bottom says that already (App.tsx)
+ */
+export const Stale = ({ error }: { error: string }) =>
+  error === t.network && !connected() ? null : <Flash kind="warn" text={error === t.network ? t.savedCopy : error} />;
 
 /** A progress bar (.og-progress / .wk-live-bar) */
 export function Progress({ pct, warn }: { pct: number; warn?: boolean }) {

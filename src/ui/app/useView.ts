@@ -4,6 +4,7 @@ import { lang } from '../../services/i18n';
 import type { Places } from '../../services/places';
 import {
   type Asked,
+  alsoShown,
   keepView,
   keptView,
   onlyView,
@@ -46,7 +47,8 @@ export function useView(account: Account, places: Places | null, menus: RoleMenu
       view: v.view,
       name: v.name,
       on: v === shown,
-      waiting: v === shown ? 0 : v.waiting,
+      // (what the role shown lists too is on the screen already)
+      waiting: v === shown || !shown ? 0 : Math.max(0, v.waiting - alsoShown(v.places, shown.places)),
     })),
     /** The view that has what a notification asks for, when the one shown does not */
     other: (asked: Asked) => viewFor(views, shown?.view ?? '', asked),

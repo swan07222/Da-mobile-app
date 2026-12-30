@@ -2,7 +2,7 @@
 // its documents, and the confirmation that one has read them, which the first task waits for. Writing them stays on the site.
 import { Text, View } from 'react-native';
 import { postForm } from '../../../services/api';
-import { fmtCnyMinor, fmtMinute } from '../../../services/format';
+import { fmtCnyMinor, fmtDate, fmtMinute } from '../../../services/format';
 import { t, w } from '../../../services/i18n';
 import { go } from '../../../services/notify';
 import { type Terms, termLines } from '../../../services/tasks/general';
@@ -51,7 +51,7 @@ export default function Guide({ id }: { id: string }) {
         const facts = [
           about.type,
           about.startOn && w('page.documents.startOn', { day: about.startOn }),
-          about.dueOn && w('page.documents.dueOn', { day: about.dueOn }),
+          about.dueOn && w('page.documents.dueOn', { day: fmtDate(about.dueOn) }),
         ].filter(Boolean);
         const nothing = !guide.text && !d.whiteModel && !d.docs.length;
         return (

@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { errorText, page, post } from '../../../services/api';
 import { keepAnswer, keptAnswer } from '../../../services/cache';
-import { fmtTimeFull } from '../../../services/format';
+import { fmtMinuteBj } from '../../../services/format';
 import { t, w } from '../../../services/i18n';
 import { stepped } from '../../../services/live';
 import { Button, Empty, FileRow, Flash, FoldArrow, Input, Pill } from '../../components';
@@ -63,7 +63,7 @@ const AnnouncementRow = memo(function AnnouncementRow({
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={st.nbTitle}>{n.title}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-            <Text style={st.time}>{fmtTimeFull(n.at)}</Text>
+            <Text style={st.time}>{fmtMinuteBj(n.at)}</Text>
             {pill}
           </View>
         </View>
@@ -77,8 +77,8 @@ const AnnouncementRow = memo(function AnnouncementRow({
             {[
               n.by || '—',
               n.audience === 'all' ? w('page.notices.everyone') : (n.teams || []).join(' · '),
-              n.corrected ? w('ui.NoticeGate.corrected', { at: fmtTimeFull(n.corrected) }) : '',
-              n.ackedAt ? w('page.notices.confirmedOn', { at: fmtTimeFull(n.ackedAt) }) : '',
+              n.corrected ? w('ui.NoticeGate.corrected', { at: fmtMinuteBj(n.corrected) }) : '',
+              n.ackedAt ? w('page.notices.confirmedOn', { at: fmtMinuteBj(n.ackedAt) }) : '',
             ]
               .filter(Boolean)
               .join('  ·  ')}

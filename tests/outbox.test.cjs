@@ -303,8 +303,8 @@ test('an unknown chat is ignored, and a person added back writes again', async (
   assert.equal(app.unsentChats().get('c1').draft, 'after');
 });
 
-const refused = status => async () => {
-  throw Object.assign(new Error('refused'), { status });
+const refused = (status, code) => async () => {
+  throw Object.assign(new Error('refused'), { status, code });
 };
 const NOW = Date.parse('2026-01-01T12:00:00.000Z');
 
@@ -439,6 +439,38 @@ test('while the site itself fails the pauses grow, and a refusal ends them', asy
   await next();
   assert.equal(timers.size, 0);
   assert.equal(app.unsentCount().messages, 2, 'they stay for a tap');
+  stop();
+});
+
+test('too many messages in a minute go by themselves after a pause, in order; a used-up day of files waits for a tap', async () => {
+  const p = phone();
+  const { app, timers, watchResend, recent } = resender(p);
+  const stop = watchResend();
+  p.state.answer = refused(429, 'daily file quota');
+  await assert.rejects(app.outbox('c1').send(recent('message-0', 'a file')));
+  assert.equal(timers.size, 0);
+  p.state.answer = refused(429, 'too many messages');
+  await assert.rejects(app.outbox('c1').send(recent('message-1', 'one')));
+  await assert.rejects(app.outbox('c1').send(recent('message-2', 'two')));
+  const next = async () => {
+    const [[id, { f }]] = timers;
+    timers.delete(id);
+    p.state.sent.length = 0;
+    f();
+    await quiet();
+    return p.state.sent.map(x => JSON.parse(x.body).text);
+  };
+  assert.deepEqual(await next(), ['one'], 'still too many: the rest is not tried');
+  p.state.answer = async () => ({ message: { seq: 5 } });
+  assert.deepEqual(await next(), ['one', 'two']);
+  assert.equal(timers.size, 0);
+  assert.deepEqual(
+    app
+      .outbox('c1')
+      .load()
+      .items.map(x => x.text),
+    ['a file'],
+  );
   stop();
 });
 

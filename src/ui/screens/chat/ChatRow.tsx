@@ -5,7 +5,7 @@ import { memo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { largeOf } from '../../../services/chat/icons';
 import type { Msg, Pending, Reader, Readers, Row } from '../../../services/chat/messages';
-import { clock } from '../../../services/format';
+import { clock, zoneNote } from '../../../services/format';
 import { w } from '../../../services/i18n';
 import { Avatar, Sheet } from '../../components';
 import { c, fs, r, type } from '../../theme';
@@ -38,7 +38,7 @@ export const ChatRow = memo(function ChatRow({ item, me, conv, read, readers, tr
   if (item.kind === 'day')
     return (
       <View style={st.day}>
-        <Text style={st.dayText}>{item.label}</Text>
+        <Text style={st.dayText}>{[item.label, zoneNote()].filter(Boolean).join(' · ')}</Text>
       </View>
     );
   if (item.kind === 'sys')

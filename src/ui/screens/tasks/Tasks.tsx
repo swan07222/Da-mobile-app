@@ -80,6 +80,7 @@ export default function Tasks({
         <Workbench
           key={key}
           org={group.org}
+          named={all.length <= 1}
           request={request}
           open={(r, tab) => open(group.org, r, tab)}
           other={other && { name: other.label, n: other.n, go: () => pick(other.key) }}

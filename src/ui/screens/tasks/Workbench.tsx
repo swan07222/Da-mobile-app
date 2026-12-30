@@ -23,12 +23,14 @@ export function Workbench({
   request,
   open,
   other,
+  named,
 }: {
   org: string;
   request?: { work?: WorkTab };
   open: (r: RowData, tab: WorkTab) => void;
   /** Another group or project with something to do */
   other?: OtherPlace;
+  named: boolean;
 }) {
   const list = useWorkbench(org, request);
   const { tab, setTab, shown, data, ready, rows, sections, busy, error, more } = list;
@@ -47,7 +49,16 @@ export function Workbench({
 
   const header = (
     <View>
-      <WorkHeader data={data} rows={rows} tab={tab} error={error} now={now} setTab={setTab} showMine={showMine} />
+      <WorkHeader
+        data={data}
+        rows={rows}
+        tab={tab}
+        error={error}
+        now={now}
+        setTab={setTab}
+        showMine={showMine}
+        named={named}
+      />
       {ready && (rows.length > 0 || !!data.q) && <WorkFilter list={list} data={data} />}
     </View>
   );

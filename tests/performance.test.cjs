@@ -128,6 +128,7 @@ test('typing causes zero badge/list reads, mixed events still refresh, and inact
           socket = this;
         }
         close() {}
+        send() {}
       },
     },
   );
@@ -164,6 +165,7 @@ test('typing causes zero badge/list reads, mixed events still refresh, and inact
     await flush();
   }
   assert.equal(listEvents, 0);
+  assert.equal(expired, 0, 'typing changes nothing that was read');
   emit('chat', { id: 'room', typing: false, change: 'edit', seq: 5 });
   await flush();
   assert.equal(listEvents, 1);
@@ -180,7 +182,7 @@ test('typing causes zero badge/list reads, mixed events still refresh, and inact
   emit('chat', { id: 'room' });
   for (const fn of listeners) fn('background');
   await flush();
-  assert.equal(expired, 1);
+  assert.equal(expired, 24, 'every other hint, and going offline, ends the sharing of reads begun before');
   assert.deepEqual(calls, []);
   for (const cleanup of cleanups) cleanup();
   live.stop();

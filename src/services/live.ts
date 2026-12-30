@@ -22,6 +22,10 @@ let online = false;
 // The site may refuse a token that still looks valid: after a refused connection one renewal is tried, then again after the next
 // connection that opened. A connection that merely dropped needs none.
 let renewed = false;
+// A connection can die without a word (the phone changed networks, a router forgot it): it then looks open and nothing arrives.
+// The site answers every numbered message, also of a kind it does not know, so silence after one means it is gone.
+const BEAT_MS = 20_000;
+let beat: ReturnType<typeof setInterval> | undefined;
 
 function setOnline(v: boolean) {
   if (online === v) return;
@@ -35,10 +39,32 @@ function suspend() {
   connecting = false;
   if (timer) clearTimeout(timer);
   timer = null;
+  clearInterval(beat);
   const previous = ws;
   ws = null;
   previous?.close();
   setOnline(false);
+}
+
+/** Asks for a sign of life now and every BEAT_MS; gone() when one stays out. Returns what to call for everything that arrives */
+function watchPulse(sock: WebSocket, gone: () => void) {
+  let heard = false;
+  // Until the site has answered once on this connection, silence says nothing: it may be one that does not answer
+  let answers = false;
+  const ask = () => {
+    heard = false;
+    sock.send(JSON.stringify({ type: 'ping', ref: 1 }));
+  };
+  ask();
+  clearInterval(beat);
+  beat = setInterval(() => {
+    if (answers && !heard) gone();
+    else ask();
+  }, BEAT_MS);
+  return (event: unknown) => {
+    heard = true;
+    if (event === 'reply') answers = true;
+  };
 }
 
 async function connect(renew = false) {
@@ -63,35 +89,46 @@ async function connect(renew = false) {
     });
     ws = sock;
     let opened = false;
+    let pulse: ((event: unknown) => void) | undefined;
+    const lost = () => {
+      clearInterval(beat);
+      ws = null;
+      setOnline(false);
+      schedule(!opened);
+    };
     sock.onopen = () => {
       if (ws !== sock) return;
       opened = true;
       renewed = false;
       tries = 0;
       setOnline(true);
+      pulse = watchPulse(sock, () => {
+        lost();
+        sock.close();
+      });
       emit('open', {});
     };
     sock.onmessage = e => {
       if (ws !== sock) return;
       try {
         const m = JSON.parse(String(e.data));
-        if (typeof m?.event !== 'string') return;
+        pulse?.(m?.event);
+        if (typeof m?.event !== 'string' || m.event === 'reply') return;
         const data = m.data || {};
         // Typing signals carry no persistent change. Keep them off the list and badge listeners.
         const typing =
           m.event === 'chat' &&
           typeof data.typing === 'boolean' &&
           Object.keys(data).every(k => k === 'id' || k === 'typing');
+        // A read that began before this may miss it: the ones asked for now must not share its answer
+        if (!typing) changed();
         emit(typing ? 'chat.typing' : m.event, data);
       } catch {
         /* not ours */
       }
     };
     sock.onclose = () => {
-      if (ws !== sock) return;
-      ws = null;
-      setOnline(false);
-      schedule(!opened);
+      if (ws === sock) lost();
     };
     sock.onerror = () => {
       /* onclose follows */

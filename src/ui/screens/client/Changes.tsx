@@ -10,9 +10,9 @@ import {
 } from '../../../services/client';
 import { fmtClock } from '../../../services/format';
 import { t, w } from '../../../services/i18n';
-import { Button, FilePick, Icon, Input, type InputRef, menu, Section, words } from '../../components';
+import { Button, Icon, Input, type InputRef, menu, Section, words } from '../../components';
 import type { SitePage } from '../../hooks/usePageData';
-import { c } from '../../theme';
+import { c, fs, r as radius, type } from '../../theme';
 import type { Remarks } from './useRemarks';
 
 /**
@@ -33,6 +33,8 @@ export function Changes({
   const [shotId, setShot] = useState('');
   const [seconds, setSeconds] = useState('');
   const [wrong, setWrong] = useState(false);
+  // signing off is what most do: the form waits behind a button, unless something is written in it already
+  const [asked, setAsked] = useState(false);
   const field = useRef<InputRef>(null);
   const { list, note } = remarks;
   const released = p.shots.filter(s => s.released);
@@ -40,6 +42,7 @@ export function Changes({
   const nameOf = (id: string) => p.shots.find(s => s.id === id)?.code || w('delivery.ClientProject.wholeDelivery');
   useEffect(() => {
     if (!at) return;
+    setAsked(true);
     setShot(at.shot);
     setSeconds(String(at.seconds));
     setWrong(false);
@@ -85,6 +88,8 @@ export function Changes({
       t.cancel,
     );
 
+  if (!asked && !remarks.unsent)
+    return <Button kind="ghost" title={w('delivery.ClientProject.requestChanges')} onPress={() => setAsked(true)} />;
   return (
     <Section title={w('delivery.ClientProject.requestChanges')} sub={w('delivery.ClientProject.addRemarkHint')}>
       {list.map((x, i) => (
@@ -123,12 +128,17 @@ export function Changes({
       {released.length > 0 && (
         <>
           <Text style={words.label}>{w('delivery.ClientProject.shotOptional')}</Text>
-          <FilePick
-            label={shot ? shot.code : w('delivery.ClientProject.wholeDelivery')}
-            empty={shot?.file ?? ''}
-            file={null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint={w('delivery.ClientProject.shotOptional')}
             onPress={pickShot}
-          />
+            style={({ pressed }) => [st.pick, pressed && { backgroundColor: c.hover }]}
+          >
+            <Text style={st.picked} numberOfLines={1}>
+              {shot ? `${shot.code} · ${shot.file}` : w('delivery.ClientProject.wholeDelivery')}
+            </Text>
+            <Icon name="chevron" size={16} color={c.muted} />
+          </Pressable>
         </>
       )}
       {shot && (
@@ -144,6 +154,14 @@ export function Changes({
       )}
       {wrong && <Text style={[words.meta, { color: c.bad }]}>{w('delivery.ClientProject.enterATimeWithinThe2')}</Text>}
       <Button
+        kind="ghost"
+        small
+        title={w('delivery.ClientProject.addRemark')}
+        disabled={!note.text.trim() || list.length >= maxRemarks - 1}
+        onPress={add}
+        style={{ alignSelf: 'flex-start' }}
+      />
+      <Button
         title={
           list.length
             ? w('delivery.ClientProject.sendAll', { n: list.length })
@@ -153,14 +171,7 @@ export function Changes({
         busy={of.busy === 'changes'}
         onPress={() => void send()}
       />
-      <Button
-        kind="ghost"
-        small
-        title={w('delivery.ClientProject.addRemark')}
-        disabled={!note.text.trim() || list.length >= maxRemarks - 1}
-        onPress={add}
-        style={{ alignSelf: 'flex-start' }}
-      />
+      {!remarks.unsent && <Button kind="link" small title={t.cancel} onPress={() => setAsked(false)} />}
     </Section>
   );
 }
@@ -168,4 +179,17 @@ export function Changes({
 const st = StyleSheet.create({
   remark: { flexDirection: 'row', alignItems: 'flex-start', borderBottomWidth: 1, borderBottomColor: c.subtle },
   remove: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  // a choice from a list, not a place to put a file
+  pick: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 48,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: c.lineStrong,
+    borderRadius: radius,
+    backgroundColor: c.surface,
+  },
+  picked: { flex: 1, fontSize: fs.base, color: c.text, ...type(400) },
 });

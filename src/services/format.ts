@@ -25,17 +25,19 @@ export function fmtTime(v: Time) {
   if (!p) return '-';
   return p.year === parts(Date.now())?.year ? `${p.day} ${p.time}` : `${p.year}/${p.day}`;
 }
-/** 2026/11/16 04:18 */
+/** The same with the time of day in another year too */
 export function fmtMinute(v: Time) {
   const p = parts(v);
-  return p ? `${p.year}/${p.day} ${p.time}` : '-';
+  if (!p) return '-';
+  return p.year === parts(Date.now())?.year ? `${p.day} ${p.time}` : `${p.year}/${p.day} ${p.time}`;
 }
-/** 2026/11/16 04:18:05, as zh-CN writes a full time */
-export function fmtTimeFull(v: Time) {
-  const d = v ? new Date(v) : null;
-  if (!d || Number.isNaN(d.getTime())) return '';
-  const s = new Date(d.getTime() + BJ).toISOString();
-  return `${Number(s.slice(0, 4))}/${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))} ${s.slice(11, 19)}`;
+/** 11/16 04:18 Beijing time: for what a person has to answer or finish by */
+export const fmtMinuteBj = (v: Time) => `${fmtMinute(v)} ${w('workbench.Row.beijingTime')}`;
+/** A calendar day the site wrote as "2027-01-04", written as dayOf writes a moment */
+export function fmtDate(day: string) {
+  const [, year, month, dd] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day) ?? [];
+  if (!year) return day;
+  return year === parts(Date.now())?.year ? `${month}/${dd}` : `${year}/${month}/${dd}`;
 }
 /** The date of fmtTime: "11/16" */
 export const dayOf = (v: Time) => fmtTime(v).split(' ')[0];
@@ -86,6 +88,8 @@ export function dayLabel(v: Time) {
   const wd = bj.getUTCDay();
   return lang === 'en' ? `${DAYS_EN[wd]}, ${MONTHS[m]} ${day}` : `${m + 1}月${day}日${DAYS_ZH[wd]}`;
 }
+/** Said beside chat days on a phone that is not on Beijing time, whose own clock would say another hour */
+export const zoneNote = () => (new Date().getTimezoneOffset() === -480 ? '' : w('workbench.Row.beijingTime'));
 /** The chat list's time: the clock today, else the day */
 export function shortTime(v: Time) {
   if (!parts(v)) return '';

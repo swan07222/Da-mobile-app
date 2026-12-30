@@ -4,7 +4,6 @@ import { BackHandler, Keyboard, type ScrollView } from 'react-native';
 import { type Account, ApiError, join, probe, type SignInResult, signIn, twoFactor } from '../../../services/api';
 import { cleanSite, currentSite, saveSite } from '../../../services/config';
 import { t } from '../../../services/i18n';
-import { openOnSite } from '../../components';
 
 type Mode = 'password' | 'join';
 
@@ -94,11 +93,6 @@ export function useSignIn(onSignedIn: (a: Account) => void, notice: string) {
           : await signIn(account.trim(), password),
       );
     });
-  /** For an account named by an email address the site mails a link to choose a new one, from its own page in the browser: nobody is signed in here yet */
-  const forgot = () =>
-    run(async () => {
-      if (await siteReady()) await openOnSite('/login/forgot');
-    });
   const checkTwoFactor = () =>
     run(async () => {
       onSignedIn(await twoFactor(pending, code.trim()));
@@ -153,7 +147,6 @@ export function useSignIn(onSignedIn: (a: Account) => void, notice: string) {
     code,
     setCode,
     go,
-    forgot,
     checkTwoFactor,
     switchTo,
     back,

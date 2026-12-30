@@ -1,11 +1,12 @@
 // One task of a general project (website pages/work-item.tsx): what to do and its files, handing it in, its versions with
 // their reviews, and the talk about it. What admins change stays on the site's own page.
 import { Text, View } from 'react-native';
-import { fmtMinute } from '../../../services/format';
+import { dayOf, fmtMinute } from '../../../services/format';
 import { t, w } from '../../../services/i18n';
 import { go } from '../../../services/notify';
 import {
   type AgreePage,
+  backOf,
   type ItemPage,
   itemName,
   itemPath,
@@ -14,13 +15,14 @@ import {
   type Version,
   whyBack,
 } from '../../../services/tasks/general';
+import { fmtTimeBj } from '../../../services/tasks/words';
 import { Button, confirm, Facts, FileRow, Flash, PageScreen, Pill, Section, words } from '../../components';
 import { useFiles } from '../../hooks/useFiles';
 import { useSitePage } from '../../hooks/useSitePage';
 import { title as titleType } from '../../theme';
 import { HandIn } from './HandIn';
 import { ItemFiles } from './ItemFiles';
-import { Agree, BodyAndLink, goNext, ProjectNotes, payText, Status, takeText } from './parts';
+import { Agree, BodyAndLink, dueText, goNext, ProjectNotes, payText, Status, takeText } from './parts';
 import { Talk } from './Talk';
 
 /** said: what the step that led here did */
@@ -37,6 +39,8 @@ export default function Item({ id, title, said }: { id: string; title: string; s
         const i = d.item;
         const running = i.status === 'doing' || i.status === 'returned';
         const back = whyBack(d);
+        // its reason: the version and the history below do not repeat it
+        const said = backOf(d)?.note ?? '';
         const free = i.status === 'todo' && !!d.may?.work && d.take === 'open';
         const claim = () => void of.act('claim', () => itemStep(id, 'claim'));
         return (
@@ -53,7 +57,7 @@ export default function Item({ id, title, said }: { id: string; title: string; s
             </View>
             <ProjectNotes of={d} />
             {!!i.filesRemovedAt && (
-              <Flash kind="warn" text={w('work.filesRemoved', { date: fmtMinute(i.filesRemovedAt).split(' ')[0] })} />
+              <Flash kind="warn" text={w('work.filesRemoved', { date: dayOf(i.filesRemovedAt) })} />
             )}
             {!!back && <Flash kind="bad" text={back} />}
             {d.stopped && <Flash kind="warn" text={w('page.work-item.stopped')} />}
@@ -97,11 +101,11 @@ export default function Item({ id, title, said }: { id: string; title: string; s
                     w('work.due'),
                     i.passed
                       ? w(d.workHours ? 'page.work-item.datePassed' : 'page.work-item.datePassedFree', {
-                          at: fmtMinute(i.due),
+                          at: fmtTimeBj(i.due),
                           n: d.workHours || 0,
                         })
                       : i.due
-                        ? `${fmtMinute(i.due)}${i.late ? ` · ${w('work.late')}` : ''}`
+                        ? dueText(i)
                         : !!d.workHours && i.status === 'todo' && w('page.work-item.hoursAfter', { n: d.workHours }),
                     i.late,
                   ],
@@ -154,9 +158,16 @@ export default function Item({ id, title, said }: { id: string; title: string; s
               />
             )}
             {d.versions.map(v => (
-              <VersionBox key={v.version} v={v} base={base} files={files} gone={!!i.filesRemovedAt} />
+              <VersionBox
+                key={v.version}
+                v={v}
+                base={base}
+                files={files}
+                gone={!!i.filesRemovedAt}
+                said={v === d.versions[0] ? said : ''}
+              />
             ))}
-            {(d.own || d.may?.staff) && <Talk d={d} of={of} running={running} />}
+            {(d.own || d.may?.staff) && <Talk d={d} of={of} running={running} said={said} />}
             {d.may?.manage && (
               <Button
                 kind="ghost"
@@ -177,31 +188,35 @@ function VersionBox({
   base,
   files,
   gone,
+  said,
 }: {
   v: Version;
   base: string;
   files: ReturnType<typeof useFiles>;
   gone: boolean;
+  /** The reason already at the top of the task */
+  said: string;
 }) {
   return (
     <Section
       title={w('work.version', { n: v.version })}
       sub={[v.by, fmtMinute(v.at), v.late && w('work.late')].filter(Boolean).join(' · ')}
     >
-      {v.reviews.map(r => (
-        <Flash
-          key={`${r.round}:${r.at}`}
-          kind={r.ok ? 'ok' : 'bad'}
-          text={[
-            [w(r.ok ? 'work.reviewApproved' : 'work.reviewReturned'), r.by, fmtMinute(r.at)]
+      {v.reviews.map(r => {
+        const why = [...r.reasons, r.note].filter(Boolean).join(' · ');
+        return (
+          <Flash
+            key={`${r.round}:${r.at}`}
+            kind={r.ok ? 'ok' : 'bad'}
+            text={[
+              [w(r.ok ? 'work.reviewApproved' : 'common.needsFix'), r.by, fmtMinute(r.at)].filter(Boolean).join(' · '),
+              !r.ok && r === v.reviews.at(-1) && why === said ? '' : why,
+            ]
               .filter(Boolean)
-              .join(' · '),
-            [...r.reasons, r.note].filter(Boolean).join(' · '),
-          ]
-            .filter(Boolean)
-            .join('\n')}
-        />
-      ))}
+              .join('\n')}
+          />
+        );
+      })}
       {!!v.note && (
         <Text selectable style={words.note}>
           {v.note}

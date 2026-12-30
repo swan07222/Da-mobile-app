@@ -7,7 +7,7 @@ What they show comes from the site as data: every site page answers JSON (`{page
 
 - **Before anything else** the app says which information it uses, what for and who gets it, and asks for consent
   (`src/services/privacy.ts`, `src/ui/screens/account/Privacy.tsx`). Until then it contacts nobody. Error reports are a separate
-  choice there. The same page stands under Me. The text describes what the code does today: change them together, and raise
+  choice there. The same page stands under Me → Settings. The text describes what the code does today: change them together, and raise
   `NOTICE` when people must agree again. It was not written by a lawyer: have one check it, and the company named for JPush,
   before a release.
 
@@ -19,7 +19,7 @@ What they show comes from the site as data: every site page answers JSON (`{page
   it runs out.
 - **Chat**: conversations and project channels, text, photos (taken with the camera or up to nine picked at once, shown before
   they are sent) and files (opened or saved through the share sheet), links, shots shared from the website, a full-screen photo
-  viewer with zoom, unread counts, live updates while open. A message the connection lost is sent again by itself within a day;
+  viewer with zoom, unread counts, live updates while open. A message the connection lost, or one of too many in a minute, is sent again by itself within a day;
   one the site refused waits for a tap (`src/services/chat/resend.ts`). Lists show small copies of photos (`?thumb=1`), never of a GIF, which would
   stand still. The icons and GIFs of the picker come from the site while the app runs (`/static/chat-art/pack.json`,
   `src/services/chat/art.ts`); `assets/emoji.json` holds the few shown until that list is there. One icon or a GIF sent alone is shown
@@ -51,7 +51,7 @@ What they show comes from the site as data: every site page answers JSON (`{page
 - **Project guide**: under Me for every project, and opened from a download that the site refuses until the guide was read.
 - **Pay and plan** (people who are paid; taskers): the account's payouts, and the plan of this week and the next, which is changed there
   too (`src/services/plan.ts`), under Me.
-- **Language**: Chinese or English as the phone, or the one chosen under Me; the app starts again in it.
+- **Language**: Chinese or English as the phone, or the one chosen under Me → Settings; the app starts again in it.
 - **Clients**: their projects with every package; a package's shots with their videos, remarks at a time, asking for changes or
   signing it off; accepting general tasks. Someone with view-only access sees the same without the buttons.
 - **Pages of the site** (assigning, review, accounts, tutorials…): Me lists what the account's website menu has beyond the app's own
@@ -64,15 +64,15 @@ What they show comes from the site as data: every site page answers JSON (`{page
   leader or co-admin answers requests and invites people; an admin sees every team and makes a member a co-admin (the site may ask
   for the admin's password again). Trials, first steps and the Projects page (posts, answers, attachments) stand under Me.
 - **Android updates** use the public `/api/v1/app/release` endpoint. Checks run on launch, on return to the app, when opening Me and every four hours while active. Android JobScheduler schedules background checks every four hours with a network constraint. Android may delay jobs during sleep, battery restrictions or after a force-stop.
-  - Choose **Enable** at first launch or turn on **Me → Preferences → Automatic updates**. On Android 8+, allow installs from Model3D in the system settings. Turning the switch off keeps checks and manual downloads available.
-  - When enabled, the app downloads eligible updates on networks without a data charge (Wi-Fi). The verified APK is kept until it is installed or replaced, and the open app offers to install it. Installation in the background waits for the app to be in the background and for active transfers to finish. Android 12+ can allow self-updates without further interaction. If Android asks for confirmation, tap the update notification. If notifications are blocked, install it from the app's own prompt or **Me → Check for updates**.
+  - Choose **Enable** at first launch or turn on **Me → Settings → Automatic updates**. On Android 8+, allow installs from Model3D in the system settings. Turning the switch off keeps checks and manual downloads available.
+  - When enabled, the app downloads eligible updates on networks without a data charge (Wi-Fi). The verified APK is kept until it is installed or replaced, and the open app offers to install it. Installation in the background waits for the app to be in the background and for active transfers to finish. Android 12+ can allow self-updates without further interaction. If Android asks for confirmation, tap the update notification. If notifications are blocked, install it from the app's own prompt or **Me → Settings → Check for updates**.
   - Only the built-in HTTPS origin can serve automatic updates. The worker follows server rollout eligibility and verifies the size, SHA-256, package ID, version, increasing versionCode and installed signing certificates before committing a PackageInstaller session.
-  - **Me → Preferences → Check for updates** can also offer a public staged APK for manual download. A required update blocks normal use until installed. iOS uses the App Store or TestFlight.
+  - **Me → Settings → Check for updates** can also offer a public staged APK for manual download. A required update blocks normal use until installed. iOS uses the App Store or TestFlight.
 - **Phone notifications**: the install registers with the platform; notifications go through JPush (Google's service does
   not reach phones in mainland China). In builds with a JPush AppKey (below) a card above the chats offers them; the app does
   not ask right after sign-in. JPush's SDK is not touched before the person turns notifications on, and its optional collection
   (location, Wi-Fi, SIM and the like) is switched off before it starts (`src/services/device.ts`). "Not now", refusing the phone's
-  own question or the switch under Me keeps them off for that account.
+  own question or the switch under Me → Settings keeps them off for that account.
 - **Holiday banners** appear on sign-in and Home for 21 observances. Bundled illustrations and dates work offline. Banners refresh at Beijing midnight and when the app resumes. The lunar and solar term calendar covers 2025–2050.
 - Tabs follow what the site says the account may open (`shared.places` with every page, read in `src/services/places.ts`): Chats,
   Tasks, Briefs, Projects (clients), Me. An older site is read by its menu. What could not be read stays as it was

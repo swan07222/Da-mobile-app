@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { dayOf, fmtDur } from '../../../services/format';
+import { dayOf } from '../../../services/format';
 import { w } from '../../../services/i18n';
 import type { WorkTab } from '../../../services/notify';
 import { isOverdue } from '../../../services/tasks/words';
@@ -21,6 +21,7 @@ export const WorkHeader = memo(function WorkHeader({
   now,
   setTab,
   showMine,
+  named,
 }: {
   data: WorkPage;
   rows: RowData[];
@@ -29,6 +30,8 @@ export const WorkHeader = memo(function WorkHeader({
   now: number;
   setTab: (tab: WorkTab) => void;
   showMine: () => void;
+  /** Whether to name the group here: with more than one place, the chips above do */
+  named: boolean;
 }) {
   const { mine, summary: sum } = data;
   const late = !!sum.nextDue && Date.parse(sum.nextDue) < now;
@@ -39,7 +42,7 @@ export const WorkHeader = memo(function WorkHeader({
     <>
       <View style={st.titlebar}>
         <View style={st.summary}>
-          <Text style={st.name}>{data.org.name}</Text>
+          {named && <Text style={st.name}>{data.org.name}</Text>}
           <Text style={st.sum}>
             <Text style={st.sumB}>{sum.approved}</Text> / {sum.total} {w('common.approved')}
           </Text>
@@ -53,11 +56,6 @@ export const WorkHeader = memo(function WorkHeader({
               {clocks.max > 0
                 ? w('page.org-work.myShotsOpenOf', { n: clocks.open, max: clocks.max })
                 : w('page.org-work.myShotsOpen', { n: clocks.open })}
-            </Text>
-          )}
-          {sum.totalSec > 0 && (
-            <Text style={st.sum}>
-              {fmtDur(sum.totalSec)} {w('workbench.parts.inTotal')}
             </Text>
           )}
           {!!sum.nextDue && (
@@ -110,15 +108,15 @@ export const WorkHeader = memo(function WorkHeader({
 });
 
 const st = StyleSheet.create({
-  titlebar: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, backgroundColor: c.surface },
+  titlebar: { paddingHorizontal: 16, paddingVertical: 8, backgroundColor: c.surface },
   summary: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 12, rowGap: 2 },
   name: { fontSize: fs.md, color: c.text, ...type(700) },
   sum: { fontSize: fs.sm, lineHeight: 20, color: c.muted, ...type(400) },
   sumB: { color: c.text, ...type(700, true) },
   mine: { color: c.text, ...type(600) },
   meter: {
-    height: 5,
-    marginTop: 8,
+    height: 3,
+    marginTop: 6,
     flexDirection: 'row',
     borderRadius: 3,
     overflow: 'hidden',

@@ -1,6 +1,6 @@
 // What the workbench says about a shot (website areas/workbench/Row.tsx): its tab, who has it, the time left, the pay and
 // why it is halved, and the words of the confirms.
-import { fmtClock, fmtCnyMinor, fmtTime } from '../format';
+import { fmtClock, fmtCnyMinor, fmtMinute, fmtTime } from '../format';
 import { inARow, t, w } from '../i18n';
 import type { NotePart, RowData } from './workbench';
 
@@ -36,8 +36,8 @@ export function relTime(ms: number, now: number) {
   return days === 1 ? w('workbench.Row.yesterday') : w('workbench.Row.daysAgo', { n: days });
 }
 
-/** A clock time in Beijing, said so */
-export const fmtTimeBj = (ms: number) => `${fmtTime(ms)} ${w('workbench.Row.beijingTime')}`;
+/** A clock time in Beijing, said so: a deadline next year keeps its time of day */
+export const fmtTimeBj = (v: Parameters<typeof fmtMinute>[0]) => `${fmtMinute(v)} ${w('workbench.Row.beijingTime')}`;
 
 /** "Half pay: …" or '' */
 export function halfWhy(r: RowData) {
@@ -81,8 +81,9 @@ export function giveUpText(r: RowData) {
   if (fee || r.test || !d || r.clockWaits) return base;
   return inARow(
     base,
+    // (still ahead, so it keeps its time of day in another year: at New Year that is hours away)
     Date.now() < d.halfPayAt
-      ? w('workbench.Row.releaseHalfAfter', { time: fmtTime(d.halfPayAt) })
+      ? w('workbench.Row.releaseHalfAfter', { time: fmtMinute(d.halfPayAt) })
       : w('workbench.Row.releaseAlreadyHalf'),
   );
 }

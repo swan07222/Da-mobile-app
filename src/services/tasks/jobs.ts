@@ -75,7 +75,12 @@ async function receipt(s: Step, entry: Transfer, initial?: Awaited<ReturnType<ty
   s.checking();
   s.say(received);
   await waitForForeground(s.signal);
-  const result = await pollReceipt(entry.org, entry.id, entry.checking || '', s.signal, initial);
+  const result = await pollReceipt(entry.org, entry.id, entry.checking || '', s.signal, initial).catch((e: unknown) => {
+    checkSession(session);
+    // The site no longer knows of this upload: asking again would never be answered, so the ZIP kept here can be sent again
+    if (e instanceof ApiError && e.status === 404) record({ ...entry, checking: undefined });
+    throw e;
+  });
   checkSession(session);
   if (result.state === 'queued' || result.state === 'checking') return { message: received };
   if (result.state === 'receiving') {

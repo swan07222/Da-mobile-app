@@ -148,12 +148,15 @@ export const itemStep = async (id: string, step: string, fields: Record<string, 
 export const agree = (production: string) => postForm('/work/agree', { production });
 
 /** Why it came back and what to correct: what a reviewer or the client said, or why it was opened again. '' when it did not */
-export function whyBack({ item, versions, back }: ItemPage) {
+export function backOf({ item, versions, back }: ItemPage) {
   const last = versions[0]?.reviews.at(-1);
-  const why =
-    back !== undefined || item.status !== 'returned' || !last || last.ok
-      ? back
-      : { from: 'review', note: [...last.reasons, last.note].filter(Boolean).join(' · ') };
+  return back !== undefined || item.status !== 'returned' || !last || last.ok
+    ? back
+    : { from: 'review' as const, note: [...last.reasons, last.note].filter(Boolean).join(' · ') };
+}
+/** That reason as it is said at the top of the task; '' when there is none */
+export function whyBack(d: ItemPage) {
+  const why = backOf(d);
   if (!why) return '';
   const who = why.from === 'review' ? w('page.work-item.toFix') : w(`work.back.${why.from}`);
   return `${who} ${why.note || w('page.work-item.seeMarks')}`;

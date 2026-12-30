@@ -2,7 +2,7 @@
 // backend/src/modules/delivery/routes/client.js and modules/work/routes/client.js, app/pages/client.js and client-work.js).
 import { ApiError, postForm, readJson, reason, request } from './api';
 import { encodeForm, FORM_TYPE } from './form';
-import { dayOf, fmtMinute } from './format';
+import { dayOf, fmtMinuteBj } from './format';
 import { w } from './i18n';
 import type { ItemFile } from './tasks/general';
 
@@ -36,6 +36,9 @@ type General = {
   acceptAt?: string;
 };
 export type ClientPage = { list?: Package[]; general?: General[] };
+/** How much on the list waits for the client's answer: packages to sign off and delivered tasks */
+export const clientWaiting = ({ list = [], general = [] }: ClientPage) =>
+  list.filter(p => p.ready).length + general.reduce((n, g) => n + (g.waiting || 0), 0);
 
 export type Shot = {
   id: string;
@@ -121,10 +124,10 @@ export const stageText = (stage: Stage, partial?: Part) =>
       );
 /** Until when a package on the list waits for an answer (Beijing time); '' when nothing happens by itself */
 export const packageAnswerBy = (p: Pick<Package, 'ready' | 'autoSignoffAt'>) =>
-  p.ready && p.autoSignoffAt ? w('common.acceptedWithNoAnswer', { date: fmtMinute(p.autoSignoffAt) }) : '';
+  p.ready && p.autoSignoffAt ? w('common.acceptedWithNoAnswer', { date: fmtMinuteBj(p.autoSignoffAt) }) : '';
 /** The same for the first waiting task of a general project */
 export const generalAnswerBy = (g: Pick<General, 'waiting' | 'acceptAt'>) =>
-  g.waiting > 0 && g.acceptAt ? w('common.firstAcceptedWithNoAnswer', { date: fmtMinute(g.acceptAt) }) : '';
+  g.waiting > 0 && g.acceptAt ? w('common.firstAcceptedWithNoAnswer', { date: fmtMinuteBj(g.acceptAt) }) : '';
 /** "4 of 6 approved · 1 in review" (website areas/delivery/status.ts) */
 export const countsText = (n: Counts) =>
   [
@@ -237,12 +240,14 @@ export function deliveryNotes(p: Project): string[] {
       : p.decision === 'changes'
         ? w('delivery.ClientProject.ourTeamReceivedYourChanges')
         : deciding && w('delivery.ClientProject.reviewTheDeliveryThenSign'),
-    deciding && !!p.autoSignoffAt && w('delivery.ClientProject.autoSignoffNote', { date: fmtMinute(p.autoSignoffAt) }),
+    deciding &&
+      !!p.autoSignoffAt &&
+      w('delivery.ClientProject.autoSignoffNote', { date: fmtMinuteBj(p.autoSignoffAt) }),
     p.archived && p.decision !== 'approved' && w('delivery.ClientProject.projectArchived'),
     d.removedAt
       ? w('delivery.ClientProject.packageRemoved')
       : p.filesDeleteAt
-        ? w('delivery.ClientProject.filesDeleteAt', { date: fmtMinute(p.filesDeleteAt) })
+        ? w('delivery.ClientProject.filesDeleteAt', { date: fmtMinuteBj(p.filesDeleteAt) })
         : !!d.keepUntil && w('delivery.ClientProject.keptUntil', { date: dayOf(d.keepUntil) }),
     !!d.abandoned && w('delivery.ClientProject.theseShotsCouldNotBe') + d.abandoned.join(', '),
   ].filter(x => typeof x === 'string');
@@ -298,7 +303,7 @@ export type DeliveryPage = {
 };
 /** Until when a delivered task waits for an answer (Beijing time) */
 export const answerBy = (x: Delivered) =>
-  x.acceptAt ? w('common.acceptedWithNoAnswer', { date: fmtMinute(x.acceptAt) }) : '';
+  x.acceptAt ? w('common.acceptedWithNoAnswer', { date: fmtMinuteBj(x.acceptAt) }) : '';
 /** After how many days no answer counts as accepted: said when a task that waits comes without its date */
 export const answerDays = (d: Pick<DeliveryPage, 'days' | 'delivered'>) =>
   d.days && d.delivered.some(x => !x.acceptAt) ? w('page.client-work.auto', { n: d.days }) : '';
