@@ -85,40 +85,42 @@ function phone({ site, kept = {}, seq = 0, open = true } = {}) {
     './outbox': { forgetQuotes() {} },
   });
   deleted.watchDeletions();
-  const { useConversation } = service(
-    'screens/chat/useConversation',
-    {
-      react: ui.react,
-      'react-native': { AppState: p.app },
-      '@react-navigation/native': { useIsFocused: () => p.focused },
-      '../../../services/api': {
-        ApiError,
-        errorText,
-        api,
-        sessionId: () => 1,
-        post: async (path, body) => {
-          assert.equal(path, '/chat/api/c/c1/read');
-          p.read.push(body.readThroughSeq);
-          if (p.fail) throw p.fail;
-        },
+  const pages = service('chat/pages', {
+    '../api': { api, sessionId: () => 1 },
+    './fileLimit': {
+      hearFileLimit: (x, session) => {
+        assert.equal(session, 1);
+        return x;
       },
-      '../../../services/cache': cache,
-      '../../../services/chat/deleted': deleted,
-      '../../../services/chat/errors': { chatError: e => `why: ${e.code}` },
-      '../../../services/chat/fileLimit': {
-        hearFileLimit: (x, session) => {
-          assert.equal(session, 1);
-          return x;
-        },
-      },
-      '../../../services/chat/messages': messages,
-      '../../../services/chat/sync': service('chat/sync', { zod: require('zod') }),
-      '../../../services/i18n': { t: { network: 'No network', serverError: 'Server error' }, w },
-      '../../../services/live': live,
-      '../../components': { tell: x => p.told.push(x) },
     },
-    time.globals,
-  );
+  });
+  const all = {
+    react: ui.react,
+    'react-native': { AppState: p.app },
+    '@react-navigation/native': { useIsFocused: () => p.focused },
+    '../../../services/api': {
+      ApiError,
+      errorText,
+      api,
+      post: async (path, body) => {
+        assert.equal(path, '/chat/api/c/c1/read');
+        p.read.push(body.readThroughSeq);
+        if (p.fail) throw p.fail;
+      },
+    },
+    '../../../services/cache': cache,
+    '../../../services/chat/deleted': deleted,
+    '../../../services/chat/errors': { chatError: e => `why: ${e.code}` },
+    '../../../services/chat/messages': messages,
+    '../../../services/chat/pages': pages,
+    '../../../services/chat/sync': service('chat/sync', { zod: require('zod') }),
+    '../../../services/i18n': { t: { network: 'No network', serverError: 'Server error' }, w },
+    '../../../services/live': live,
+    '../../components': { tell: x => p.told.push(x) },
+  };
+  const part = name => service(`screens/chat/${name}`, all, time.globals);
+  for (const name of ['useOfflineCopy', 'useReadReceipts', 'useFoundMessage']) all[`./${name}`] = part(name);
+  const { useConversation } = part('useConversation');
   const chat = ui.mount(() => useConversation('c1', 'me', seq));
   return Object.assign(p, {
     now: chat.now,

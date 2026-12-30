@@ -1,25 +1,19 @@
 import { useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
-import { ApiError, api, errorText, post, sessionId } from '../../../services/api';
-import { dropAnswer, keepAnswer, keptAnswer } from '../../../services/cache';
+import { ApiError, api, errorText } from '../../../services/api';
+import { dropAnswer } from '../../../services/cache';
 import { deletedIn, forgetMessages, watchDeleted } from '../../../services/chat/deleted';
 import { chatError } from '../../../services/chat/errors';
-import { hearFileLimit } from '../../../services/chat/fileLimit';
-import {
-  goneIn,
-  type Msg,
-  type Reader,
-  type ReadMark,
-  type Row,
-  readersBy,
-  withoutGone,
-} from '../../../services/chat/messages';
-import { catchUp, mergeMessages, pageAround, parsePage } from '../../../services/chat/sync';
+import { goneIn, type Msg, type Reader, type ReadMark, readersBy, withoutGone } from '../../../services/chat/messages';
+import { pagesOf } from '../../../services/chat/pages';
+import { catchUp, mergeMessages, parsePage } from '../../../services/chat/sync';
 import { t, w } from '../../../services/i18n';
 import * as live from '../../../services/live';
 import { tell } from '../../components';
 import type { GroupConv } from './GroupInfo';
+import { useFoundMessage } from './useFoundMessage';
+import { type Kept, useOfflineCopy } from './useOfflineCopy';
+import { useReadReceipts } from './useReadReceipts';
 
 /** Group: who read each of my messages, kept per message so an unchanged row keeps the same object */
 function useReaders(readBy: ReadMark[] | null, group: GroupConv | null) {
@@ -33,24 +27,6 @@ function useReaders(readBy: ReadMark[] | null, group: GroupConv | null) {
     return readersBy(marks, people);
   }, [readKey]);
 }
-
-/** Reads the pages of a conversation for the person signed in now */
-function pagesOf(id: string) {
-  const session = sessionId();
-  return async (query: string) => hearFileLimit(await api<unknown>('/chat/api/c/' + id + '/messages' + query), session);
-}
-
-/** What the phone keeps of a chat: its newest messages, shown until the site has answered */
-type Kept = {
-  board?: boolean;
-  msgs: Msg[];
-  title: string;
-  group: GroupConv | null;
-  peerRead: number;
-  readBy: ReadMark[] | null;
-};
-const KEPT_MESSAGES = 60;
-const KEEP_MS = 500;
 
 /**
  * The messages of one conversation: loaded when the screen comes into view, caught up after live events and connection gaps,
@@ -85,34 +61,18 @@ export function useConversation(id: string, me: string, seq = 0) {
   const fromPhone = useRef(false);
   const older = useRef(false);
 
-  useEffect(() => {
-    // Opened at a found message: that needs the site
-    if (seq) return;
-    let mounted = true;
-    void keptAnswer<Kept>(`chat-${id}`).then(kept => {
-      if (!mounted || last.current || !Array.isArray(kept?.msgs) || !kept.msgs.length) return;
-      fromPhone.current = true;
-      setLoaded(old => mergeMessages(kept.msgs, old));
-      setTitle(kept.title);
-      setGroup(kept.group);
-      setPeerRead(kept.peerRead);
-      setReadBy(kept.readBy);
-      setBoard(!!kept.board);
-      setState('ready');
-    });
-    return () => {
-      mounted = false;
-    };
-  }, [id, seq]);
-  useEffect(() => {
-    if (!last.current || fromPhone.current || state !== 'ready') return;
-    const timer = setTimeout(() => {
-      const newest = msgs.filter(m => !m.deleted).slice(-KEPT_MESSAGES);
-      const kept: Kept = { msgs: newest, title, group, peerRead, readBy, board };
-      void keepAnswer(`chat-${id}`, kept);
-    }, KEEP_MS);
-    return () => clearTimeout(timer);
-  }, [id, state, msgs, title, group, peerRead, readBy, board]);
+  const showKept = useCallback((kept: Kept) => {
+    setLoaded(old => mergeMessages(kept.msgs, old));
+    setTitle(kept.title);
+    setGroup(kept.group);
+    setPeerRead(kept.peerRead);
+    setReadBy(kept.readBy);
+    setBoard(!!kept.board);
+    setState('ready');
+  }, []);
+  const ready = state === 'ready';
+  // Opened at a found message: that needs the site
+  useOfflineCopy(id, !seq, showKept, ready, { msgs, title, group, peerRead, readBy, board }, last, fromPhone);
 
   const merge = useCallback((list: Msg[]) => {
     if (list.length) setLoaded(old => mergeMessages(old, list));
@@ -128,30 +88,8 @@ export function useConversation(id: string, me: string, seq = 0) {
     }
   };
 
-  const sync = useRef({ busy: false, again: false, reload: false, bounded: false, seen: 0, ack: 0, posting: false });
-  const acknowledge = useCallback(async () => {
-    const s = sync.current;
-    if (s.posting || !s.bounded) return;
-    s.posting = true;
-    try {
-      while (visible.current && AppState.currentState === 'active' && s.seen > s.ack && s.seen <= last.current) {
-        const through = s.seen;
-        await post('/chat/api/c/' + id + '/read', { readThroughSeq: through });
-        s.ack = through;
-      }
-    } catch {
-      /* retry on the next view or sync */
-    } finally {
-      s.posting = false;
-    }
-  }, [id]);
-  const viewed = useCallback(
-    ({ viewableItems }: { viewableItems: { item: Row }[] }) => {
-      sync.current.seen = Math.max(0, ...viewableItems.map(({ item }) => (item.kind === 'day' ? 0 : item.m?.seq || 0)));
-      void acknowledge();
-    },
-    [acknowledge],
-  );
+  const { bounded, acknowledge, viewed } = useReadReceipts(id, visible, last);
+  const sync = useRef({ busy: false, again: false, reload: false });
   const load = useCallback(
     async (q = '') => {
       const s = sync.current;
@@ -195,7 +133,7 @@ export function useConversation(id: string, me: string, seq = 0) {
           setGroup(conv.type === 'group' ? conv : null);
           setPeer(conv.type === 'direct' ? (conv.members?.find(x => x.id !== me)?.id ?? '') : '');
           setBoard(conv.type === 'board');
-          s.bounded = conv.boundedReads === true;
+          bounded.current = conv.boundedReads === true;
           setState('ready');
         };
         do {
@@ -222,7 +160,7 @@ export function useConversation(id: string, me: string, seq = 0) {
         if (!history) s.busy = false;
       }
     },
-    [id, me, acknowledge, merge],
+    [id, me, bounded, acknowledge, merge],
   );
   const refresh = useCallback(
     async (seq: number) => {
@@ -281,31 +219,7 @@ export function useConversation(id: string, me: string, seq = 0) {
   useEffect(() => {
     if (bare) loadOlder();
   }, [bare, loadOlder]);
-  const [finding, setFinding] = useState(seq > 0);
-  const search = useRef(false);
-  useEffect(() => {
-    if (!finding || state !== 'ready' || search.current) return;
-    if (!first || first <= seq) {
-      setFinding(false);
-      return;
-    }
-    search.current = true;
-    older.current = true;
-    pageAround(seq, first, pagesOf(id))
-      .then(
-        found => {
-          merge(found.messages as Msg[]);
-          setMore(found.hasMore);
-        },
-        e => {
-          if (visible.current) tell(chatError(e));
-        },
-      )
-      .finally(() => {
-        older.current = false;
-        setFinding(false);
-      });
-  }, [finding, state, first, seq, id, merge]);
+  const finding = useFoundMessage(id, seq, ready, first, older, visible, merge, setMore);
   const retry = () => {
     setState('loading');
     load();
