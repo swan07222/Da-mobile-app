@@ -19,27 +19,43 @@ function here() {
 export const keepScreens = (screens: InitialState | undefined) => {
   here().screens = screens;
 };
-export const keptScreens = () => here().screens;
+export const keptScreens = () => {
+  const now = here();
+  if (!now.screens) restarted(now);
+  return now.screens;
+};
 export const keepTab = (tab: HomeTab) => {
   here().tab = tab;
 };
 export function keptTab(): HomeTab | undefined {
   const now = here();
-  if (now.tab) return now.tab;
+  if (!now.tab) restarted(now);
+  return now.tab;
+}
+/** What was kept for a start the app made itself: read once, by whichever of the two above asks first */
+function restarted(now: typeof place) {
   try {
-    const kept = JSON.parse(storage.getItemSync(KEY) || 'null') as { tab?: HomeTab; at?: number } | null;
-    if (!kept) return undefined;
+    const kept = JSON.parse(storage.getItemSync(KEY) || 'null') as {
+      tab?: HomeTab;
+      settings?: boolean;
+      at?: number;
+    } | null;
+    if (!kept) return;
     storage.removeItemSync(KEY);
-    if (Math.abs(Date.now() - (kept.at ?? 0)) < FRESH_MS) now.tab = kept.tab;
+    if (Math.abs(Date.now() - (kept.at ?? 0)) >= FRESH_MS) return;
+    now.tab ??= kept.tab;
+    // Settings is where another language is chosen: it opens again over the tabs
+    if (kept.settings) now.screens ??= { index: 1, routes: [{ name: 'Home' }, { name: 'Settings' }] };
   } catch {
     /* it begins with the chats */
   }
-  return now.tab;
 }
 /** The app is about to start again by itself */
 export function keepForRestart() {
   try {
-    storage.setItemSync(KEY, JSON.stringify({ tab: here().tab, at: Date.now() }));
+    const { tab, screens } = here();
+    const settings = screens?.routes[screens.routes.length - 1]?.name === 'Settings';
+    storage.setItemSync(KEY, JSON.stringify({ tab, settings, at: Date.now() }));
   } catch {
     /* see above */
   }

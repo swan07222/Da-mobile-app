@@ -118,7 +118,7 @@ What is done for each of them (in the code, so later builds keep it):
   messages of chats opened before and the first page of the work tabs (`src/services/cache.ts`). These copies are encrypted with a key in
   the phone's secure storage; the key is deleted whenever the sign-in ends. The site confirms the account as soon as it answers.
 - The company logo, launcher, splash and content follow the device appearance (`light` and `night` in `src/ui/theme.ts`). After a
-  change the app starts again in the new palette, but only while its tabs are in front and no file is on its way
+  change the app starts again in the new palette, but only while its tabs or Settings are in front and no file is on its way
   (`src/ui/app/useAppearance.ts`), so nothing half written is lost. `plugins/light-only.js` prevents Android's automatic color inversion on top of that. Rebuild the logo assets with `node scripts/brand.cjs`
   after changing the artwork, then regenerate the native projects with Expo prebuild.
 - The Back key on Android goes back to Chats from another tab before it leaves the app.

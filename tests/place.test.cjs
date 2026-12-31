@@ -47,6 +47,28 @@ test('after the app started itself again it opens on the same tab, once and only
   assert.equal(start().keptTab(), undefined);
 });
 
+test('started again from Settings, it opens Settings over the same tab', () => {
+  const storage = store();
+  const start = () => service('place', { 'expo-sqlite/kv-store': storage, './api': { sessionId: () => 0 } });
+  const restartFrom = (...screens) => {
+    const p = start();
+    p.keepTab('me');
+    p.keepScreens({ index: screens.length - 1, routes: screens.map(name => ({ name })) });
+    p.keepForRestart();
+  };
+  restartFrom('Home', 'Settings');
+  const next = start();
+  assert.equal(
+    JSON.stringify(next.keptScreens()),
+    JSON.stringify({ index: 1, routes: [{ name: 'Home' }, { name: 'Settings' }] }),
+  );
+  assert.equal(next.keptTab(), 'me');
+  restartFrom('Home');
+  const tabs = start();
+  assert.equal(tabs.keptScreens(), undefined);
+  assert.equal(tabs.keptTab(), 'me');
+});
+
 test('the language chosen in the app wins over the phone’s, until it follows the phone again', () => {
   const storage = store();
   let phone = 'en';

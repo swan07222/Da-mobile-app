@@ -1,5 +1,5 @@
 // A group's members, as the desktop app's GroupInfoDialog shows them: the owner can take people out; anyone can add
-// people, rename the group or leave it.
+// people, rename the group or leave it. A help conversation is kept by the site: its members can only be looked at.
 import { useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ export type GroupConv = {
   id: string;
   title: string;
   owner?: string;
+  help?: boolean;
   members: { id: string; name: string; photo: string; online?: boolean }[];
 };
 
@@ -68,7 +69,9 @@ export function GroupInfo({
         <ModalHead title={w('chat.dialogs.groupInfo')} close={onClose} />
         <View style={st.top}>
           <Avatar id={conv.id} name={conv.title} size={56} />
-          {naming ? (
+          {conv.help ? (
+            <Text style={st.name}>{conv.title}</Text>
+          ) : naming ? (
             <View style={{ alignSelf: 'stretch', gap: 8 }}>
               <Input
                 value={name}
@@ -124,14 +127,16 @@ export function GroupInfo({
             <Flash kind="bad" text={error} />
           </View>
         )}
-        <Button
-          kind="ghost"
-          small
-          icon="user-plus"
-          title={w('chat.dialogs.addPeople')}
-          onPress={() => setAdding(true)}
-          style={{ alignSelf: 'flex-start', marginHorizontal: 16, marginBottom: 6 }}
-        />
+        {!conv.help && (
+          <Button
+            kind="ghost"
+            small
+            icon="user-plus"
+            title={w('chat.dialogs.addPeople')}
+            onPress={() => setAdding(true)}
+            style={{ alignSelf: 'flex-start', marginHorizontal: 16, marginBottom: 6 }}
+          />
+        )}
         <FlatList
           keyboardShouldPersistTaps="handled"
           data={members}
@@ -157,9 +162,11 @@ export function GroupInfo({
             </View>
           )}
         />
-        <View style={st.foot}>
-          <Button kind="danger" title={w('chat.dialogs.leaveGroup')} busy={busy === 'leave'} onPress={leave} />
-        </View>
+        {!conv.help && (
+          <View style={st.foot}>
+            <Button kind="danger" title={w('chat.dialogs.leaveGroup')} busy={busy === 'leave'} onPress={leave} />
+          </View>
+        )}
         <People
           visible={adding}
           invite={conv.id}

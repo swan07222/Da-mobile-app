@@ -12,8 +12,8 @@ const changed = () => (Appearance.getColorScheme() === 'dark') !== dark || wante
 
 /**
  * The palette and the language are chosen when the app starts (theme.ts, i18n.ts). When the phone changes between light and dark
- * or another language is chosen after that, the app starts again in the new one, on the same tab, but only while the tabs are in front and no file is on its way: nothing half written or being
- * sent is lost.
+ * or another language is chosen after that, the app starts again in the new one, on the same tab, but only while the tabs or
+ * Settings are in front and no file is on its way: nothing half written or being sent is lost.
  * An iPhone changes back and forth for its own pictures of the app as it goes to the background: only an open app counts.
  */
 export function useAppearance(signedIn: boolean) {
@@ -24,10 +24,16 @@ export function useAppearance(signedIn: boolean) {
       clearTimeout(timer);
       if (!changed()) return;
       timer = setTimeout(() => {
-        const atTabs = navigation.isReady() && navigation.getCurrentRoute()?.name === 'Home';
+        const screen = navigation.isReady() ? navigation.getCurrentRoute()?.name : undefined;
         // (what a finished file has to say waits to be read, unless the person asked for another language)
         const held = wantedLang() === lang ? jobs() : jobs().filter(j => j.state !== 'over');
-        if (!changed() || !atTabs || held.length || AppState.currentState !== 'active') return;
+        if (
+          !changed() ||
+          (screen !== 'Home' && screen !== 'Settings') ||
+          held.length ||
+          AppState.currentState !== 'active'
+        )
+          return;
         keepForRestart();
         reloadAppAsync('appearance').catch(() => {});
       }, SETTLE_MS);
