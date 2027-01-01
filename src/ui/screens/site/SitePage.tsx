@@ -9,6 +9,7 @@ import { failureText } from '../../../services/failure';
 import { t } from '../../../services/i18n';
 import { pathAfterLogin, safePath } from '../../../services/notify';
 import { samePage } from '../../../services/places';
+import { sameOrigin } from '../../../services/sitePath';
 import { Empty, KeyboardScreen } from '../../components';
 import { useAlive } from '../../hooks/useAlive';
 import { useJobs } from '../../hooks/useJobs';
@@ -16,6 +17,8 @@ import { c, dark } from '../../theme';
 
 /** Sent to the sign-in page again so soon after a new sign-in: something else is wrong */
 const AGAIN_MS = 20_000;
+/** One load is told of more than once */
+const TWICE_MS = 2000;
 
 // The site leaves its own bar and menu out for the app (html.in-phone-app in its base.css), and takes the phone's light or dark.
 // The page may not have its first element yet when this runs. Its pages change in place: the app is told each one's title.
@@ -57,6 +60,8 @@ export default function SitePage({
   const canGoBack = useRef(false);
   const shown = useRef(path);
   const entered = useRef(0);
+  const sentOut = useRef({ url: '', at: 0 });
+  const stopped = useRef(0);
   const alive = useAlive();
   const headerHeight = useHeaderHeight();
   useJobs('page:');
@@ -92,7 +97,27 @@ export default function SitePage({
   }, [navigation]);
 
   const pathOf = (url: string) => (url.startsWith(currentSite() + '/') ? url.slice(currentSite().length) : '');
+  /** Anything that is not the site's opens in the phone's browser (once, when asked twice for the same load) */
+  function outside(url: string) {
+    if (!/^(?:https?|mailto|tel):/i.test(url)) return;
+    if (sentOut.current.url === url && Date.now() - sentOut.current.at < TWICE_MS) return;
+    sentOut.current = { url, at: Date.now() };
+    Linking.openURL(url).catch(() => {});
+  }
   function moved(e: WebViewNavigation) {
+    // Android loads a page the app took too long to refuse (onShouldStartLoadWithRequest below): it is stopped here,
+    // and the page they were on is opened again
+    if (/^https?:/i.test(e.url) && !sameOrigin(e.url, currentSite())) {
+      web.current?.stopLoading();
+      outside(e.url);
+      const since = Date.now() - stopped.current;
+      if (since < TWICE_MS) return;
+      stopped.current = Date.now();
+      // (a page of the site that leaves it by itself would be opened again without end)
+      if (since > AGAIN_MS) void enter(shown.current);
+      else setError(t.error);
+      return;
+    }
     const at = pathOf(e.url);
     // (saved a form on the page it began with: Back leads out, not through every time it was saved)
     canGoBack.current = e.canGoBack && !samePage(at, path);
@@ -139,7 +164,7 @@ export default function SitePage({
         onMessage={({ nativeEvent }) => named(nativeEvent.url, nativeEvent.data)}
         onShouldStartLoadWithRequest={({ url, isTopFrame }) => {
           if (pathOf(url) || isTopFrame === false || url === 'about:blank') return true;
-          if (/^(?:https?|mailto|tel):/i.test(url)) Linking.openURL(url).catch(() => {});
+          outside(url);
           return false;
         }}
         // The phone's memory ran out while it was in the background

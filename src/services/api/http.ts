@@ -1,6 +1,7 @@
 // One request to the site and reading its answer. Nothing here signs in or refreshes.
 import { currentSite } from '../config';
 import { setConnected } from '../online';
+import { sitePath } from '../sitePath';
 import { clientHeaders } from './client';
 import { ApiError } from './errors';
 import { sessionId } from './state';
@@ -42,6 +43,8 @@ export async function reason(r: Response): Promise<string | undefined> {
 }
 
 export async function raw(path: string, init: Options = {}, site = currentSite(), bearer = ''): Promise<Response> {
+  // (a path of the site's own: the sign-in token goes to no other host)
+  if (!sitePath(path)) throw new ApiError(404, 'invalid-path');
   const session = sessionId();
   const ctrl = new AbortController();
   const abort = () => ctrl.abort();

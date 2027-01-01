@@ -4,8 +4,9 @@
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { accountId, authHeaders, checkSession, freshToken, refusal, sessionId } from './api';
+import { ApiError, accountId, authHeaders, checkSession, freshToken, refusal, sessionId } from './api';
 import { currentSite } from './config';
+import { sitePath } from './sitePath';
 
 // Phones keep names of up to 255 bytes, and a Chinese character takes three: leave room and count bytes.
 const NAME_BYTES = 200;
@@ -220,6 +221,8 @@ export async function download(
   signal?: AbortSignal,
   expected: ExpectedFile = {},
 ): Promise<File> {
+  // (a path of the site's own: the sign-in token goes to no other host)
+  if (!sitePath(path)) throw new ApiError(404, 'invalid-path');
   const session = sessionId();
   if (signal?.aborted) throw new Error('Cancelled');
   await freshToken();

@@ -5,6 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import storage from 'expo-sqlite/kv-store';
 import { currentSite } from '../config';
 import { connected } from '../online';
+import { sitePath } from '../sitePath';
 import { clientHeaders } from './client';
 import { ApiError, unreachable } from './errors';
 import { authRequest, json, raw, readJson } from './http';
@@ -191,9 +192,10 @@ export const authHeaders = () => ({ ...clientHeaders, Authorization: `Bearer ${a
 /**
  * An <Image> source for a picture of the site that only signed-in people may see. undefined while the access token has run
  * out: the site would answer with its sign-in page, and the picture would stay blank (ui/components/SiteImage.tsx waits).
+ * Never for an address that is not a path of the site: the token goes to no other host (freshImage says that it failed).
  */
 export const siteImage = (path: string) =>
-  accessValid() ? { uri: currentSite() + path, headers: authHeaders() } : undefined;
+  accessValid() && sitePath(path) ? { uri: currentSite() + path, headers: authHeaders() } : undefined;
 /** Its address alone: the phone shows the picture it kept, if it did */
 const keptImage = (path: string) => ({
   uri: currentSite() + path,
@@ -201,6 +203,7 @@ const keptImage = (path: string) => ({
 });
 /** The same, with the access token renewed first when it has run out. Without a connection: the one the phone kept */
 export async function freshImage(path: string) {
+  if (!sitePath(path)) throw new ApiError(404, 'invalid-path');
   if (!accessValid() && !connected()) return keptImage(path);
   try {
     await freshToken();

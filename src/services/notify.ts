@@ -8,6 +8,7 @@
 import { CommonActions, createNavigationContainerRef, StackActions } from '@react-navigation/native';
 import { Alert } from 'react-native';
 import { t } from './i18n';
+import { safePath } from './sitePath';
 
 export type HomeTab = 'chats' | 'tasks' | 'client' | 'briefs' | 'me';
 export type WorkTab = 'todo' | 'fix' | 'review' | 'approved' | 'final';
@@ -63,8 +64,7 @@ export const navigation = createNavigationContainerRef<Stack>();
 // Tapped before the screens were ready (the app was started by the tap): opened once they are
 let waiting: Record<string, string> | null = null;
 
-/** Only a path on the platform itself: "/briefs/b-1", never "//host" or "https://…" */
-export const safePath = (p: unknown) => (typeof p === 'string' && /^\/(?!\/)[^\s\\]*$/.test(p) ? p : '');
+export { safePath };
 /** Where the site's sign-in page leads on to (/login?next=…); '' when it does not say */
 export function pathAfterLogin(login: string) {
   try {
