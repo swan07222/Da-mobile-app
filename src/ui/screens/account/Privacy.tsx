@@ -70,7 +70,7 @@ export function AskConsent({ done }: { done: () => void }) {
 
 const st = StyleSheet.create({
   page: { padding: 20, gap: 14, paddingBottom: 32, width: '100%', maxWidth: 640, alignSelf: 'center' },
-  h1: { fontSize: 28, lineHeight: 34, color: c.text },
+  h1: { fontSize: fs.xl, lineHeight: 34, color: c.text },
   lead: { fontSize: fs.base, lineHeight: 22, color: c.text2, ...type(400) },
   name: { fontSize: fs.base, lineHeight: 22, color: c.text, ...type(700) },
   text: { fontSize: fs.sm, lineHeight: 21, color: c.text2, ...type(400) },

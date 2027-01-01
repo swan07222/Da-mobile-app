@@ -166,7 +166,7 @@ const st = StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 4,
     color: c.muted,
-    fontSize: 13,
+    fontSize: fs.sm,
     letterSpacing: 0.2,
     ...type(650),
   },

@@ -63,7 +63,7 @@ export function MarkedText({ text }: { text: string }) {
 
 /** The kinds of text and the frames screens are made of */
 export const words = StyleSheet.create({
-  h1: { fontSize: 24, lineHeight: 30, color: c.text },
+  h1: { fontSize: fs.xl, lineHeight: 34, color: c.text },
   h2: { fontSize: fs.md, lineHeight: 22, color: c.text, marginTop: 6, ...type(700) },
   lead: { fontSize: fs.sm, color: c.muted, lineHeight: 20, ...type(400) },
   card: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius, padding: 16, gap: 9 },
@@ -72,7 +72,7 @@ export const words = StyleSheet.create({
   meta: { fontSize: fs.xs, color: c.muted, lineHeight: 18, ...type(400) },
   empty: { fontSize: fs.sm, color: c.muted, lineHeight: 20, ...type(400) },
   label: { fontSize: fs.sm, color: c.text2, ...type(600) },
-  note: { fontSize: fs.base, color: c.text, lineHeight: 21, ...type(400) },
+  note: { fontSize: fs.base, color: c.text, lineHeight: 22, ...type(400) },
   item: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: c.subtle, gap: 4 },
   who: { fontSize: fs.sm, color: c.text, flexShrink: 1, ...type(700) },
   // a shot's picture in a list (always on black, like every video)
@@ -81,7 +81,7 @@ export const words = StyleSheet.create({
     height: 66,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 6,
+    borderRadius: 8,
     backgroundColor: '#0a0a0a',
     overflow: 'hidden',
   },
@@ -104,7 +104,7 @@ const st = StyleSheet.create({
     backgroundColor: c.subtle,
   },
   sectionTitle: { fontSize: fs.md, color: c.text, ...type(700) },
-  sectionSub: { fontSize: 13, lineHeight: 18, color: c.muted, ...type(400) },
+  sectionSub: { fontSize: fs.sm, lineHeight: 20, color: c.muted, ...type(400) },
   fact: { flexDirection: 'row', gap: 10 },
   factName: { width: '34%', fontSize: fs.sm, lineHeight: 20, color: c.muted, ...type(400) },
   factValue: { flex: 1, fontSize: fs.sm, lineHeight: 20, color: c.text, ...type(600) },

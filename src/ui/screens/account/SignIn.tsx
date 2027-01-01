@@ -7,7 +7,7 @@ import { KeyboardScreen } from '../../components';
 import { CompanyLogo } from '../../components/CompanyLogo';
 import { FestivalBanner } from '../../components/FestivalBanner';
 import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
-import { c, type } from '../../theme';
+import { c, fs, type } from '../../theme';
 import { Showcase } from './Showcase';
 import { firstStep, joinStep, twoFactorStep } from './signInSteps';
 import { useSignIn } from './useSignIn';
@@ -65,6 +65,6 @@ const st = StyleSheet.create({
   },
   logo: { width: 122, height: 36 },
   product: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'baseline' },
-  productName: { fontSize: 15, letterSpacing: -0.4, color: c.ink, ...type(700, true) },
-  version: { fontSize: 12, color: c.muted, ...type(400, true) },
+  productName: { fontSize: fs.md, letterSpacing: -0.4, color: c.ink, ...type(700, true) },
+  version: { fontSize: fs.xs, color: c.muted, ...type(400, true) },
 });

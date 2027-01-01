@@ -200,7 +200,7 @@ const st = StyleSheet.create({
     paddingBottom: 8,
     borderWidth: 1,
     borderColor: c.line,
-    borderRadius: 14,
+    borderRadius: 12,
     borderTopLeftRadius: 4,
     backgroundColor: c.surface,
   },

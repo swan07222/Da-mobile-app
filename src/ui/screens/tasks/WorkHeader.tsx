@@ -66,7 +66,7 @@ export const WorkHeader = memo(function WorkHeader({
         </View>
         {sum.total > 0 && (
           <View style={st.meter} accessible={false}>
-            <View style={{ backgroundColor: c.ink, width: part(sum.approved) }} />
+            <View style={{ backgroundColor: c.ok, width: part(sum.approved) }} />
             <View style={{ backgroundColor: c.review, width: part(sum.review) }} />
           </View>
         )}

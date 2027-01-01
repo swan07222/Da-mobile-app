@@ -37,6 +37,6 @@ const st = StyleSheet.create({
     backgroundColor: c.surface,
   },
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
-  ask: { flex: 1, fontSize: fs.base, lineHeight: 21, color: c.text, ...type(600) },
+  ask: { flex: 1, fontSize: fs.base, lineHeight: 22, color: c.text, ...type(600) },
   how: { fontSize: fs.xs, lineHeight: 18, color: c.muted, ...type(400) },
 });

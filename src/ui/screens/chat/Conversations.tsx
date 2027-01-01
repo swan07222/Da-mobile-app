@@ -318,7 +318,7 @@ const st = StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 7,
     color: c.muted,
-    fontSize: 12,
+    fontSize: fs.xs,
     letterSpacing: 0.8,
     textTransform: 'uppercase',
     ...type(650),

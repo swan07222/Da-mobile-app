@@ -214,5 +214,5 @@ const st = StyleSheet.create({
     backgroundColor: c.surface,
   },
   open: { flex: 1, minHeight: 48, gap: 5, padding: 12, borderRadius: radius },
-  name: { fontSize: fs.base, lineHeight: 21, color: c.text, ...type(600) },
+  name: { fontSize: fs.base, lineHeight: 22, color: c.text, ...type(600) },
 });

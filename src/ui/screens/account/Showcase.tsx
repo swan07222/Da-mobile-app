@@ -3,7 +3,7 @@ import { Animated, Easing, Image, Pressable, StyleSheet, Text, useAnimatedValue,
 import { lang } from '../../../services/i18n';
 import { Icon } from '../../components';
 import { useMotion } from '../../components/Motion';
-import { c, r, type } from '../../theme';
+import { c, fs, r, type } from '../../theme';
 
 /** The handle stands on a dark and a white picture, the same ones at night */
 const BLACK = '#0a0a0a';
@@ -118,7 +118,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 7,
     borderRadius: 4,
     color: '#fff',
-    fontSize: 12,
+    fontSize: fs.xs,
     ...type(600),
   },
   rule: {

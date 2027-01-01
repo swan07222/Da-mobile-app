@@ -159,10 +159,10 @@ export function firstStep(flow: SignInFlow) {
 }
 
 const st = StyleSheet.create({
-  h1: { fontSize: 34, color: c.text, marginBottom: 6 },
-  sub: { fontSize: fs.base, color: c.muted, lineHeight: 21, marginBottom: 14, ...type(400) },
+  h1: { fontSize: fs.xl, color: c.text, marginBottom: 6 },
+  sub: { fontSize: fs.base, color: c.muted, lineHeight: 22, marginBottom: 14, ...type(400) },
   note: {
-    fontSize: 13,
+    fontSize: fs.sm,
     color: c.muted,
     lineHeight: 19,
     textAlign: 'center',
@@ -181,6 +181,6 @@ const st = StyleSheet.create({
   },
   applyLabel: { fontSize: fs.base, color: c.muted, ...type(400) },
   join: { justifyContent: 'center', minHeight: 48 },
-  forgot: { fontSize: 13, color: c.muted, lineHeight: 19, marginTop: -6, marginBottom: 10, ...type(400) },
+  forgot: { fontSize: fs.sm, color: c.muted, lineHeight: 20, marginTop: -6, marginBottom: 10, ...type(400) },
   link: { fontSize: fs.base, color: c.ink, textDecorationLine: 'underline', ...type(600) },
 });

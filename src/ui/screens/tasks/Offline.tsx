@@ -95,6 +95,6 @@ const st = StyleSheet.create({
     borderRadius: radius,
     backgroundColor: c.surface,
   },
-  name: { fontSize: fs.base, lineHeight: 20, color: c.text, ...type(700) },
-  why: { fontSize: fs.sm, lineHeight: 19, color: c.bad, ...type(400) },
+  name: { fontSize: fs.base, lineHeight: 22, color: c.text, ...type(700) },
+  why: { fontSize: fs.sm, lineHeight: 20, color: c.bad, ...type(400) },
 });

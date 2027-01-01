@@ -120,7 +120,7 @@ const st = StyleSheet.create({
   tile: { flex: 1, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: radius, padding: 12 },
   tileN: { fontSize: fs.xl, color: c.text, ...type(800, true) },
   tileText: { fontSize: fs.sm, color: c.text2, ...type(600) },
-  title: { fontSize: 18, color: c.text, lineHeight: 24, ...type(700) },
+  title: { fontSize: fs.lg, color: c.text, lineHeight: 26, ...type(700) },
   b: { color: c.text, ...type(700, true) },
   openRow: {
     flexDirection: 'row',

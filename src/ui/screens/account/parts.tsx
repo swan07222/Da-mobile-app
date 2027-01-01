@@ -62,7 +62,7 @@ export function LinkRow({
 export const st = StyleSheet.create({
   card: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius, padding: 16 },
   title: { fontSize: fs.md, color: c.text, ...type(700) },
-  notes: { fontSize: fs.base, color: c.text, lineHeight: 20, ...type(400) },
+  notes: { fontSize: fs.base, color: c.text, lineHeight: 22, ...type(400) },
   hint: { fontSize: fs.xs, color: c.muted, lineHeight: 18, ...type(400) },
   // a list of settings, and one of its rows
   group: { overflow: 'hidden', backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius },
@@ -78,5 +78,5 @@ export const st = StyleSheet.create({
     borderBottomColor: c.line,
   },
   side: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  label: { flexShrink: 1, lineHeight: 21, fontSize: fs.base, color: c.text, ...type(500) },
+  label: { flexShrink: 1, lineHeight: 22, fontSize: fs.base, color: c.text, ...type(500) },
 });

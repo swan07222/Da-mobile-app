@@ -19,7 +19,7 @@ import { Badge, Icon, type IconName } from '../../components';
 import { CompanyLogo } from '../../components/CompanyLogo';
 import { FestivalBanner } from '../../components/FestivalBanner';
 import { Enter } from '../../components/Motion';
-import { c, title, type } from '../../theme';
+import { c, fs, title, type } from '../../theme';
 import Me from '../account/Me';
 import { Briefs } from '../briefs/Briefs';
 import { Conversations } from '../chat/Conversations';
@@ -226,11 +226,11 @@ const st = StyleSheet.create({
     paddingVertical: 13,
     marginRight: 12,
     color: c.text,
-    fontSize: 29,
+    fontSize: fs.xl,
     ...title,
   },
   brand: { height: 26, width: 96 },
-  reconnect: { maxWidth: '44%', fontSize: 12, color: c.warn, ...type(600) },
+  reconnect: { maxWidth: '44%', fontSize: fs.xs, color: c.warn, ...type(600) },
   tabs: { flexDirection: 'row', backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line },
   tab: {
     flex: 1,
@@ -243,7 +243,7 @@ const st = StyleSheet.create({
     paddingHorizontal: 2,
   },
   mark: { position: 'absolute', top: -1, width: '72%', height: 3, backgroundColor: c.blue, borderRadius: 2 },
-  tabText: { fontSize: 12, color: c.muted, ...type(600) },
+  tabText: { fontSize: fs.xs, color: c.muted, ...type(600) },
   tabOn: { color: c.ink, ...type(800) },
   tabBadge: { position: 'absolute', top: 3, left: '50%', marginLeft: 6 },
 });

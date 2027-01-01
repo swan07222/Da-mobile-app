@@ -231,13 +231,13 @@ export function SubLine({ r }: { r: RowData }) {
 }
 
 const st = StyleSheet.create({
-  name: { fontSize: 17, color: c.text, lineHeight: 23, ...type(700) },
-  code: { fontSize: 14, color: c.muted, ...type(600, true) },
+  name: { fontSize: fs.md, color: c.text, lineHeight: 23, ...type(700) },
+  code: { fontSize: fs.sm, color: c.muted, ...type(600, true) },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   due: { fontSize: fs.xs, color: c.muted, ...type(400) },
-  meta: { fontSize: 13, color: c.muted, lineHeight: 19, ...type(400) },
+  meta: { fontSize: fs.sm, color: c.muted, lineHeight: 20, ...type(400) },
   small: { fontSize: fs.xs, color: c.muted, lineHeight: 17, ...type(400) },
-  deadline: { flex: 1, fontSize: fs.sm, color: c.text2, lineHeight: 19, ...type(400) },
+  deadline: { flex: 1, fontSize: fs.sm, color: c.text2, lineHeight: 20, ...type(400) },
   next: { gap: 3, borderLeftWidth: 3, borderLeftColor: c.act, paddingLeft: 10, paddingVertical: 2 },
   nextText: { fontSize: fs.sm, color: c.text, lineHeight: 20, ...type(400) },
   nextLbl: { fontSize: fs.xs, color: c.muted, ...type(700) },

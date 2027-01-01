@@ -119,7 +119,7 @@ const s = StyleSheet.create({
     paddingTop: 8,
   },
   sheetTitle: { fontSize: fs.base, color: c.text, paddingHorizontal: 20, paddingTop: 8, ...type(700) },
-  sheetMsg: { fontSize: fs.sm, color: c.muted, paddingHorizontal: 20, paddingTop: 4, lineHeight: 19, ...type(400) },
+  sheetMsg: { fontSize: fs.sm, color: c.muted, paddingHorizontal: 20, paddingTop: 4, lineHeight: 20, ...type(400) },
   sheetItem: {
     minHeight: 52,
     justifyContent: 'center',

@@ -99,7 +99,7 @@ const st = StyleSheet.create({
     borderBottomColor: c.line,
   },
   itemTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  itemTitle: { flex: 1, fontSize: 17, color: c.text, ...type(600) },
+  itemTitle: { flex: 1, fontSize: fs.md, color: c.text, ...type(600) },
   role: {
     maxWidth: '30%',
     paddingVertical: 2,

@@ -60,7 +60,7 @@ const s = StyleSheet.create({
     position: 'absolute',
     width: 12,
     height: 12,
-    borderRadius: 6,
+    borderRadius: 8,
     backgroundColor: c.online,
     borderWidth: 2,
     borderColor: c.surface,

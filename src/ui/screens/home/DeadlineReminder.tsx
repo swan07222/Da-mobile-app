@@ -7,7 +7,7 @@ import { nextReminder, type Reminder } from '../../../services/tasks/deadlines';
 import { fmtTimeBj, leftText } from '../../../services/tasks/words';
 import { deadline, type Mine } from '../../../services/tasks/workbench';
 import { useNow } from '../../hooks/useNow';
-import { c, type } from '../../theme';
+import { c, fs, type } from '../../theme';
 
 export default function DeadlineReminder({ groups, open }: { groups: WorkPlace[]; open: (r: Reminder) => void }) {
   const ids = JSON.stringify(groups.map(g => g.org));
@@ -75,10 +75,10 @@ export default function DeadlineReminder({ groups, open }: { groups: WorkPlace[]
         borderColor: c.warnLine,
       }}
     >
-      <Text style={{ color: c.warn, ...type(700), fontSize: 13 }}>
+      <Text style={{ color: c.warn, ...type(700), fontSize: fs.sm }}>
         {t.dueSoon} · {groups.find(g => g.org === next.org)?.name}
       </Text>
-      <Text style={{ color: c.text, ...type(500), fontSize: 14 }}>{label} →</Text>
+      <Text style={{ color: c.text, ...type(500), fontSize: fs.sm }}>{label} →</Text>
     </Pressable>
   );
 }

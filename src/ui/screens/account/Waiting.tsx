@@ -94,6 +94,6 @@ const st = StyleSheet.create({
   card: { backgroundColor: c.surface, borderRadius: radius, padding: 20, borderWidth: 1, borderColor: c.line },
   name: { fontSize: fs.md, color: c.text, ...type(700) },
   mail: { fontSize: fs.sm, color: c.muted, ...type(400, true) },
-  h1: { fontSize: 27, lineHeight: 33, color: c.text, marginBottom: 12 },
-  text: { fontSize: fs.base, color: c.text2, lineHeight: 21, marginBottom: 16, ...type(400) },
+  h1: { fontSize: fs.xl, lineHeight: 34, color: c.text, marginBottom: 12 },
+  text: { fontSize: fs.base, color: c.text2, lineHeight: 22, marginBottom: 16, ...type(400) },
 });

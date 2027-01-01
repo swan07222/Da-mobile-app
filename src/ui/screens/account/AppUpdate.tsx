@@ -126,5 +126,5 @@ const st = StyleSheet.create({
   },
   resultText: { flexShrink: 1, color: c.text, fontSize: fs.sm, ...type(500) },
   update: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  version: { fontSize: 13, color: c.muted, ...type(500) },
+  version: { fontSize: fs.sm, color: c.muted, ...type(500) },
 });

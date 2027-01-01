@@ -32,7 +32,7 @@ import Team from '../screens/teams/Team';
 import Teams from '../screens/teams/Teams';
 import Trials from '../screens/trials/Trials';
 import Item from '../screens/work/Item';
-import { c, dark, type } from '../theme';
+import { c, dark, fs, type } from '../theme';
 import { useView } from './useView';
 
 const S = createNativeStackNavigator<Stack>();
@@ -90,7 +90,7 @@ export function Navigation({
           headerTintColor: c.ink,
           headerShadowVisible: false,
           headerStyle: { backgroundColor: c.surface },
-          headerTitleStyle: { ...type(700), color: c.text, fontSize: 18 },
+          headerTitleStyle: { ...type(700), color: c.text, fontSize: fs.lg },
           contentStyle: { backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line },
         }}
       >

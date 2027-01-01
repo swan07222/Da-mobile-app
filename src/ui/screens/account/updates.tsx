@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { fill, lang, t } from '../../../services/i18n';
 import { installUpdate, openDownload, type Release, releaseLabel, updateReady } from '../../../services/update';
 import { Button, tell } from '../../components';
-import { c, title as titleType } from '../../theme';
+import { c, fs, title as titleType } from '../../theme';
 import { CubeDrawing } from './CubeDrawing';
 import { st as shared } from './parts';
 
@@ -105,5 +105,5 @@ export function RequiredUpdate({ rel, retry }: { rel: Release | null; retry: () 
 }
 
 const st = StyleSheet.create({
-  h1: { fontSize: 30, lineHeight: 36, color: c.text },
+  h1: { fontSize: fs.xl, lineHeight: 34, color: c.text },
 });

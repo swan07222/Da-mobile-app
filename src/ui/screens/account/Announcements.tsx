@@ -256,7 +256,7 @@ export function Announcements() {
 const st = StyleSheet.create({
   time: { color: c.faint, fontSize: fs.xs, ...type(400, true) },
   small: { color: c.muted, fontSize: fs.xs, ...type(400) },
-  lead: { fontSize: fs.sm, color: c.muted, lineHeight: 19, ...type(400) },
+  lead: { fontSize: fs.sm, color: c.muted, lineHeight: 20, ...type(400) },
   nb: {
     marginHorizontal: 16,
     marginBottom: 8,
@@ -269,5 +269,5 @@ const st = StyleSheet.create({
   nbArrow: { marginTop: 2, marginRight: -2 },
   nbTitle: { fontSize: fs.base, color: c.text, ...type(600) },
   nbBody: { paddingHorizontal: 14, paddingBottom: 14, paddingTop: 2, marginLeft: 22 },
-  body: { fontSize: fs.base, color: c.text, lineHeight: 21, ...type(400) },
+  body: { fontSize: fs.base, color: c.text, lineHeight: 22, ...type(400) },
 });

@@ -7,7 +7,7 @@ import { encodeForm, FORM_TYPE } from '../../../services/form';
 import { t } from '../../../services/i18n';
 import { Button, Field, Flash, KeyboardScreen } from '../../components';
 import { CompanyLogo } from '../../components/CompanyLogo';
-import { c, title } from '../../theme';
+import { c, fs, title } from '../../theme';
 import { askSignOut } from './askSignOut';
 import { shownAccount } from '../../../services/format';
 
@@ -93,7 +93,7 @@ export default function Password({
           }}
         >
           <CompanyLogo style={{ width: 122, height: 36, marginBottom: 10 }} accessibilityLabel={t.appName} />
-          <Text style={{ ...title, fontSize: 30, color: c.ink }}>{t.setPassword}</Text>
+          <Text style={{ ...title, fontSize: fs.xl, color: c.ink }}>{t.setPassword}</Text>
           <Text style={{ color: c.text }}>{shownAccount(account.email)}</Text>
           {!!error && <Flash kind="bad" text={error} />}
           {settings && (
